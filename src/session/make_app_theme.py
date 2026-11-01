@@ -574,8 +574,7 @@ GTK_DARK_BASE_IMPORT = {
     "gtk-4.0": '@import url("resource:///org/gtk/libgtk/theme/Default/Default-dark.css");',
 }
 
-# How each toolkit version writes "this picture, or that one on a dense screen".
-# Both GTK 3 and GTK 4 parse `-gtk-scaled(...)` (GTK 4 does not support CSS `image-set`).
+# both gtk versions use the same syntax for images at different densities
 def gtk_picture(version, file_name):
     stem, dot, extension = file_name.rpartition(".")
     return f'-gtk-scaled(url("assets/{file_name}"), url("assets/{stem}@2x.{extension}"))'
@@ -603,6 +602,68 @@ def cut_middles(assets_directory, middles):
                    image.width - right * density, image.height - bottom * density)
             middle_stem = middle_name(file_name).rpartition(".")[0]
             image.crop(box).save(assets_directory / f"{middle_stem}{suffix}.{extension}")
+
+
+def gtk_window_buttons(theme, version):
+    buttons = theme.get("window", {}).get("buttons")
+    if not buttons:
+        return []
+    width, height = buttons["size"]
+    lines = []
+    for name in ("close", "minimize", "maximize"):
+        looks = buttons[name]
+        selectors = [f"button.titlebutton.{name}", f"windowcontrols button.{name}"]
+
+        def rule(suffix, declarations):
+            return [", ".join(selector + suffix for selector in selectors) + " {",
+                    *[f"  {declaration}" for declaration in declarations], "}", ""]
+
+        lines += rule("", [
+            f"min-width: {width}px; min-height: {height}px;",
+            "padding: 0; border: none; box-shadow: none;",
+            "background-color: transparent; color: transparent;",
+            "text-shadow: none; -gtk-icon-shadow: none; transition: none;",
+        ])
+        lines += rule(" image", ["opacity: 0; min-width: 0; min-height: 0;"])
+        states = (("normal", ""), ("inactive", ":backdrop"),
+                  ("hover", ":hover"), ("pressed", ":active"), ("disabled", ":disabled"),
+                  ("inactive", ":backdrop:disabled"))
+        for state, suffix in states:
+            fill = looks.get(state, looks["normal"])
+            declarations = ["background-image: none; background-color: transparent;",
+                            f"border-radius: {fill.get('radius', 0)}px;"]
+            if "image" in fill:
+                actual_state = state if state in looks else "normal"
+                extension = Path(fill["image"]).suffix
+                image = gtk_picture(version, f"window-{name}-{actual_state}{extension}")
+                declarations += [f"background-image: {image};",
+                                 "background-repeat: no-repeat; background-position: center;",
+                                 f"background-size: {width}px {height}px;"]
+            elif "color" in fill:
+                declarations.append(f"background-color: {fill['color']};")
+            elif "gradient" in fill:
+                colors = fill["gradient"]
+                positions = fill.get("positions", [i / (len(colors) - 1) for i in range(len(colors))])
+                stops = ", ".join(f"{color} {position * 100:g}%" for color, position in zip(colors, positions))
+                declarations.append(f"background-image: linear-gradient(to bottom, {stops});")
+            lines += rule(suffix, declarations)
+            if state in ("hover", "pressed", "disabled"):
+                lines += rule(":backdrop" + suffix, declarations)
+    return lines
+
+
+def copy_gtk_window_buttons(theme, theme_directory, assets_directory):
+    buttons = theme.get("window", {}).get("buttons", {})
+    for name in ("close", "minimize", "maximize"):
+        for state, fill in buttons.get(name, {}).items():
+            if "image" not in fill:
+                continue
+            source = theme_directory / fill["image"]
+            for suffix in ("", "@2x"):
+                picture = source.with_name(f"{source.stem}{suffix}{source.suffix}")
+                if not picture.is_file() and suffix:
+                    picture = source
+                shutil.copyfile(picture, assets_directory / f"window-{name}-{state}{suffix}{source.suffix}")
 
 
 def gtk_css(theme, theme_directory, version):
@@ -842,124 +903,7 @@ def gtk_css(theme, theme_directory, version):
             lines += indicator_rule(f"{node}{pseudo_class}:disabled", states, "disabled")
         lines.append("")
 
-    # Client-side window controls (GTK 3 titlebuttons and GTK 4 / libadwaita
-    # windowcontrols) styled with the theme's [window.buttons] traffic lights.
-    window_buttons = theme.get("window", {}).get("buttons", {})
-    if any(kind in window_buttons for kind in ("close", "minimize", "maximize")):
-        btn_w, btn_h = window_buttons.get("size", [16, 16])
-        spacing = window_buttons.get("spacing", 4)
-        hover_together = window_buttons.get("hover_together", False)
-
-        if version == "gtk-4.0":
-            # Match libadwaita's 5-class selector specificity on windowcontrols > button
-            # (...:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque).image-button)
-            # without !important (unsupported in GTK CSS).
-            wc_btn = (
-                "windowcontrols > button.image-button"
-                ":not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque)"
-            )
-            hb_tb = "headerbar button.titlebutton:not(.appmenu)"
-            lines += [
-                f"headerbar windowcontrols, windowcontrols {{ border-spacing: {spacing}px; }}",
-                f"headerbar.default-decoration windowcontrols > button, headerbar {wc_btn}, {wc_btn}, {hb_tb}, .titlebar button.titlebutton:not(.appmenu) {{",
-                f"  min-width: {btn_w}px;",
-                f"  min-height: {btn_h}px;",
-                "  padding: 0;",
-                "  margin: 0;",
-                "  border: none;",
-                "  border-image: none;",
-                "  border-radius: 0;",
-                "  box-shadow: none;",
-                "}",
-                "headerbar.default-decoration windowcontrols > button > image, headerbar windowcontrols > button > image, windowcontrols > button > image, headerbar button.titlebutton image, .titlebar button.titlebutton image {",
-                "  opacity: 0;",
-                "  min-width: 0;",
-                "  min-height: 0;",
-                "  padding: 0;",
-                "  margin: 0;",
-                "  background: none;",
-                "  box-shadow: none;",
-                "}",
-                "",
-            ]
-        else:
-            half_gap = spacing / 2
-            gap_str = f"{int(half_gap)}" if half_gap == int(half_gap) else f"{half_gap:g}"
-            lines += [
-                "headerbar.default-decoration button.titlebutton, .titlebar.default-decoration button.titlebutton, headerbar button.titlebutton:not(.appmenu), .titlebar button.titlebutton:not(.appmenu) {",
-                f"  min-width: {btn_w}px;",
-                f"  min-height: {btn_h}px;",
-                "  padding: 0;",
-                f"  margin: 0 {gap_str}px;",
-                "  border: none;",
-                "  border-image: none;",
-                "  border-radius: 0;",
-                "  box-shadow: none;",
-                "}",
-                "headerbar button.titlebutton image, .titlebar button.titlebutton image {",
-                "  opacity: 0;",
-                "  min-width: 0;",
-                "  min-height: 0;",
-                "  padding: 0;",
-                "  margin: 0;",
-                "  background: none;",
-                "}",
-                "",
-            ]
-
-        for kind in ("close", "minimize", "maximize"):
-            kind_table = window_buttons.get(kind)
-            if not isinstance(kind_table, dict):
-                continue
-
-            def btn_rule(selectors, state_key):
-                spec = kind_table.get(state_key)
-                if not isinstance(spec, dict) or "image" not in spec:
-                    return []
-                img_name = Path(spec["image"]).name
-                return [
-                    f"{', '.join(selectors)} {{",
-                    f"  background: {gtk_picture(version, img_name)} center / {btn_w}px {btn_h}px no-repeat;",
-                    "}",
-                ]
-
-            if version == "gtk-4.0":
-                bases = [
-                    f"headerbar windowcontrols > button.image-button.{kind}:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque)",
-                    f"windowcontrols > button.image-button.{kind}:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque)",
-                    f"headerbar button.titlebutton.{kind}:not(.appmenu)",
-                ]
-                hover_sels = (
-                    [
-                        f"headerbar windowcontrols:hover > button.image-button.{kind}:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque)",
-                        f"windowcontrols:hover > button.image-button.{kind}:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque)",
-                    ]
-                    if hover_together
-                    else []
-                ) + [f"{b}:hover" for b in bases]
-                hover_backdrop = (
-                    [
-                        f"headerbar windowcontrols:hover > button.image-button.{kind}:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque):backdrop",
-                        f"windowcontrols:hover > button.image-button.{kind}:not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque):backdrop",
-                    ]
-                    if hover_together
-                    else []
-                ) + [f"{b}:backdrop:hover" for b in bases]
-            else:
-                bases = [
-                    f"headerbar button.titlebutton.{kind}:not(.appmenu)",
-                    f".titlebar button.titlebutton.{kind}:not(.appmenu)",
-                ]
-                hover_sels = [f"{b}:hover" for b in bases]
-                hover_backdrop = [f"{b}:backdrop:hover" for b in bases]
-
-            lines += btn_rule(bases, "normal")
-            lines += btn_rule([f"{b}:backdrop" for b in bases], "inactive")
-            lines += btn_rule(hover_sels + hover_backdrop, "hover")
-            lines += btn_rule([f"{b}:active" for b in bases] + [f"{b}:active:backdrop" for b in bases], "pressed")
-            lines += btn_rule([f"{b}:disabled" for b in bases] + [f"{b}:disabled:backdrop" for b in bases], "disabled")
-            lines.append("")
-
+    lines += gtk_window_buttons(theme, version)
     return "\n".join(lines) + "\n", middles
 
 
@@ -1072,7 +1016,7 @@ def write_gtk_settings(theme, output_directory):
     if sound_pack is not None:
         lines.append(f"gtk-sound-theme-name={sound_pack}")
         lines.append("gtk-enable-event-sounds=true")
-    interface = wanted_interface_values(theme)
+    interface = wanted_interface_values(theme, {})
     for key, setting in (("font-name", "gtk-font-name"), ("cursor-theme", "gtk-cursor-theme-name"),
                          ("cursor-size", "gtk-cursor-theme-size")):
         if key in interface:
@@ -1099,21 +1043,7 @@ def write_gtk_themes(theme, theme_directory, output_directory):
             for picture in controls_pictures.glob("*.png"):
                 shutil.copyfile(picture, assets_directory / picture.name)
 
-        # Copy [window.buttons] traffic-light images (1x and @2x) for CSD apps.
-        window_buttons = theme.get("window", {}).get("buttons", {})
-        for kind in ("close", "minimize", "maximize"):
-            kind_table = window_buttons.get(kind)
-            if not isinstance(kind_table, dict):
-                continue
-            for state_spec in kind_table.values():
-                if not isinstance(state_spec, dict) or "image" not in state_spec:
-                    continue
-                rel = Path(state_spec["image"])
-                for suffix in ("", "@2x"):
-                    src = theme_directory / rel.parent / f"{rel.stem}{suffix}{rel.suffix}"
-                    if src.is_file():
-                        shutil.copyfile(src, assets_directory / src.name)
-
+        copy_gtk_window_buttons(theme, theme_directory, assets_directory)
         text, middles = gtk_css(theme, theme_directory, version)
         (gtk_directory / "gtk.css").write_text(text)
         cut_middles(assets_directory, middles)
