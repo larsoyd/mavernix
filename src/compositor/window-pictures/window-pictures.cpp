@@ -84,7 +84,7 @@ static picture_t read_buffer_pixels(wf::auxilliary_buffer_t& buf)
  * on the GPU so wlr_texture_read_pixels only reads the small output texture.
  * Falls back to CPU shrink_part() if offscreen buffer allocation fails.
  */
-static picture_t capture_scaled(wayfire_view view, int largest_side, bool unpremultiply)
+static picture_t capture_scaled(wayfire_view view, int largest_side, bool unpremultiply, bool with_shadow)
 {
     picture_t empty;
     if (!view->is_mapped() || (view->get_output() == nullptr))
@@ -103,7 +103,8 @@ static picture_t capture_scaled(wayfire_view view, int largest_side, bool unprem
     // Cut away the shadow. The rectangles are in points, the contents in pixels.
     const wf::geometry_t everything = view->get_surface_root_node()->get_bounding_box();
     wf::geometry_t window = everything;
-    if (auto toplevel = wf::toplevel_cast(view))
+    auto toplevel = wf::toplevel_cast(view);
+    if (toplevel && !with_shadow)
     {
         window = toplevel->get_geometry();
     }
@@ -218,6 +219,8 @@ class plugin_t : public wf::plugin_interface_t
         auto view = wf::ipc::json_find_view_or_throw(data);
         const std::string path = wf::ipc::json_get_string(data, "path");
         const int largest_side = int(wf::ipc::json_get_int64(data, "largest_side"));
+        // optional, the answer says if this build honoured it
+        const bool with_shadow = wf::ipc::json_get_optional_bool(data, "shadow").value_or(false);
 
         const bool as_plain_pixels = ends_with(path, PLAIN_FILE_ENDING);
         if ((!as_plain_pixels && !ends_with(path, PNG_FILE_ENDING)) || (largest_side <= 0))
@@ -226,7 +229,7 @@ class plugin_t : public wf::plugin_interface_t
                 "window-pictures/write needs a path ending in .png or .rgba and a largest_side above 0");
         }
 
-        picture_t small = capture_scaled(view, largest_side, !as_plain_pixels);
+        picture_t small = capture_scaled(view, largest_side, !as_plain_pixels, with_shadow);
         if (small.pixels.empty())
         {
             return wf::ipc::json_error("the window has no contents to take a picture of");
@@ -247,6 +250,7 @@ class plugin_t : public wf::plugin_interface_t
         auto answer = wf::ipc::json_ok();
         answer["width"] = small.width;
         answer["height"] = small.height;
+        answer["shadow"] = with_shadow;
         return answer;
     };
 
