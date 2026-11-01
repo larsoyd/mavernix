@@ -287,9 +287,20 @@ PanelWindow {
         pointY: dock.dragScreenY
     }
 
-    readonly property var places: {
-        const installed = DesktopEntries.applications.values
+    // a rescan swaps an overridden entry's object out row by row, following
+    // the rows would drop its tile and grow a new one
+    property var installed: []
+    function readInstalled() {
+        installed = DesktopEntries.applications.values
+    }
+    Connections {
+        target: DesktopEntries
+        function onApplicationsChanged() {
+            dock.readInstalled()
+        }
+    }
 
+    readonly property var places: {
         // `kept` tells a place kept in the dock from one there only while its
         // program runs; `listedAs` is how the groups name it.
         const groups = []
@@ -424,6 +435,7 @@ PanelWindow {
     }
     onMinimizedWindowsChanged: keepMinimizeOrder()
     Component.onCompleted: {
+        readInstalled()
         keepMinimizeOrder()
         StartProgram.onStarted(launchListener)
     }
