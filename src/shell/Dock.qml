@@ -10,7 +10,6 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import Shell.Native
-import "ApplicationEntry.js" as ApplicationEntry
 import "DockLayout.js" as DockLayout
 import "DroppedFiles.js" as DroppedFiles
 import "StartProgram.js" as StartProgram
@@ -334,7 +333,7 @@ PanelWindow {
         // windows' app ID; it cannot be kept, having nothing to start again.
         const listedAppIds = []
         for (const window of ToplevelManager.toplevels.values) {
-            const entry = ApplicationEntry.of(DesktopEntries, window.appId)
+            const entry = WindowPrograms.entry(window.appId)
             if (entry !== null && !listed.includes(entry)) {
                 groups[0].push({ isSeparator: false, entry: entry, window: null, isTrash: false,
                                  kept: false, listedAs: entry.id })
@@ -380,7 +379,7 @@ PanelWindow {
             for (const window of minimizedWindows) {
                 lastGroup.push({
                     isSeparator: false,
-                    entry: ApplicationEntry.of(DesktopEntries, window.appId),
+                    entry: WindowPrograms.entry(window.appId),
                     window: window,
                     isTrash: false
                 })
@@ -481,7 +480,7 @@ PanelWindow {
         // Read so that bindings follow the pictures.
         windowPictures.revision
         const picture = windowPictures.tileFor(window.appId, window.title, sameNamedBefore(window),
-                                               themeIcons.nameFor(entry))
+                                               entry !== null ? themeIcons.nameFor(entry) : WindowPrograms.icon(window.appId))
         if (picture !== "") {
             lastPictures.set(window, picture)
         }
@@ -795,7 +794,7 @@ PanelWindow {
                 // animation fires — before QML reacts to window.minimized
                 // changing. So the hint must be pre-set to the app's icon for
                 // every window, not only after it is already minimised.
-                const appEntry = ApplicationEntry.of(DesktopEntries, window.appId)
+                const appEntry = WindowPrograms.entry(window.appId)
                 const appIndex = places.findIndex(place =>
                     !place.isSeparator && !place.isTrash && place.window === null &&
                     ((appEntry !== null && place.entry === appEntry) ||
@@ -1530,7 +1529,7 @@ PanelWindow {
             return
         }
         for (const window of ToplevelManager.toplevels.values) {
-            if (ApplicationEntry.of(DesktopEntries, window.appId) === entry) {
+            if (WindowPrograms.entry(window.appId) === entry) {
                 return
             }
         }
@@ -1546,7 +1545,7 @@ PanelWindow {
         const now = Date.now()
         const runningIds = {}
         for (const window of ToplevelManager.toplevels.values) {
-            const entry = ApplicationEntry.of(DesktopEntries, window.appId)
+            const entry = WindowPrograms.entry(window.appId)
             if (entry !== null) {
                 runningIds[entry.id] = true
             }
