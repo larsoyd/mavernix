@@ -10,18 +10,24 @@
 //
 // (wayfire-plugins-extra's "view-shot" writes full size and is not packaged
 // on Arch.)
+//
+// some clients drop their contents once told they are minimised, steam goes
+// white within 30 ms, so a window is captured at the request
 
 #include <fstream>
+#include <optional>
 
 #include <drm_fourcc.h>
 
 #include <wayfire/img.hpp>
+#include <wayfire/per-output-plugin.hpp>
 #include <wayfire/plugin.hpp>
 #include <wayfire/plugins/common/shared-core-data.hpp>
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
 #include <wayfire/plugins/ipc/ipc-method-repository.hpp>
 #include <wayfire/render.hpp>
 #include <wayfire/scene-render.hpp>
+#include <wayfire/signal-definitions.hpp>
 #include <wayfire/toplevel-view.hpp>
 #include <wayfire/view.hpp>
 
@@ -47,6 +53,28 @@ static bool write_plain(const std::string& path, const picture_t& picture)
     file.write((const char*)picture.pixels.data(), (std::streamsize)picture.pixels.size());
     return file.good();
 }
+
+// a window at one moment with its rectangles, a minimised window can still change size
+struct capture_t : public wf::custom_data_t
+{
+    wf::auxilliary_buffer_t snapshot;
+    wf::geometry_t everything{};
+    wf::geometry_t window{};
+
+    explicit capture_t(wayfire_view view)
+    {
+        // Wayfire's take_snapshot() needs the window's output, which a window
+        // being taken away, or one on no screen, does not have.
+        if (!view->is_mapped() || (view->get_output() == nullptr))
+        {
+            return;
+        }
+        view->take_snapshot(snapshot);
+        everything = view->get_surface_root_node()->get_bounding_box();
+        auto toplevel = wf::toplevel_cast(view);
+        window = toplevel ? toplevel->get_geometry() : everything;
+    }
+};
 
 /** Reads premultiplied RGBA8888 pixels from an auxilliary buffer. */
 static picture_t read_buffer_pixels(wf::auxilliary_buffer_t& buf)
@@ -84,16 +112,11 @@ static picture_t read_buffer_pixels(wf::auxilliary_buffer_t& buf)
  * on the GPU so wlr_texture_read_pixels only reads the small output texture.
  * Falls back to CPU shrink_part() if offscreen buffer allocation fails.
  */
-static picture_t capture_scaled(wayfire_view view, int largest_side, bool unpremultiply, bool with_shadow)
+static picture_t capture_scaled(capture_t& capture, wf::output_t* output, int largest_side, bool unpremultiply,
+    bool with_shadow)
 {
     picture_t empty;
-    if (!view->is_mapped() || (view->get_output() == nullptr))
-    {
-        return empty;
-    }
-
-    wf::auxilliary_buffer_t snapshot;
-    view->take_snapshot(snapshot);
+    wf::auxilliary_buffer_t& snapshot = capture.snapshot;
     const auto size = snapshot.get_size();
     if ((size.width <= 0) || (size.height <= 0) || (snapshot.get_texture() == nullptr))
     {
@@ -101,13 +124,8 @@ static picture_t capture_scaled(wayfire_view view, int largest_side, bool unprem
     }
 
     // Cut away the shadow. The rectangles are in points, the contents in pixels.
-    const wf::geometry_t everything = view->get_surface_root_node()->get_bounding_box();
-    wf::geometry_t window = everything;
-    auto toplevel = wf::toplevel_cast(view);
-    if (toplevel && !with_shadow)
-    {
-        window = toplevel->get_geometry();
-    }
+    const wf::geometry_t everything = capture.everything;
+    const wf::geometry_t window = with_shadow ? everything : capture.window;
 
     const double pixels_per_point = size.width / std::max(1.0, double(everything.width));
     const int left = std::clamp(int((window.x - everything.x) * pixels_per_point), 0, size.width - 1);
@@ -127,7 +145,8 @@ static picture_t capture_scaled(wayfire_view view, int largest_side, bool unprem
     // Try GPU crop + progressive 2x bilinear downsample when cropping or shrinking.
     const bool needs_gpu_pass = (dst_w < part_w) || (dst_h < part_h) || (left != 0) || (top != 0) ||
                                 (part_w != size.width) || (part_h != size.height);
-    if (needs_gpu_pass)
+    // a render pass needs an output, a window off every screen shrinks on the cpu
+    if (needs_gpu_pass && output)
     {
         wf::auxilliary_buffer_t ping, pong;
         wf::auxilliary_buffer_t* src_buf = &snapshot;
@@ -163,7 +182,7 @@ static picture_t capture_scaled(wayfire_view view, int largest_side, bool unprem
             params.target.geometry = {0.0, 0.0, double(next_w), double(next_h)};
             params.damage = wf::regionf_t{params.target.geometry};
             params.background_color = {0.0, 0.0, 0.0, 0.0};
-            params.reference_output = view->get_output();
+            params.reference_output = output;
             params.flags = wf::RPASS_CLEAR_BACKGROUND;
 
             wf::render_pass_t pass{params};
@@ -211,9 +230,21 @@ static picture_t capture_scaled(wayfire_view view, int largest_side, bool unprem
     return shrink_part(contents, left, top, part_w, part_h, largest_side, unpremultiply);
 }
 
-class plugin_t : public wf::plugin_interface_t
+class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mixin_t<>
 {
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
+
+    wf::signal::connection_t<wf::view_minimize_request_signal> on_minimize_request =
+        [](wf::view_minimize_request_signal* request) {
+        if (request->state)
+        {
+            request->view->store_data(std::make_unique<capture_t>(request->view));
+        }
+        else
+        {
+            request->view->erase_data<capture_t>();
+        }
+    };
 
     wf::ipc::method_callback write_picture = [](const wf::json_t& data) -> wf::json_t {
         auto view = wf::ipc::json_find_view_or_throw(data);
@@ -229,7 +260,14 @@ class plugin_t : public wf::plugin_interface_t
                 "window-pictures/write needs a path ending in .png or .rgba and a largest_side above 0");
         }
 
-        picture_t small = capture_scaled(view, largest_side, !as_plain_pixels, with_shadow);
+        std::optional<capture_t> now;
+        capture_t* capture = view->get_data<capture_t>().get();
+        if (!capture)
+        {
+            capture = &now.emplace(view);
+        }
+
+        picture_t small = capture_scaled(*capture, view->get_output(), largest_side, !as_plain_pixels, with_shadow);
         if (small.pixels.empty())
         {
             return wf::ipc::json_error("the window has no contents to take a picture of");
@@ -255,9 +293,19 @@ class plugin_t : public wf::plugin_interface_t
     };
 
   public:
-    void init() override { methods->register_method(WRITE_METHOD, write_picture); }
+    void init() override
+    {
+        methods->register_method(WRITE_METHOD, write_picture);
+        init_output_tracking();
+    }
 
-    void fini() override { methods->unregister_method(WRITE_METHOD); }
+    void fini() override
+    {
+        fini_output_tracking();
+        methods->unregister_method(WRITE_METHOD);
+    }
+
+    void handle_new_output(wf::output_t* output) override { output->connect(&on_minimize_request); }
 };
 } // namespace window_pictures
 
