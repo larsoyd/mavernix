@@ -87,3 +87,9 @@ test(
     # default is 30 seconds, and the sanitizer builds are slower still.
     timeout: 180,
 )
+
+test(
+    'cursors',
+    python,
+    args: [files('test_cursors.py')],
+)
