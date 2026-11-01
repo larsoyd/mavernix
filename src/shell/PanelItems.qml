@@ -8,7 +8,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Shell.Native
-import "ApplicationEntry.js" as ApplicationEntry
 import "ApplicationName.js" as ApplicationName
 import "StartProgram.js" as StartProgram
 import "ThemeValues.js" as ThemeValues
@@ -41,7 +40,7 @@ Row {
     // The active window's desktop entry, or null.
     readonly property var activeEntry: {
         const window = ToplevelManager.activeToplevel
-        return window !== null ? ApplicationEntry.of(DesktopEntries, window.appId) : null
+        return window !== null ? WindowPrograms.entry(window.appId) : null
     }
 
     // The active window's application name, from its desktop entry if any.
@@ -53,7 +52,7 @@ Row {
         if (window === null) {
             return ""
         }
-        return ApplicationName.of(activeEntry, panel.choices) ?? window.appId
+        return ApplicationName.of(WindowPrograms.entry(window.appId), panel.choices) ?? WindowPrograms.name(window.appId)
     }
 
     // While no window is active, the panel shows the desktop's own menus, from
@@ -207,7 +206,7 @@ Row {
                 if (window === null || (window.appId ?? "") === "") {
                     return
                 }
-                const entry = ApplicationEntry.of(DesktopEntries, window.appId)
+                const entry = WindowPrograms.entry(window.appId)
                 if (entry === null) {
                     return
                 }
@@ -358,7 +357,7 @@ Row {
                             // A running app is brought forward, not started
                             // again: an open window first, else a minimised one.
                             const windows = ToplevelManager.toplevels.values.filter(
-                                w => ApplicationEntry.of(DesktopEntries, w.appId) === app)
+                                w => WindowPrograms.entry(w.appId) === app)
                             const running = windows.find(w => !w.minimized) ?? windows[0]
                             if (running !== undefined) {
                                 running.minimized = false

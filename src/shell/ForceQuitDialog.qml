@@ -9,7 +9,6 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import Shell.Native
-import "ApplicationEntry.js" as ApplicationEntry
 import "ApplicationName.js" as ApplicationName
 import "ThemeValues.js" as ThemeValues
 
@@ -50,7 +49,7 @@ PanelWindow {
     readonly property color listSelectionText: ThemeValues.color(controls.highlight_text_color ?? "#ffffff")
 
     readonly property var listedApps: runningApps.apps.map(app => {
-        const entry = app.appId !== "" ? ApplicationEntry.of(DesktopEntries, app.appId) : null
+        const entry = app.appId !== "" ? WindowPrograms.entry(app.appId) : null
         const friendly = entry !== null
             ? ApplicationName.of(entry, overlay.choices)
             : (app.appId !== "" ? app.appId : app.title)
