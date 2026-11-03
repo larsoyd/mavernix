@@ -19,11 +19,14 @@ PanelWindow {
     property string title: ""
     property var entries: []
     property string openLabel: ""
+    property string emptyLabel: ""
     property string moreLabel: "%1"
 
     // The middle of the folder tile's top edge, on the screen.
     property real anchorX: 0
     property real anchorY: 0
+    // where a grid that comes from its tile starts and ends, the tile's middle
+    property real tileMiddleY: anchorY
     // How much of the screen's height the dock takes while resting.
     property real dockThickness: 0
 
@@ -31,23 +34,23 @@ PanelWindow {
     signal folderChosen()
     signal dismissed()
 
-    // [animation.dock_folder] for a grid, { kind: "none" | "fade" | "grow",
-    // duration_ms, close_duration_ms }; [animation.dock_folder_fan] for a
-    // fan, { kind: "none" | "rise", ... }.
+    // how a grid and a fan come and go, the theme's dock_folder motions
     readonly property var motions: settings.theme.animation ?? ({})
     readonly property var motion:
         (view === "fan" ? motions.dock_folder_fan : motions.dock_folder) ?? ({ kind: "none" })
     readonly property int rawOpenDuration: motion.kind === "none" ? 0 : (motion.duration_ms ?? 210)
     readonly property int rawCloseDuration: motion.kind === "none" ? 0
                                             : (motion.close_duration_ms ?? rawOpenDuration)
+    // a theme that names its curve keeps its own durations
+    readonly property bool ownCurve: motion.curve !== undefined || motion.bezier !== undefined
     readonly property int openDuration: {
-        if (motion.kind === "none" || motion.curve !== undefined) {
+        if (motion.kind === "none" || ownCurve) {
             return rawOpenDuration
         }
         return view === "fan" ? Math.min(rawOpenDuration, 210) : Math.max(rawOpenDuration, 220)
     }
     readonly property int closeDuration: {
-        if (motion.kind === "none" || motion.curve !== undefined) {
+        if (motion.kind === "none" || ownCurve) {
             return rawCloseDuration
         }
         return view === "fan" ? Math.min(rawCloseDuration, 150) : Math.max(rawCloseDuration, 150)
@@ -56,9 +59,6 @@ PanelWindow {
     onOpenChanged: {
         if (open) {
             grid.reset()
-            if (view === "grid") {
-                gridKeys.forceActiveFocus()
-            }
         } else {
             warmUp()
         }
@@ -66,10 +66,11 @@ PanelWindow {
     Behavior on shown {
         NumberAnimation {
             duration: overlay.open ? overlay.openDuration : overlay.closeDuration
-            easing.type: ThemeValues.easing(
+            easing.type: overlay.motion.bezier !== undefined ? Easing.Bezier : ThemeValues.easing(
                 overlay.open
                     ? (overlay.motion.curve ?? (overlay.view === "fan" ? "ease-out-quart" : "ease-out-cubic"))
                     : (overlay.motion.close_curve ?? "ease-in-cubic"))
+            easing.bezierCurve: (overlay.motion.bezier ?? [0, 0, 1, 1]).concat([1, 1])
         }
     }
 
@@ -79,9 +80,6 @@ PanelWindow {
     // first frame came 110 to 180 ms after the click, against 50 to 90 ms
     // with the window already made). warmUp() makes it ahead of time, when
     // the pointer comes to rest on a folder.
-    //
-    // Keep this full-screen / 60s keptMade surface unblurred; the blurred
-    // FolderGrid lives in gridWindow below, which unmaps as soon as it closes.
     readonly property bool showing: open || shown > 0
     visible: (showing || keptMade) && keepShown.canShow
     KeepShown {
@@ -103,14 +101,6 @@ PanelWindow {
     }
     mask: Region {
         item: overlay.showing ? pressesOutside : null
-
-        Region {
-            x: gridWindow.margins.left
-            y: gridWindow.margins.top
-            width: overlay.showing && overlay.view === "grid" ? gridWindow.width : 0
-            height: overlay.showing && overlay.view === "grid" ? gridWindow.height : 0
-            intersection: Intersection.Subtract
-        }
     }
 
     anchors {
@@ -126,8 +116,8 @@ PanelWindow {
     // a fullscreen window (a film, a game) instead of drawing it over every
     // frame.
     WlrLayershell.layer: showing ? WlrLayer.Overlay : WlrLayer.Top
-    // The keys, while open as a fan, as a menu takes them.
-    WlrLayershell.keyboardFocus: open && view !== "grid" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // The keys, while open, as a menu takes them.
+    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     color: "transparent"
 
     MouseArea {
@@ -138,12 +128,14 @@ PanelWindow {
     }
 
     Item {
-        focus: overlay.open && overlay.view !== "grid"
+        focus: overlay.open
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
                 overlay.dismissed()
-                event.accepted = true
+            } else if (overlay.view !== "grid" || !grid.handleKey(event)) {
+                return
             }
+            event.accepted = true
         }
     }
 
@@ -164,94 +156,48 @@ PanelWindow {
         onFolderChosen: overlay.folderChosen()
     }
 
-    PanelWindow {
-        id: gridWindow
-        screen: overlay.screen
-        WlrLayershell.namespace: "desktop-folder"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: overlay.open && overlay.view === "grid"
-            ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-        visible: overlay.showing && overlay.view === "grid" && gridKeepShown.canShow
-        KeepShown {
-            id: gridKeepShown
-            target: gridWindow
-        }
-        exclusionMode: ExclusionMode.Ignore
-        color: "transparent"
-        anchors {
-            left: true
-            top: true
-        }
+    FolderGrid {
+        id: grid
+        visible: overlay.view === "grid"
+        settings: overlay.settings
+        plainBoxLooks: overlay.plainBoxLooks
+        title: overlay.title
+        entries: overlay.entries
+        openLabel: overlay.openLabel
+        emptyLabel: overlay.emptyLabel
 
-        readonly property int pad: 36
-        readonly property real screenW: Math.max(1, overlay.screen?.width ?? overlay.width)
-        readonly property real screenH: Math.max(1, overlay.screen?.height ?? overlay.height)
-        readonly property var boxLooks: grid.looks.box ?? overlay.plainBoxLooks
+        readonly property var boxLooks: looks.box ?? overlay.plainBoxLooks
         readonly property real pointerLength: boxLooks.pointer_height ?? boxLooks.pointer?.height ?? 0
         // Centred on the tip but kept off the screen's sides.
-        readonly property real sideRoom: grid.looks.screen_margin ?? 16
+        readonly property real sideRoom: looks.screen_margin ?? 16
         readonly property real tipY: overlay.anchorY - (boxLooks.tile_gap ?? overlay.plainBoxLooks.tile_gap ?? 4)
-        readonly property real gridScreenX: Math.round(Math.max(sideRoom, Math.min(screenW - sideRoom - grid.width,
-                                                                                 overlay.anchorX - grid.width / 2)))
-        readonly property real gridScreenY: Math.round(tipY - pointerLength - grid.height)
+        x: Math.round(Math.max(sideRoom, Math.min(overlay.width - sideRoom - width,
+                                                  overlay.anchorX - width / 2)))
+        y: Math.round(tipY - pointerLength - height)
+        freeWidth: overlay.width
+        freeHeight: overlay.height - overlay.dockThickness - (overlay.settings.theme.panel?.height ?? 0)
+        pointerX: overlay.anchorX - x
 
-        margins.left: Math.max(0, gridScreenX - pad)
-        margins.top: Math.max(0, gridScreenY - pad)
-        implicitWidth: Math.min(screenW - margins.left,
-                                Math.max(1, Math.ceil(grid.width) + (gridScreenX - margins.left) + pad))
-        implicitHeight: Math.min(screenH - margins.top,
-                                 Math.max(1, Math.ceil(grid.height + pointerLength) + (gridScreenY - margins.top) + pad))
-
-        onVisibleChanged: {
-            if (visible && overlay.open && overlay.view === "grid") {
-                gridKeys.forceActiveFocus()
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            onPressed: overlay.dismissed()
-        }
-
-        Item {
-            id: gridKeys
-            focus: overlay.open && overlay.view === "grid"
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_Escape) {
-                    overlay.dismissed()
-                } else if (!grid.handleKey(event)) {
-                    return
-                }
-                event.accepted = true
-            }
-        }
-
-        FolderGrid {
-            id: grid
-            visible: true
-            settings: overlay.settings
-            plainBoxLooks: overlay.plainBoxLooks
-            title: overlay.title
-            entries: overlay.entries
-            openLabel: overlay.openLabel
-
-            x: gridWindow.gridScreenX - gridWindow.margins.left
-            y: gridWindow.gridScreenY - gridWindow.margins.top
-            freeWidth: gridWindow.screenW
-            freeHeight: gridWindow.screenH - overlay.dockThickness - (overlay.settings.theme.panel?.height ?? 0)
-            pointerX: overlay.anchorX - gridWindow.gridScreenX
-
-            opacity: overlay.shown
-            transform: Scale {
-                origin.x: grid.pointerX
-                origin.y: grid.height + gridWindow.pointerLength
-                xScale: overlay.motion.kind === "grow" ? overlay.shown : 1
+        // from_tile grows the box about its middle while that middle travels
+        // out of the tile, and it shrinks back fading only part way
+        readonly property bool fromTile: overlay.motion.kind === "from_tile"
+        opacity: fromTile ? (overlay.open ? 1 : (overlay.motion.close_opacity ?? 0)
+                                                + (1 - (overlay.motion.close_opacity ?? 0)) * overlay.shown)
+                          : overlay.shown
+        transform: [
+            Scale {
+                origin.x: grid.fromTile ? grid.width / 2 : grid.pointerX
+                origin.y: grid.fromTile ? grid.height / 2 : grid.height + grid.pointerLength
+                xScale: overlay.motion.kind === "grow" || grid.fromTile ? Math.max(0.00001, overlay.shown) : 1
                 yScale: xScale
+            },
+            Translate {
+                x: grid.fromTile ? (overlay.anchorX - grid.x - grid.width / 2) * (1 - overlay.shown) : 0
+                y: grid.fromTile ? (overlay.tileMiddleY - grid.y - grid.height / 2) * (1 - overlay.shown) : 0
             }
+        ]
 
-            onFileChosen: path => overlay.fileChosen(path)
-            onFolderChosen: overlay.folderChosen()
-        }
+        onFileChosen: path => overlay.fileChosen(path)
+        onFolderChosen: overlay.folderChosen()
     }
 }
