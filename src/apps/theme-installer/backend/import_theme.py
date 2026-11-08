@@ -242,7 +242,9 @@ def identify(source, list_image=installer_image.list_archive):
         if not image.is_file():
             continue
         paths = get_paths(image)
-        if all(holds(paths, suffix) for suffix in look["recognise"]):
+        restored = look.get("recognise_restored")
+        if (all(holds(paths, suffix) for suffix in look["recognise"])
+                or restored and all(holds(paths, suffix) for suffix in restored)):
             return look_id
 
     # 2. Wrapped archive (e.g. .iso/.dmg holding InstallESD.dmg): disambiguate using outer paths/name.
@@ -377,7 +379,12 @@ def unpack(archive, parts, work, look_dir, report, check, look=None):
         sub_end = COPY_SHARE * (idx + 1) / max(1, len(arch_list))
         report.within(sub_start, sub_end)
         report.detail(f"Copying the installer's parts out of {Path(src_arch).name}")
-        arch_members = [m for _n, m in items]
+        # a restored volume is its own base system, read where it lies
+        if any(m.path == installer_image.WHOLE_IMAGE for _n, m in items):
+            copies[installer_image.WHOLE_IMAGE] = Path(src_arch)
+        arch_members = [m for _n, m in items if m.path != installer_image.WHOLE_IMAGE]
+        if not arch_members:
+            continue
         # Avoid re-copying an already unpacked standalone .dmg (e.g. BaseSystem.dmg inside SharedSupport/).
         if len(items) == 1 and Path(src_arch).name == items[0][1].path and Path(src_arch).parent != work:
             dest = work / "parts" / items[0][1].path
@@ -407,7 +414,8 @@ def unpack(archive, parts, work, look_dir, report, check, look=None):
                 installer_image.take_files_from_package(part_file, want_files, root, report)
             if check:
                 differing += installer_image.differing_files(files.get(name, {}), root)
-        part_file.unlink()
+        if member_of(parts[name]).path != installer_image.WHOLE_IMAGE:
+            part_file.unlink()
         done += sizes[name]
     shutil.rmtree(work / "parts", ignore_errors=True)
     if differing:
