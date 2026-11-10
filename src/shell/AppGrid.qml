@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
+import "AppGridLayout.js" as AppGridLayout
 import "ApplicationMatch.js" as ApplicationMatch
 import "ApplicationName.js" as ApplicationName
 import "StartProgram.js" as StartProgram
@@ -174,28 +175,23 @@ PanelWindow {
         return list.map(found => found.entry)
     }
 
-    readonly property int columns: looks.columns ?? 6
-    readonly property int rows: looks.rows ?? 4
-    readonly property int perPage: columns * rows
-    // Scale the grid proportionally to each screen while keeping it inside
-    // the search field above and the page dots below.
-    readonly property real baseColumnPitch: looks.column_pitch ?? 160
-    readonly property real baseRowPitch: looks.row_pitch ?? 120
-    readonly property real searchBottom: (searchLooks.top ?? 24) + (searchLooks.height ?? 28) + 20
-    readonly property real dotsReserve: (dotLooks.center_above_bottom ?? 40) + 28
-    readonly property real gridScale: {
-        if (width <= 0 || height <= 0) {
-            return 1
-        }
-        const fitW = (width * 0.86) / (columns * baseColumnPitch)
-        const fitH = Math.max(200, height - searchBottom - dotsReserve) / (rows * baseRowPitch)
-        return Math.max(0.6, Math.min(1.55, Math.min(fitW, fitH)))
+    // icons and the spaces between them follow the screen's size
+    // and keep clear of the dock when it stands on this screen
+    FontMetrics {
+        id: labelMetrics
+        font.family: grid.theme.fonts.app_grid_label.family
+        font.pixelSize: grid.theme.fonts.app_grid_label.size
+        font.bold: grid.theme.fonts.app_grid_label.bold ?? false
     }
-    readonly property real scaledColumnPitch: Math.round(baseColumnPitch * gridScale)
-    readonly property real scaledRowPitch: Math.round(baseRowPitch * gridScale)
-    readonly property real scaledIconSize: Math.round((looks.icon_size ?? 64) * gridScale)
-    readonly property real scaledGridTop: Math.round(
-        searchBottom + Math.max(0, (height - searchBottom - dotsReserve - rows * scaledRowPitch) / 2))
+    readonly property real dockRoom: dock !== null && dock.screen === grid.screen ? dock.restingHeight : 0
+    readonly property var fit: AppGridLayout.fitted(screen?.width ?? 0, screen?.height ?? 0, dockRoom,
+                                                    Math.ceil(labelMetrics.height), columns, looks.rows ?? 4,
+                                                    looks.largest_icon_size ?? 128)
+    readonly property real labelGap: looks.label_gap ?? 18
+
+    readonly property int columns: looks.columns ?? 6
+    readonly property int rows: fit.rows
+    readonly property int perPage: columns * rows
     readonly property int pageCount: Math.max(1, Math.ceil(applications.length / perPage))
     onPageCountChanged: jumpToPage(Math.min(page, pageCount - 1))
 
@@ -440,16 +436,14 @@ PanelWindow {
 
                                     readonly property int column: index % grid.columns
                                     readonly property int row: Math.floor(index / grid.columns)
-                                    readonly property real iconSize: grid.scaledIconSize
-                                    readonly property real labelBaseline: Math.round(
-                                        (grid.looks.label_baseline ?? ((grid.looks.icon_size ?? 64) + 18)) * grid.gridScale)
+                                    readonly property real iconSize: grid.fit.iconSize
+                                    // from the icon's top to its name's baseline
+                                    readonly property real labelBaseline: iconSize + grid.labelGap
 
-                                    // Columns are spread evenly about the page's middle.
-                                    width: grid.scaledColumnPitch
-                                    height: grid.scaledRowPitch
-                                    x: Math.round(content.width / 2 + (column - grid.columns / 2) * width)
-                                       + Math.round((grid.looks.columns_shift ?? 0) * grid.gridScale)
-                                    y: grid.scaledGridTop + row * height
+                                    width: grid.fit.columnPitch
+                                    height: grid.fit.rowPitch
+                                    x: grid.fit.side + column * width
+                                    y: grid.fit.firstIconTop + row * height
 
                                     Image {
                                         id: icon
@@ -488,9 +482,7 @@ PanelWindow {
                                         text: ApplicationName.of(cell.modelData, grid.choices)
                                         color: ThemeValues.color(grid.looks.label_color ?? "#ffffff")
                                         font.family: grid.theme.fonts.app_grid_label.family
-                                        font.pixelSize: Math.round(
-                                            grid.theme.fonts.app_grid_label.size
-                                            * Math.max(0.85, Math.min(1.25, grid.gridScale)))
+                                        font.pixelSize: grid.theme.fonts.app_grid_label.size
                                         font.bold: grid.theme.fonts.app_grid_label.bold ?? false
                                         style: grid.looks.label_shadow_color !== undefined ? Text.Raised : Text.Normal
                                         styleColor: ThemeValues.color(grid.looks.label_shadow_color ?? "#00000000")
@@ -641,7 +633,7 @@ PanelWindow {
                 readonly property real dotSize: grid.dotLooks.size ?? 8
                 spacing: (grid.dotLooks.pitch ?? 16) - dotSize
                 x: Math.round((content.width - width) / 2)
-                y: content.height - (grid.dotLooks.center_above_bottom ?? 40) - dotSize / 2
+                y: content.height - grid.fit.dotsAboveBottom - dotSize / 2
 
                 Repeater {
                     model: grid.pageCount
