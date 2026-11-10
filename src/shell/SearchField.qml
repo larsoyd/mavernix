@@ -14,7 +14,7 @@ FocusScope {
     // shown while the field is empty, and the magnifier's picture if the theme sizes one
     property string placeholder: ""
     property string magnifier: ""
-    property color hintColor: "#808080"
+    property color hintColor: Qt.rgba(field.color.r, field.color.g, field.color.b, 0.4)
     property alias text: field.text
     readonly property alias input: field
     // a handler that acts on a key sets event.accepted

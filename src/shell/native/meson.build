@@ -5,6 +5,17 @@
 qt_native = dependency('qt6', modules: ['Core', 'DBus', 'Gui', 'Network', 'Qml', 'Quick'],
     private_headers: true)
 
+add_languages('c', native: false)
+wayland_scanner = find_program('wayland-scanner')
+virtual_keyboard_xml = files('protocols/virtual-keyboard-unstable-v1.xml')
+virtual_keyboard_header = custom_target('virtual-keyboard-header', input: virtual_keyboard_xml,
+    output: 'virtual-keyboard-unstable-v1-client-protocol.h',
+    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+virtual_keyboard_code = custom_target('virtual-keyboard-code', input: virtual_keyboard_xml,
+    output: 'virtual-keyboard-unstable-v1-protocol.c',
+    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+wayland_client = dependency('wayland-client')
+
 moc_sources = qt.compile_moc(
     headers: [
         'active-window.hpp',
@@ -14,6 +25,7 @@ moc_sources = qt.compile_moc(
         'compositor-socket.hpp',
         'desktop-aside.hpp',
         'desktops.hpp',
+        'emoji-set.hpp',
         'file-kind.hpp',
         'file-moment.hpp',
         'folder-contents.hpp',
@@ -26,11 +38,13 @@ moc_sources = qt.compile_moc(
         'menu-registrar.hpp',
         'overview-gesture.hpp',
         'plugin.hpp',
+        'pointer-place.hpp',
         'recent-items.hpp',
         'running-apps.hpp',
         'session-watch.hpp',
         'shortcut-pause.hpp',
         'sound-pack.hpp',
+        'typed-text.hpp',
         'window-attention.hpp',
         'window-games.hpp',
         'window-pictures.hpp',
@@ -51,6 +65,7 @@ shared_module(
         'compositor-socket.cpp',
         'desktop-aside.cpp',
         'desktops.cpp',
+        'emoji-set.cpp',
         'file-kind.cpp',
         'file-moment.cpp',
         'folder-contents.cpp',
@@ -65,11 +80,15 @@ shared_module(
         'menu-registrar.cpp',
         'overview-gesture.cpp',
         'plugin.cpp',
+        'pointer-place.cpp',
         'recent-items.cpp',
         'running-apps.cpp',
         'session-watch.cpp',
         'shortcut-pause.cpp',
         'sound-pack.cpp',
+        'typed-text.cpp',
+        virtual_keyboard_header,
+        virtual_keyboard_code,
         'window-attention.cpp',
         'window-games.cpp',
         'window-picture-provider.cpp',
@@ -77,7 +96,7 @@ shared_module(
         'xmenu-properties.cpp',
         moc_sources,
     ],
-    dependencies: [qt_native, librsvg, gio, kguiaddons, dependency('xcb')],
+    dependencies: [qt_native, librsvg, gio, kguiaddons, dependency('xcb'), wayland_client],
     install: true,
     install_dir: module_dir,
 )
