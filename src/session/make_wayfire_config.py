@@ -52,6 +52,7 @@ BASE_PLUGINS = [
     "held-modifiers",
     "screen-edges",
     "screen-modes",
+    "screenshot-pointer",
     "desktop-focus",
     "desktop-aside",
     "window-attention",
