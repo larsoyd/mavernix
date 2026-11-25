@@ -3,11 +3,13 @@
 
 #pragma once
 
+#include <QList>
 #include <QWidget>
 
 class Choices;
 class QCheckBox;
 class QFileSystemWatcher;
+class QRadioButton;
 class QSlider;
 
 class DockPane : public QWidget
@@ -31,5 +33,7 @@ class DockPane : public QWidget
     QCheckBox* hides = nullptr;
     QCheckBox* click_minimizes = nullptr;
     QCheckBox* minimize_into_icon = nullptr;
+    // left, bottom and right
+    QList<QRadioButton*> position_buttons;
     QFileSystemWatcher* watcher = nullptr;
 };
