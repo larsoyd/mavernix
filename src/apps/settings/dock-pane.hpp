@@ -35,5 +35,6 @@ class DockPane : public QWidget
     QCheckBox* minimize_into_icon = nullptr;
     // left, bottom and right
     QList<QRadioButton*> position_buttons;
+    QCheckBox* side_outermost = nullptr;
     QFileSystemWatcher* watcher = nullptr;
 };
