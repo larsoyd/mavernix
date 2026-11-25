@@ -12,6 +12,7 @@ import "ApplicationName.js" as ApplicationName
 import "MenuBarClock.js" as MenuBarClock
 import "StartProgram.js" as StartProgram
 import "ThemeValues.js" as ThemeValues
+import "LogoMenu.js" as LogoMenu
 
 Row {
     id: row
@@ -224,7 +225,6 @@ Row {
 
             // Entries from panel.logo_menu; without any, the logo is only a picture.
             readonly property var entries: row.panel.layout.logo_menu ?? []
-            readonly property var dockWords: row.panel.settings.config.dock?.words ?? ({})
             readonly property var panelWords: row.panel.layout.logo_words ?? ({})
             readonly property string userLabel:
                 row.panel.settings.user?.full_name || row.panel.settings.user?.name || ""
@@ -292,30 +292,10 @@ Row {
                 }
             }
 
-            function dockSubmenu() {
-                const choices = row.panel.choices
-                const autohide = choices?.value("dock", "autohide") ?? false
-                const magnification = choices?.value("dock", "magnification") ?? false
-                // The same default as the dock's (Dock.qml, minimizeIntoAppIcon).
-                const minIntoIcon = choices?.value("dock", "minimize_into_app_icon")
-                    ?? (row.panel.settings.config.dock?.minimize_into_app_icon ?? false)
-                return [
-                    menuRow(1000, autohide
-                        ? (panelWords.dock_hiding_off ?? "Turn Hiding Off")
-                        : (panelWords.dock_hiding_on ?? "Turn Hiding On")),
-                    menuRow(1001, magnification
-                        ? (dockWords.magnification_off ?? "Turn Magnification Off")
-                        : (dockWords.magnification_on ?? "Turn Magnification On")),
-                    menuRow(-1, "", { separator: true }),
-                    menuRow(1002, dockWords.minimize_into_app_icon ?? "Minimize Windows into Application Icon", {
-                        checkable: true,
-                        checked: minIntoIcon
-                    }),
-                    menuRow(-1, "", { separator: true }),
-                    menuRow(1003, dockWords.settings ?? "Dock Preferences…"),
-                ]
-            }
-
+            // past LogoMenu's ids for submenus of entries
+            readonly property int recentAppsId: 90000
+            readonly property int recentDocsId: 91000
+            readonly property int recentClearId: 92000
             property var listedRecentApps: []
             property var listedRecentDocs: []
             function recentSubmenu() {
@@ -333,7 +313,7 @@ Row {
                 if (apps.length === 0) {
                     items.push(menuRow(-1, panelWords.recent_none_apps ?? "None", { enabled: false }))
                 } else {
-                    apps.forEach((app, i) => items.push(menuRow(2000 + i,
+                    apps.forEach((app, i) => items.push(menuRow(recentAppsId + i,
                         ApplicationName.of(app, row.panel.choices), { icon: logoIcons.forEntry(app) })))
                 }
                 items.push(menuRow(-1, "", { separator: true }))
@@ -341,11 +321,11 @@ Row {
                 if (listedRecentDocs.length === 0) {
                     items.push(menuRow(-1, panelWords.recent_none_docs ?? "None", { enabled: false }))
                 } else {
-                    listedRecentDocs.forEach((doc, i) => items.push(menuRow(2100 + i,
+                    listedRecentDocs.forEach((doc, i) => items.push(menuRow(recentDocsId + i,
                         doc.name, { icon: logoIcons.path(doc.icon, doc.genericIcon) })))
                 }
                 items.push(menuRow(-1, "", { separator: true }))
-                items.push(menuRow(2200, panelWords.recent_clear ?? "Clear Menu", {
+                items.push(menuRow(recentClearId, panelWords.recent_clear ?? "Clear Menu", {
                     enabled: apps.length > 0 || listedRecentDocs.length > 0
                 }))
                 return items
@@ -360,36 +340,30 @@ Row {
                 openPicture: row.panel.looks.logo_highlighted ?? ""
                 boxOverhang: row.panel.looks.logo_highlight_overhang ?? row.spacing / 2
 
-                // Entries are built when the menu opens so Dock toggles and Recent Items stay current.
+                // an entry runs a command or an action, or holds entries of a submenu, built as the
+                // menu opens so ticks and Recent Items are current
                 function rebuildMenu() {
-                    menuItems = logoBox.entries.map((entry, index) => {
-                        let children = []
-                        if (entry.special === "dock") {
-                            children = logoBox.dockSubmenu()
-                        } else if (entry.special === "recent_items") {
-                            children = logoBox.recentSubmenu()
-                        }
-                        return logoBox.menuRow(index, logoBox.formatLabel(entry.label), {
-                            separator: entry.separator ?? false,
-                            shortcut: entry.shortcut ?? [],
-                            children: children
-                        })
-                    })
+                    menuItems = LogoMenu.items(logoBox.entries, state => row.panel.shell?.holds(state) ?? false)
+                        .map((item, index) => Object.assign(item, {
+                            label: logoBox.formatLabel(item.label),
+                            children: logoBox.entries[index].special === "recent_items"
+                                ? logoBox.recentSubmenu() : item.children
+                        }))
                 }
                 Component.onCompleted: rebuildMenu()
                 onOpening: rebuildMenu()
                 onChosen: id => {
-                    if (id === 2200) {
+                    if (id === logoBox.recentClearId) {
                         logoBox.recentAppIds = []
                         recentItems.clearDocuments()
-                    } else if (id >= 2100 && id < 2200) {
-                        const doc = logoBox.listedRecentDocs[id - 2100]
+                    } else if (id >= logoBox.recentDocsId && id < logoBox.recentClearId) {
+                        const doc = logoBox.listedRecentDocs[id - logoBox.recentDocsId]
                         if (doc !== undefined) {
                             const openCmd = row.panel.settings.config.dock?.open_command ?? ["gio", "open"]
                             Quickshell.execDetached(openCmd.concat([doc.path]))
                         }
-                    } else if (id >= 2000 && id < 2100) {
-                        const app = logoBox.listedRecentApps[id - 2000]
+                    } else if (id >= logoBox.recentAppsId && id < logoBox.recentDocsId) {
+                        const app = logoBox.listedRecentApps[id - logoBox.recentAppsId]
                         if (app !== undefined) {
                             // A running app is brought forward, not started
                             // again: an open window first, else a minimised one.
@@ -403,20 +377,11 @@ Row {
                                 StartProgram.start(Quickshell, app, null)
                             }
                         }
-                    } else if (id === 1000) {
-                        const cur = row.panel.choices?.value("dock", "autohide") ?? false
-                        row.panel.choices?.set("dock", "autohide", !cur)
-                    } else if (id === 1001) {
-                        const cur = row.panel.choices?.value("dock", "magnification") ?? false
-                        row.panel.choices?.set("dock", "magnification", !cur)
-                    } else if (id === 1002) {
-                        const cur = row.panel.choices?.value("dock", "minimize_into_app_icon")
-                            ?? (row.panel.settings.config.dock?.minimize_into_app_icon ?? false)
-                        row.panel.choices?.set("dock", "minimize_into_app_icon", !cur)
-                    } else if (id === 1003) {
-                        Quickshell.execDetached(["mavernix-settings", "dock"])
-                    } else if (id >= 0 && id < logoBox.entries.length) {
-                        row.panel.runEntry(logoBox.formattedEntry(logoBox.entries[id]))
+                    } else {
+                        const entry = LogoMenu.entryFor(logoBox.entries, id)
+                        if (entry !== undefined && (entry.entries ?? []).length === 0 && entry.special === undefined) {
+                            row.panel.runEntry(logoBox.formattedEntry(entry))
+                        }
                     }
                 }
             }
