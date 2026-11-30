@@ -366,6 +366,28 @@ void warp_transformer_t::start(bool hiding)
         hold_picture();
     }
     hiding ? progress.animate(0.0, 1.0) : progress.animate(1.0, 0.0);
+    input_changed();
+}
+
+bool warp_transformer_t::hiding()
+{
+    return progress.end > 0.5;
+}
+
+// the pointer keeps its focus until told, so a press without motion would still land on the window
+void warp_transformer_t::input_changed()
+{
+    wf::scene::update(shared_from_this(), wf::scene::update_flag::INPUT_STATE);
+}
+
+std::optional<wf::scene::input_node_t> warp_transformer_t::find_node_at(const wf::pointf_t& at)
+{
+    if (hiding())
+    {
+        return {};
+    }
+
+    return view_2d_transformer_t::find_node_at(at);
 }
 
 void warp_transformer_t::damage_carrier()
@@ -386,6 +408,7 @@ void warp_transformer_t::reverse()
     }
 
     progress.animate(now, target);
+    input_changed();
 }
 
 bool warp_transformer_t::is_running()
