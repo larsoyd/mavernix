@@ -55,6 +55,8 @@ TRAY_HOST_QUESTION = ["busctl", "--user", "get-property", "org.kde.StatusNotifie
                       "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
                       "IsStatusNotifierHostRegistered"]
 TRAY_HOST_SECONDS = 10
+# x11 programs read the primary screen once, at start, and keep it
+X11_PRIMARY_SECONDS = 5
 
 # login items ticked Hide in Settings open with their first window minimized
 HIDE_AT_LOGIN_KEY = "X-Mavernix-HideAtLogin"
@@ -263,6 +265,27 @@ def wait_for_tray(config):
     say(f"tray_host result=up waited_s={time.monotonic() - start_time:.2f}")
 
 
+def x11_primary_name():
+    try:
+        answer = compositor_call.call("x11-settings/primary", {})
+    except (OSError, ValueError):
+        return ""
+    return answer.get("name") or ""
+
+
+def wait_for_x11_primary(config):
+    if not os.environ.get("DISPLAY") or config.get("display", {}).get("x11_primary", True) is False:
+        return
+    start_time = time.monotonic()
+    while not (name := x11_primary_name()):
+        waited = time.monotonic() - start_time
+        if waited >= X11_PRIMARY_SECONDS:
+            say(f"x11_primary result=timeout waited_s={waited:.1f}, starting programs anyway")
+            return
+        time.sleep(0.05)
+    say(f"x11_primary result=set name={name} waited_s={time.monotonic() - start_time:.2f}")
+
+
 def autostart_folders():
     """The folders dex reads, the user's first."""
     config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
@@ -410,6 +433,7 @@ def main():
 
     hand_login_to_wallet()
     tell_services(config, os.path.dirname(os.path.abspath(sys.argv[1])))
+    wait_for_x11_primary(config)
     start_xsettings(sys.argv[1])
     start_wine_menu()
     set_up_steam_buttons(config, sys.argv[1])

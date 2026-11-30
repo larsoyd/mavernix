@@ -298,17 +298,12 @@ static QString label_of(const QScreen* screen, const QString& built_in_word)
 
 QString DisplayPane::mainName() const
 {
-    // As the shell decides: [display] main_screen if it is plugged in, else the first.
-    const QString wanted = choices.value(QStringLiteral("display"), QStringLiteral("main_screen")).toString();
-    const QList<QScreen*> screens = QGuiApplication::screens();
-    for (const QScreen* screen : screens)
+    QMap<QString, QRect> screens;
+    for (const QScreen* screen : QGuiApplication::screens())
     {
-        if (screen->name() == wanted)
-        {
-            return wanted;
-        }
+        screens.insert(screen->name(), screen->geometry());
     }
-    return screens.isEmpty() ? QString() : screens.first()->name();
+    return mainScreen(screens, choices.value(QStringLiteral("display"), QStringLiteral("main_screen")).toString());
 }
 
 QScreen* DisplayPane::pickedScreen() const

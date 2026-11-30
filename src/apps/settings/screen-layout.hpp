@@ -26,3 +26,6 @@ bool touching(const QRect& one, const QRect& other);
 // Each screen's top left corner, moved so the main screen is at 0,0, as the
 // compositor's config writes it.
 QMap<QString, QPoint> positions(const QMap<QString, QRect>& screens, const QString& main);
+
+// wanted if plugged in, else leftmost then topmost, as the shell and compositor pick it
+QString mainScreen(const QMap<QString, QRect>& screens, const QString& wanted);
