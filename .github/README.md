@@ -93,6 +93,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - Links and files from xdg-open open as their own service, so the program that asked never waits on the one it opened.
 - Dolphin and other KDE programs open the desktop's own terminal.
 - A screenshot program can take the pointer out of its grab for a few seconds.
+- X11 programs and games treat the display with the menu bar as the primary one from the moment the desktop starts, so Steam's notifications and new game windows land there even when Steam opens at login.
 
 ### Session and reliability
 

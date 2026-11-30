@@ -787,9 +787,13 @@ def x11_settings_section(config):
     """The x11-settings plugin makes the main screen Xwayland's primary one,
     unless [display] x11_primary is false, and with [display] sharp_x11 sets
     Xft.dpi from the largest screen scale. It is told when Xwayland is ready (the [core]
-    line xwayland_ready_line())."""
+    line xwayland_ready_line()). It gets [display] main_screen itself, so the primary
+    is set before the shell or any X11 program starts."""
+    main = config.get("display", {}).get("main_screen", "")
+    if not isinstance(main, str) or "\n" in main:
+        fail("[display] main_screen must be a screen's name")
     return ["[x11-settings]", f"primary_screen = {yes_or_no(display_flag(config, 'x11_primary', True))}",
-            f"dpi = {yes_or_no(display_flag(config, 'sharp_x11', False))}"]
+            f"main_screen = {main}", f"dpi = {yes_or_no(display_flag(config, 'sharp_x11', False))}"]
 
 
 # libdecor clients leave the frame to the desktop and draw a stand-in that never hides when maximized

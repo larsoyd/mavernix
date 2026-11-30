@@ -1852,10 +1852,13 @@ class TestGameSettings(SessionTestCase):
         self.assertEqual(self.make.x11_windows_section({"window": {"x11_moves_need_button": False}})[2],
                          "moves_need_button = false")
         self.assertEqual(self.make.x11_settings_section({}),
-                         ["[x11-settings]", "primary_screen = true", "dpi = false"])
-        sharp = {"display": {"x11_primary": False, "sharp_x11": True}}
+                         ["[x11-settings]", "primary_screen = true", "main_screen = ", "dpi = false"])
+        sharp = {"display": {"x11_primary": False, "sharp_x11": True, "main_screen": "DP-1"}}
         self.assertEqual(self.make.x11_settings_section(sharp),
-                         ["[x11-settings]", "primary_screen = false", "dpi = true"])
+                         ["[x11-settings]", "primary_screen = false", "main_screen = DP-1", "dpi = true"])
+        for bad in (3, "DP-1\nprimary_screen = false"):
+            with self.assertRaises(SystemExit):
+                self.make.x11_settings_section({"display": {"main_screen": bad}})
         self.assertIn("force_xwayland_scaling = true", self.make.workarounds_section(sharp))
         self.assertIn("force_xwayland_scaling = false", self.make.workarounds_section({}))
         self.assertIn("disable_primary_selection = false", self.make.workarounds_section({}))
@@ -3095,7 +3098,8 @@ class TestWineMenuBridge(unittest.TestCase):
         self.addCleanup(shutil.rmtree, settings.parent)
         settings.write_text(json.dumps({"config": {"session": {"users_autostart": False}}}))
         names = ["place_launchers_once", "hand_login_to_wallet", "tell_services", "start_xsettings",
-                 "set_up_steam_buttons", "start_listed_programs", "offer_new_theme_imports", "start_wine_menu"]
+                 "set_up_steam_buttons", "start_listed_programs", "offer_new_theme_imports", "wait_for_x11_primary",
+                 "start_wine_menu"]
         patchers = [unittest.mock.patch(f"at_login.{name}") for name in names]
         mocks = [patcher.start() for patcher in patchers]
         for patcher in patchers:
@@ -3179,7 +3183,7 @@ class TestAutostartWaitsForTray(unittest.TestCase):
             patcher = unittest.mock.patch(f"at_login.{name}", getattr(calls, name))
             patcher.start()
             self.addCleanup(patcher.stop)
-        for name in ("hand_login_to_wallet", "tell_services", "start_xsettings",
+        for name in ("hand_login_to_wallet", "tell_services", "start_xsettings", "wait_for_x11_primary",
                      "start_listed_programs", "offer_new_theme_imports", "set_up_steam_buttons"):
             patcher = unittest.mock.patch(f"at_login.{name}")
             patcher.start()
@@ -3192,6 +3196,65 @@ class TestAutostartWaitsForTray(unittest.TestCase):
     @staticmethod
     def tray_is_up():
         return subprocess.CompletedProcess([], 0, stdout="b true\n", stderr="")
+
+    def primary_answers(self, *answers):
+        replies = list(answers)
+        def call(method, data):
+            self.assertEqual((method, data), ("x11-settings/primary", {}))
+            reply = replies.pop(0) if replies else {"result": "ok", "name": ""}
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        patcher = unittest.mock.patch("at_login.compositor_call.call", side_effect=call)
+        mock = patcher.start()
+        self.addCleanup(patcher.stop)
+        return mock
+
+    def test_x11_programs_wait_for_the_primary(self):
+        asked = self.primary_answers(OSError("no socket"), {"error": "No such method found!"},
+                                     {"result": "ok", "name": ""}, {"result": "ok", "name": "DP-1"})
+        with unittest.mock.patch.dict(os.environ, {"DISPLAY": ":0"}), \
+             contextlib.redirect_stderr(io.StringIO()) as said:
+            self.at_login.wait_for_x11_primary({})
+        self.assertEqual(asked.call_count, 4)
+        self.assertIn("x11_primary result=set name=DP-1", said.getvalue())
+
+    def test_the_primary_wait_gives_up_at_the_deadline(self):
+        self.primary_answers()
+        with unittest.mock.patch.dict(os.environ, {"DISPLAY": ":0"}), \
+             contextlib.redirect_stderr(io.StringIO()) as said:
+            self.at_login.wait_for_x11_primary({})
+        self.assertAlmostEqual(self.clock[0], self.at_login.X11_PRIMARY_SECONDS, delta=0.5)
+        self.assertIn("x11_primary result=timeout", said.getvalue())
+
+    def test_no_primary_wait_without_x11_or_with_the_primary_off(self):
+        asked = self.primary_answers()
+        with unittest.mock.patch.dict(os.environ, {"DISPLAY": ":0"}):
+            self.at_login.wait_for_x11_primary({"display": {"x11_primary": False}})
+        with unittest.mock.patch.dict(os.environ, {}):
+            os.environ.pop("DISPLAY", None)
+            self.at_login.wait_for_x11_primary({})
+        asked.assert_not_called()
+        self.assertEqual(self.clock[0], 0)
+
+    def test_programs_start_after_the_primary(self):
+        calls = unittest.mock.Mock()
+        settings = Path(tempfile.mkdtemp()) / "shell.json"
+        self.addCleanup(shutil.rmtree, settings.parent)
+        settings.write_text(json.dumps({"config": {}}))
+        for name in ("wait_for_x11_primary", "start_xsettings", "start_wine_menu", "start_listed_programs",
+                     "start_users_programs", "wait_for_tray", "hand_login_to_wallet", "tell_services",
+                     "offer_new_theme_imports", "set_up_steam_buttons", "place_launchers_once"):
+            patcher = unittest.mock.patch(f"at_login.{name}", getattr(calls, name))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with unittest.mock.patch.object(sys, "argv", ["at_login.py", str(settings)]), \
+             unittest.mock.patch.dict(os.environ, {"DESKTOP_NESTED": ""}):
+            self.at_login.main()
+        names = [call[0] for call in calls.mock_calls]
+        self.assertIn("wait_for_x11_primary", names)
+        for later in ("start_xsettings", "start_wine_menu", "start_listed_programs", "start_users_programs"):
+            self.assertLess(names.index("wait_for_x11_primary"), names.index(later), later)
 
     def test_file_dialog_portal_is_left_out_of_the_restart(self):
         calls = []
@@ -4272,7 +4335,7 @@ class TestSteamButtonsAtLogin(unittest.TestCase):
         self.settings.write_text(json.dumps({"config": {"steam": {"window_buttons": True}}}))
         for name in ("set_up_steam_buttons", "start_listed_programs", "start_users_programs", "wait_for_tray",
                      "place_launchers_once", "hand_login_to_wallet", "tell_services", "start_xsettings",
-                     "offer_new_theme_imports"):
+                     "offer_new_theme_imports", "wait_for_x11_primary"):
             patcher = unittest.mock.patch(f"at_login.{name}", getattr(calls, name))
             patcher.start()
             self.addCleanup(patcher.stop)

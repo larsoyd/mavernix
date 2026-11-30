@@ -12,10 +12,6 @@
 // screens after the compositor does, so the plugin sets the primary again
 // whenever Xwayland reports a change. Nothing waits for Xwayland's answers.
 //
-// Which screen is the main one is the shell's to decide ([display]
-// main_screen, else the first), so the shell tells it, and again when it
-// changes.
-//
 // IPC: x11-settings/xwayland-ready; x11-settings/main-screen { "name" };
 // x11-settings/window-id { "id" } -> { "window" }, an X11 window's own ID.
 
@@ -30,6 +26,7 @@
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
 
+#include <wayfire/config-backend.hpp>
 #include <wayfire/core.hpp>
 #include <wayfire/nonstd/wlroots-full.hpp>
 #include <wayfire/output-layout.hpp>
@@ -45,20 +42,24 @@ namespace x11_settings
 const std::string READY_METHOD = "x11-settings/xwayland-ready";
 const std::string MAIN_SCREEN_METHOD = "x11-settings/main-screen";
 const std::string WINDOW_ID_METHOD = "x11-settings/window-id";
+const std::string PRIMARY_METHOD = "x11-settings/primary";
 
 class plugin_t : public wf::plugin_interface_t
 {
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> repo;
-    wf::option_wrapper_t<bool> primary_screen{"x11-settings/primary_screen"};
-    wf::option_wrapper_t<bool> dpi{"x11-settings/dpi"};
+    wf::option_wrapper_t<bool> primary_screen;
+    wf::option_wrapper_t<bool> dpi;
     // Xft.dpi as last written; 0 if this plugin has not written it.
     int written_dpi = 0;
     // Asked for the resources, to write dpi_wanted when they come.
     bool dpi_asked = false;
     int dpi_wanted = 0;
     xcb_get_property_cookie_t resources_asked;
+    wf::option_wrapper_t<std::string> configured_screen;
     // As the shell last said; empty until it does.
     std::string main_screen;
+    // last output made primary, for the log and the primary query
+    std::string primary_name;
 
     xcb_connection_t* x11 = nullptr;
     xcb_window_t root = XCB_NONE;
@@ -87,6 +88,8 @@ class plugin_t : public wf::plugin_interface_t
     size_t names_read = 0;
     xcb_randr_get_output_primary_cookie_t primary_asked;
     xcb_randr_output_t wanted = XCB_NONE;
+    // name the running lookup looks for
+    std::string chosen;
 
     void disconnect()
     {
@@ -173,6 +176,31 @@ class plugin_t : public wf::plugin_interface_t
         }
     }
 
+    // shell's word, else the configured screen, else the leftmost, so early x11 programs get it too
+    std::string main_screen_name()
+    {
+        if (!main_screen.empty())
+        {
+            return main_screen;
+        }
+        const std::string configured = configured_screen;
+        wf::output_t* leftmost = nullptr;
+        for (wf::output_t* output : wf::get_core().output_layout->get_outputs())
+        {
+            if (output->to_string() == configured)
+            {
+                return configured;
+            }
+            const wf::geometry_t box = output->get_layout_geometry();
+            const wf::geometry_t best = leftmost ? leftmost->get_layout_geometry() : box;
+            if (!leftmost || std::pair{box.x, box.y} < std::pair{best.x, best.y})
+            {
+                leftmost = output;
+            }
+        }
+        return leftmost ? leftmost->to_string() : "";
+    }
+
     // Starts finding the main screen among Xwayland's and making it primary.
     void apply()
     {
@@ -185,6 +213,7 @@ class plugin_t : public wf::plugin_interface_t
             again = true;
             return;
         }
+        chosen = main_screen_name();
         screens_asked = xcb_randr_get_screen_resources_current(x11, root);
         step = step_t::screens;
         xcb_flush(x11);
@@ -259,7 +288,7 @@ class plugin_t : public wf::plugin_interface_t
                 {
                     const auto* bytes = reinterpret_cast<const char*>(xcb_randr_get_output_info_name(info));
                     const std::string name(bytes, xcb_randr_get_output_info_name_length(info));
-                    if (primary_screen && (name == main_screen))
+                    if (primary_screen && (name == chosen))
                     {
                         wanted = output;
                     }
@@ -271,11 +300,15 @@ class plugin_t : public wf::plugin_interface_t
             {
                 return;
             }
+            const std::string now = (wanted == XCB_NONE) ? "" : chosen;
             if ((primary == nullptr) || (primary->output != wanted))
             {
                 xcb_randr_set_output_primary(x11, root, wanted);
                 xcb_flush(x11);
+                LOGI("[x11-settings] primary name=", now.empty() ? "none" : now, " was=",
+                    primary_name.empty() ? "none" : primary_name, " from=", main_screen.empty() ? "compositor" : "shell");
             }
+            primary_name = now;
             free(primary);
             finish();
         }
@@ -402,12 +435,31 @@ class plugin_t : public wf::plugin_interface_t
         return wf::ipc::json_ok();
     };
 
+    // empty until a primary is set, so login can wait for it
+    wf::ipc::method_callback on_primary = [this](const wf::json_t&) {
+        wf::json_t answer = wf::ipc::json_ok();
+        answer["name"] = primary_name;
+        return answer;
+    };
+
   public:
     void init() override
     {
+        auto& core = wf::get_core();
+        // untyped options are strings, so a bool shows whether our xml came late
+        if (!std::dynamic_pointer_cast<wf::config::option_t<bool>>(
+                core.config->get_option("x11-settings/primary_screen")))
+        {
+            core.config_backend->reload_config_metadata(*core.config);
+        }
+        primary_screen.load_option("x11-settings/primary_screen");
+        dpi.load_option("x11-settings/dpi");
+        configured_screen.load_option("x11-settings/main_screen");
+        configured_screen.set_callback([this] { apply(); });
         repo->register_method(READY_METHOD, on_ready);
         repo->register_method(MAIN_SCREEN_METHOD, on_main_screen);
         repo->register_method(WINDOW_ID_METHOD, on_window_id);
+        repo->register_method(PRIMARY_METHOD, on_primary);
         primary_screen.set_callback([this] { apply(); });
         dpi.set_callback([this] { write_dpi(); });
         wf::get_core().output_layout->connect(&on_layout_changed);
@@ -418,6 +470,7 @@ class plugin_t : public wf::plugin_interface_t
         repo->unregister_method(READY_METHOD);
         repo->unregister_method(MAIN_SCREEN_METHOD);
         repo->unregister_method(WINDOW_ID_METHOD);
+        repo->unregister_method(PRIMARY_METHOD);
         disconnect();
     }
 };
