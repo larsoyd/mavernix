@@ -435,6 +435,9 @@ Services that start on demand learn about all of this at login. When the session
 
 ## Background blur for the menu bar and Dock
 
+The Desktop pane's **Menu bar line** slider runs from None to Mavericks' solid
+black line under the menu bar (`panel.line_strength`, 0 to 1, 1 at first).
+
 The Desktop pane has a **Translucent menu bar** checkbox, and the Dock & Menu
 Bar pane has **Blur menu bar** and **Blur behind the Dock**, all off at first:
 the menu bar is then opaque, as on Mavericks. Both blurs are extras

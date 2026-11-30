@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include <QCheckBox>
+#include <QSlider>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -125,6 +126,69 @@ class TestDesktopPane : public QObject
             QVERIFY2(reset.contains(QStringLiteral("desktop_files.") + QLatin1String(key)), qPrintable(reset.join(' ')));
         }
         QVERIFY2(reset.contains(QStringLiteral("desktop_files.deselect_after_opening")), qPrintable(reset.join(' ')));
+        QVERIFY2(reset.contains(QStringLiteral("panel.line_strength")), qPrintable(reset.join(' ')));
+    }
+
+    QSlider* lineSlider(QWidget& pane)
+    {
+        auto* found = pane.findChild<QSlider*>(QStringLiteral("menu_bar_line"));
+        if (found == nullptr)
+        {
+            QTest::qFail("no slider named menu_bar_line", __FILE__, __LINE__);
+        }
+        return found;
+    }
+
+    // none to Mavericks' solid black, which is where it starts
+    void theLineSliderStartsAtMavericks()
+    {
+        start({{QStringLiteral("show"), true}});
+        Choices choices;
+        DesktopPane pane(choices);
+        QSlider* slider = lineSlider(pane);
+        if (slider == nullptr)
+        {
+            return;
+        }
+        QCOMPARE(slider->minimum(), 0);
+        QCOMPARE(slider->maximum(), 4);
+        QCOMPARE(slider->value(), 4);
+    }
+
+    void movingTheLineSliderWritesTheStrength()
+    {
+        start({{QStringLiteral("show"), true}});
+        Choices choices;
+        DesktopPane pane(choices);
+        QSlider* slider = lineSlider(pane);
+        if (slider == nullptr)
+        {
+            return;
+        }
+        QVERIFY(slider->isEnabled());
+        slider->setSliderDown(true);
+        slider->setValue(2);
+        slider->setSliderDown(false);
+        QCOMPARE(choices.value(QStringLiteral("panel"), QStringLiteral("line_strength")), QVariant(0.5));
+        slider->setSliderDown(true);
+        slider->setValue(0);
+        slider->setSliderDown(false);
+        QCOMPARE(choices.value(QStringLiteral("panel"), QStringLiteral("line_strength")), QVariant(0.0));
+    }
+
+    void theLineSliderShowsAChosenStrength()
+    {
+        start({{QStringLiteral("show"), true}});
+        Choices first;
+        first.set(QStringLiteral("panel"), QStringLiteral("line_strength"), 0.5);
+        Choices choices;
+        DesktopPane pane(choices);
+        QSlider* slider = lineSlider(pane);
+        if (slider == nullptr)
+        {
+            return;
+        }
+        QCOMPARE(slider->value(), 2);
     }
 };
 

@@ -103,6 +103,13 @@ Item {
     // a stretched picture the theme names but that cannot be read, for callers that draw a stand-in
     readonly property bool missing: isImage && !coversArea && sliced.status === Image.Error
 
+    // a see-through picture can lie on a colour of its own
+    Rectangle {
+        anchors.fill: parent
+        visible: root.isImage && root.fill.under !== undefined
+        color: visible ? ThemeValues.color(root.fill.under) : "transparent"
+    }
+
     // A stretched picture: `slice` edges keep their size. Qt picks an
     // "@2x" file by itself on double-density displays.
     BorderImage {

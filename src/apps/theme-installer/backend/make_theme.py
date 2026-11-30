@@ -134,13 +134,7 @@ button_confirm_text_color = "#ffffff"
 progress_track = { gradient = ["#cfd0d3", "#e9eaec"], radius = 3 }
 progress_bar = { gradient = ["#6fa3ec", "#2e65b6"], radius = 3 }
 """
-# The tabs as an NSToolbar draws items with an icon and a name (measured in
-# the reference VM, TAB_GLYPH_FILES): the bar 55 points under the title bar
-# and its line, each tab as tall, the icon 11 under its top, the name's
-# baseline 51 under it, 6 points beside the wider of the two, and the
-# selected tab's well behind it. A window that isn't the active one draws
-# names and icons lighter. ◀ ▶ and the search field keep their distance
-# from the line under the bar.
+# store tabs laid out as an NSToolbar draws icon and name items
 APP_STORE_PICTURES = """toolbar_height = 56
 toolbar_controls_top = 25
 tab_height = 55
@@ -224,17 +218,7 @@ bezier = [0.25, 0.1, 0.25, 1.0]
 name_fade_ms = 100
 """
 
-# Bandstand, the music player, as iTunes 11 draws itself in OS X 10.9.5. Its
-# pictures are iTunes' own (MUSIC_PICTURES, cut by make_music_pictures): the
-# transport buttons, volume slider, LCD with its progress bar and Up Next
-# button, and the blue selection bar. The rest is measured from iTunes 11's
-# window in the reference VM, with Bandstand's title bar joined to its top
-# bar (sea-lion.toml's joined_tool_bar_apps): the top bar runs on from where
-# background_joined ends to iTunes' toolbar bottom, iTunes' toolbar does not
-# change in a window behind, so that takes [controls.tool_bar]'s. The LCD
-# picture spans the toolbar's height with room for its shadow. Bandstand
-# draws everything this table leaves out from [controls]. Only an import
-# makes the pictures, so updates.toml has no copy of it.
+# bandstand looks like itunes 11, only an import cuts its pictures so updates have no copy
 MUSIC_TABLE = """[music.top_bar]
 height = 61
 fill = { gradient = ["#d1d1d1", "#c5c5c5"] }
@@ -391,15 +375,14 @@ def copy_noise_picture(artwork_dir, images_dir):
 PANEL_BACKGROUND_ENTRY = 48
 # The strip is 21 rows and covers all but one row of the bar.
 PANEL_HEIGHT = 22
-# the bar's last row under the strip, half black so it reads softer than 10.9.5's solid line
-PANEL_EDGE = "#00000080"
+# the bar's last row under the strip, solid black on 10.9.5, the user's slider softens it
+PANEL_EDGE = "#000000"
 PANEL_FONT_SIZE = 14
 # shared art, the strip behind an open menu's title
 PANEL_TITLE_HIGHLIGHT_ENTRY = 49
-# shared art, the opaque strip a menu bar gets with translucency off
-# older themes get its ends as a gradient, within 2 of it at 1x
-PANEL_OPAQUE_ENTRY = 109
-PANEL_OPAQUE_PICTURE = "panel-background-opaque"
+# with translucency off the clear strip goes over black
+PANEL_OPAQUE_FILL = '{ image = "images/panel-background.png", under = "#000000" }'
+# what revision 22 gave older themes before the strip over black
 PANEL_OPAQUE_STAND_IN = ["#f9f9f9", "#c3c3c3"]
 
 # kde's places panel and kate's file list, lit like finder's side bar while their window is in front
@@ -1003,13 +986,7 @@ def copy_control_pictures(artwork_dir, images_dir):
             shutil.copyfile(matches[0], controls_dir / f"{theme_name}{suffix}.png")
 
 
-# --- The App Store's toolbar glyphs ----------------------------------------------
-# Shared art entries: AppKit's ◀ and ▶ (the "go left" and "go right" templates)
-# and the search field's magnifier. They are black shapes; AppKit paints them
-# as it draws them. Measured in the reference VM's App Store toolbar: a
-# usable arrow runs from TOOLBAR_GLYPH_TOP at its top to TOOLBAR_GLYPH_BOTTOM
-# at its bottom, with a light copy one point lower as an embossed edge; one
-# with nowhere to go is lighter; the magnifier is one grey.
+# back, forward and search glyphs are black shapes painted top to bottom with an emboss
 TOOLBAR_GLYPH_ENTRIES = {"back": 127, "forward": 128, "search": 295}
 TOOLBAR_GLYPH_TOP = (0x2d, 0x2d, 0x2d)
 TOOLBAR_GLYPH_BOTTOM = (0x80, 0x80, 0x80)
@@ -1059,13 +1036,7 @@ def make_toolbar_glyphs(artwork_dir, images_dir):
         paint_glyph(shapes["search"], SEARCH_ICON_COLOR, SEARCH_ICON_COLOR).save(target / f"search{theme_suffix}.png")
 
 
-# --- The App Store's tabs ----------------------------------------------------------
-# The store's own toolbar icons, black shapes in StoreUI. Its toolbar now
-# comes from Apple's servers without them, so they were measured in an
-# NSToolbar made in the reference VM to hold them, in the icon-and-name mode
-# the store used. AppKit paints them as it paints ◀ and ▶ (paint_glyph,
-# TOOLBAR_GLYPH_*), at their own size. 10.9's store has no Installed tab;
-# it gets the price tag of Purchased, the tab that lists one's apps.
+# store tab icons painted like the toolbar glyphs, installed borrows purchased's tag
 STORE_UI_RESOURCES = "System/Library/PrivateFrameworks/StoreUI.framework/Versions/A/Resources"
 TAB_GLYPH_FILES = {"featured": "toolbarFeatured.pdf", "installed": "toolbarPurchased.pdf", "updates": "toolbarUpdates.pdf"}
 
@@ -1539,7 +1510,7 @@ offset_inactive = [0, 5]
 height = {PANEL_HEIGHT}
 
 background = {{ image = "images/panel-background.png" }}
-opaque_background = {{ image = "images/{PANEL_OPAQUE_PICTURE}.png" }}
+opaque_background = {PANEL_OPAQUE_FILL}
 
 separator = ["{PANEL_EDGE}"]
 
@@ -2345,7 +2316,6 @@ def main():
     picture_size = copy_button_pictures(artwork_dir, images_dir)
     copy_noise_picture(artwork_dir, images_dir)
     copy_shared_art(artwork_dir, images_dir, PANEL_BACKGROUND_ENTRY, "panel-background")
-    copy_shared_art(artwork_dir, images_dir, PANEL_OPAQUE_ENTRY, PANEL_OPAQUE_PICTURE)
     copy_panel_logo(images_dir)
     copy_shared_art(artwork_dir, images_dir, PANEL_TITLE_HIGHLIGHT_ENTRY, "panel-title-highlight")
     copy_shared_art(artwork_dir, images_dir, MENU_HIGHLIGHT_ENTRY, "menu-highlight")

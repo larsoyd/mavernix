@@ -66,6 +66,9 @@ PanelWindow {
 
     // One-pixel lines along the panel's inner edge (panel.separator).
     readonly property var separatorColors: looks.separator ?? []
+    // how much of those lines the user keeps, 1 is the theme's own
+    readonly property real lineStrength:
+        Math.max(0, Math.min(1, choices?.value("panel", "line_strength") ?? layout.line_strength ?? 1))
 
     // One-pixel lines along the outer edge, over the fill (panel.highlight).
     readonly property var highlightColors: looks.highlight ?? []
@@ -128,26 +131,8 @@ PanelWindow {
                  ? Math.max(0, Math.min(1, panel.choices?.value("blur", "panel_opacity")
                     ?? panel.settings.theme.blur?.panel_opacity ?? 1)) : 1
         themeDirectory: panel.themeDirectory
-        anchors {
-            left: parent.left
-            right: parent.right
-            top: panel.atBottom ? separator.bottom : parent.top
-            bottom: panel.atBottom ? parent.bottom : separator.top
-        }
-    }
-
-    // an opaque bar puts its own edge row under the lines so no desktop shows through
-    Item {
-        visible: !panel.translucentMenuBar
-        clip: true
-        anchors.fill: separator
-        Fill {
-            fill: background.fill
-            themeDirectory: panel.themeDirectory
-            width: parent.width
-            height: background.height
-            y: panel.atBottom ? 0 : parent.height - height
-        }
+        // stretched over the whole bar under its lines as 10.9.5 does, so a soft line never shows the desktop
+        anchors.fill: parent
     }
 
     Column {
@@ -166,9 +151,10 @@ PanelWindow {
                                   : panel.separatorColors.slice().reverse()
             Rectangle {
                 required property string modelData
+                readonly property color themed: ThemeValues.color(modelData)
                 width: separator.width
                 height: 1
-                color: ThemeValues.color(modelData)
+                color: Qt.rgba(themed.r, themed.g, themed.b, themed.a * panel.lineStrength)
             }
         }
     }

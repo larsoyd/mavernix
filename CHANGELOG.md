@@ -16,8 +16,11 @@
 - Login items can open hidden: tick Hide beside a program in Settings, Startup, and its first window goes to the Dock at login without being drawn or taking the keyboard. It works for programs with no start-hidden option of their own, such as Lutris and Thunderbird (see docs/configuration.md).
 - Steam's close, minimize and zoom buttons can take the theme's look at the left of its windows, in the Mac's order, with `[steam] window_buttons = true`. It patches one of Steam's stylesheets and patches it again after Steam updates, with no debugging port (see docs/configuration.md).
 
+- Settings, Desktop, Menu bar line sets how dark the line under the menu bar is, from none to Mavericks' solid black, which is where it starts.
+
 ### Changed
 
+- The opaque Sea Lion menu bar is its see-through strip laid on black and stretched over the whole bar, a darker gradient than the opaque picture before. Older Sea Lion themes get it, and the solid line again, at once.
 - Unticking Translucent menu bar makes the menu bar opaque, as on Mavericks, instead of leaving Sea Lion's see-through picture of it. The line under the bar no longer lets the desktop through either. Sea Lion takes Mavericks' own opaque picture at its next import and a close stand-in until then.
 - Holding the resize binding (Super and the right button) over a tiled window moves its shared edge and the windows beside it, as dragging that edge does, and a corner moves both edges. A tile alone keeps its tiling when its free edge is dragged.
 - A window tiled to a side takes the room the tiles beside it leave, by keys, by a drop on the screen's edge and in its preview, instead of a plain half that covers them.

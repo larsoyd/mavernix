@@ -98,7 +98,7 @@ static const KnownPane known_panes[] = {
         "theme look appearance dark light colours colors style night day schedule gtk qt kde programs apps icon theme "
         "menu bar status icons search"},
     {"desktop", "preferences-desktop-wallpaper", "Desktop",
-        "wallpaper background picture image name icons files translucent menu bar"},
+        "wallpaper background picture image name icons files translucent menu bar line border edge"},
     {"dock", "preferences-dock", "Dock", "taskbar launcher magnification hide autohide size"},
     {"clipboard", "mavernix-clipboard", "Clipboard", "copy paste history pictures pin super v"},
     {"sound", "preferences-desktop-sound", "Sound",

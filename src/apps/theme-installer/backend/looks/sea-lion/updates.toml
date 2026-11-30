@@ -726,3 +726,27 @@ revision = 43
 import_brings = [
     "The menu bar's logo is the Mavernix cube.",
 ]
+
+# With translucency off the clear strip lies on black, and the line under the
+# bar is solid again, as both read on 10.9.5. The user's slider softens it.
+[[update]]
+revision = 44
+themes = ["sea-lion"]
+
+[[update.corrections]]
+table = "panel"
+key = "opaque_background"
+was = { image = "images/panel-background-opaque.png" }
+now = { image = "images/panel-background.png", under = "#000000" }
+
+[[update.corrections]]
+table = "panel"
+key = "opaque_background"
+was = { gradient = ["#f9f9f9", "#c3c3c3"] }
+now = { image = "images/panel-background.png", under = "#000000" }
+
+[[update.corrections]]
+table = "panel"
+key = "separator"
+was = ["#00000080"]
+now = ["#000000"]

@@ -59,6 +59,15 @@ DesktopPane::DesktopPane(Choices& choices, QWidget* parent) : QWidget(parent)
     form->addRow(words.value(QStringLiteral("menu_bar_transparency"), QStringLiteral("Transparency:")).toString(),
         transparency_row);
 
+    // the black line under the menu bar, from none to Mavericks' solid line
+    const QVariant chosen_line = choices.value(QStringLiteral("panel"), QStringLiteral("line_strength"));
+    auto* line = stops_slider({0.0, 0.25, 0.5, 0.75, 1.0}, chosen_line.isValid() ? chosen_line.toDouble() : 1.0,
+        [&choices](double value) { choices.set(QStringLiteral("panel"), QStringLiteral("line_strength"), value); });
+    line->setObjectName(QStringLiteral("menu_bar_line"));
+    form->addRow(words.value(QStringLiteral("menu_bar_line"), QStringLiteral("Menu bar line:")).toString(),
+        with_end_words(line, words.value(QStringLiteral("menu_bar_line_low"), QStringLiteral("None")).toString(),
+                                 words.value(QStringLiteral("menu_bar_line_high"), QStringLiteral("Mavericks")).toString()));
+
     // The files of the Desktop folder as icons; the shell follows at once.
     auto* files = new QCheckBox(
         words.value(QStringLiteral("desktop_show_files"), QStringLiteral("Show the files of the Desktop folder"))
