@@ -762,6 +762,8 @@ def change_controls(theme, prokit):
     for key, picture in (("normal", "tab"), ("pressed", "tab-pressed"), ("disabled", "tab-disabled")):
         theme.set("controls.tool_button", key, f'"images/controls/{picture}.png"', note)
     theme.set("controls.tool_button", "slice", str(TAB_SLICE), note)
+    for key in ("normal_inactive", "left_arrow", "right_arrow", "label"):
+        theme.remove("controls.tool_button", key, "the light bezel's dark text, triangles and faded form, not ProKit's.")
 
 
 def change_dialog_and_about(theme):
