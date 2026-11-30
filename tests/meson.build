@@ -261,6 +261,16 @@ tests = {
         'include': test_sources / 'apps/settings',
         'dependencies': [qt_widgets, dependency('qt6', modules: ['Concurrent'])],
     },
+    'desktops-pane': {
+        'sources': [
+            test_sources / 'apps/settings/desktops-pane.cpp',
+            test_sources / 'apps/settings/pane-parts.cpp',
+            test_sources / 'apps/settings/choices.cpp',
+            qt.compile_moc(headers: test_sources / 'apps/settings/desktops-pane.hpp', dependencies: qt_widgets),
+        ],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [qt_widgets],
+    },
     'dock-pane': {
         'sources': [
             test_sources / 'apps/settings/dock-pane.cpp',

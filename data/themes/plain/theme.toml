@@ -157,6 +157,11 @@ hide_delay_ms = 300
 [animation.window_overview]
 duration_ms = 200
 
+[animation.menu_bar_fade]
+# How the bars of other displays dim and brighten again.
+duration_ms = 240
+curve = "ease-in-out"
+
 [animation.app_grid]
 kind = "fade"
 duration_ms = 120

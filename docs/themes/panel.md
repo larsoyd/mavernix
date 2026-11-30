@@ -72,7 +72,7 @@ alpha_threshold = 0.5
 User and desktop preferences take precedence. Opacity applies only to the
 panel background and Dock shelf; foreground text and icons keep their opacity.
 
-`inactive_opacity` sets how far a panel fades when each screen has its own menus and another screen is the active one, 0.6 by default.
+`inactive_opacity` sets how far a panel fades when each screen has its own menus and another screen is the active one, 0.6 by default. With the user's `[panel] bar_follows_pointer`, on by default, the screen with the pointer is the bright one, and its menus stay as they were. `[animation.menu_bar_fade]` sets how the fade runs (`duration_ms`, `curve`). Unlike most animation tables, leaving it out still fades, over 240 ms eased in and out.
 
 The Desktop pane exposes `panel.translucent_menu_bar` (default false). Turning
 it off draws the theme's `opaque_background` instead of `background`, at full

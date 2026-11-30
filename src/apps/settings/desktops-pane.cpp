@@ -86,4 +86,18 @@ DesktopsPane::DesktopsPane(Choices& choices, QWidget* parent) : QWidget(parent),
     connect(own_menus, &QCheckBox::toggled, this,
         [this](bool on) { this->choices.set(QStringLiteral("panel"), QStringLiteral("menus_per_screen"), on); });
     form->addCheck(own_menus);
+
+    auto* follows_pointer =
+        new QCheckBox(word("menu_bar_follows_pointer", "Brighten the menu bar of the display with the pointer"));
+    const QVariant follows = choices.value(QStringLiteral("panel"), QStringLiteral("bar_follows_pointer"));
+    follows_pointer->setChecked(follows.isValid() ? follows.toBool() : true);
+    const auto fades = [every_screen, own_menus, follows_pointer] {
+        follows_pointer->setEnabled(every_screen->isChecked() && own_menus->isChecked());
+    };
+    fades();
+    connect(every_screen, &QCheckBox::toggled, this, fades);
+    connect(own_menus, &QCheckBox::toggled, this, fades);
+    connect(follows_pointer, &QCheckBox::toggled, this,
+        [this](bool on) { this->choices.set(QStringLiteral("panel"), QStringLiteral("bar_follows_pointer"), on); });
+    form->addCheck(follows_pointer);
 }

@@ -13,6 +13,7 @@ ActiveWindow::ActiveWindow(QObject* parent) : QObject(parent)
     connect(&compositor, &CompositorSocket::connected, this, &ActiveWindow::startWatching);
     connect(&compositor, &CompositorSocket::disconnected, this, [this] {
         held = false;
+        setPointerOutput({});
         takeWindow(QJsonValue(QJsonValue::Null));
         asking = false;
         askAgain.start();
@@ -23,6 +24,8 @@ ActiveWindow::ActiveWindow(QObject* parent) : QObject(parent)
             takeWindow(event.value("view"));
         else if (name == "menu-window")
             followMenuWindow(event);
+        else if (name == "menu-pointer")
+            setPointerOutput(event.value("output").toString());
     });
     connect(&xproperties, &XMenuProperties::resolved, this, [this](uint window, const QVariantMap& address) {
         if (window == xwindow && windowId >= 0)
@@ -63,6 +66,17 @@ void ActiveWindow::setOutputName(const QString& name)
 bool ActiveWindow::isActiveOutput() const
 {
     return menuEvent.value("active").toString() == output;
+}
+QString ActiveWindow::pointerOutput() const
+{
+    return pointed;
+}
+void ActiveWindow::setPointerOutput(const QString& name)
+{
+    if (name == pointed)
+        return;
+    pointed = name;
+    emit pointerMoved();
 }
 QString ActiveWindow::menuService() const
 {
@@ -108,7 +122,10 @@ void ActiveWindow::followMenuWindow(const QJsonObject& event)
     if (held)
         applyMenuEvent();
     else if (wasHeld)
+    {
+        setPointerOutput({});
         takeFocused();
+    }
     emit changed();
 }
 

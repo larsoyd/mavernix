@@ -98,6 +98,9 @@ every_screen = false
 # With that on, each display's bar shows the window last used there, and the
 # bars of the other displays fade.
 menus_per_screen = false
+# With that on too, the bar of the display with the pointer is the bright one,
+# while each bar keeps the menus of its own window.
+bar_follows_pointer = true
 position = "top"
 left = ["app_name", "menus"]
 # Status items (docs/panel-items.md); one with nothing to show takes no room.
@@ -867,6 +870,7 @@ datetime_style_medium = "Medium"
 datetime_style_short = "Short"
 menu_bar_every_screen = "Show the menu bar on every display"
 menu_bar_own_menus = "Give each display the menus of its own window"
+menu_bar_follows_pointer = "Brighten the menu bar of the display with the pointer"
 menu_bar_items = { tray = "Icons of running programs", load = "Computer load", bluetooth = "Bluetooth", network = "Wi-Fi", volume = "Volume", battery = "Battery", clock = "Clock", search = "Search", notifications = "Notifications", session = "Session menu" }
 dock_size = "Icon size:"
 dock_size_small = "Small"

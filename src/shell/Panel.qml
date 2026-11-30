@@ -93,9 +93,21 @@ PanelWindow {
     property bool concealed: false
     // login glide from EntryCurtain (0 = off-edge, 1 = at rest)
     property real entryProgress: 1.0
-    // a screen that is not the active one has its bar faded, as a Mac's
-    readonly property bool faded: ownMenus && (menuWindow?.held ?? false) && !(menuWindow?.activeOutput ?? true)
-    contentItem.opacity: (concealed ? 0 : faded ? (looks.inactive_opacity ?? 0.6) : 1) * entryProgress
+    // a bar fades on a screen that is not the active one, or not the one with the pointer
+    readonly property bool pointerLeads: choices?.value("panel", "bar_follows_pointer") ?? layout.bar_follows_pointer ?? true
+    readonly property string pointerOutput: menuWindow?.pointerOutput ?? ""
+    readonly property bool inFront: pointerLeads && pointerOutput !== "" ? pointerOutput === (screen?.name ?? "")
+                                                                       : (menuWindow?.activeOutput ?? true)
+    readonly property bool faded: ownMenus && (menuWindow?.held ?? false) && !inFront
+    readonly property var fadeMotion: (settings.theme.animation ?? ({})).menu_bar_fade ?? ({})
+    property real brightness: faded ? (looks.inactive_opacity ?? 0.6) : 1
+    Behavior on brightness {
+        NumberAnimation {
+            duration: panel.fadeMotion.duration_ms ?? 240
+            easing.type: ThemeValues.easing(panel.fadeMotion.curve ?? "ease-in-out")
+        }
+    }
+    contentItem.opacity: (concealed ? 0 : brightness) * entryProgress
     contentItem.transform: Translate {
         y: (panel.atBottom ? panel.height : -panel.height) * (1 - panel.entryProgress)
     }

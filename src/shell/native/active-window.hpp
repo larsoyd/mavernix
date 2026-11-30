@@ -17,6 +17,8 @@ class ActiveWindow : public QObject
     // empty follows the active output, a name stays with that output's window
     Q_PROPERTY(QString output READ outputName WRITE setOutputName NOTIFY changed)
     Q_PROPERTY(bool activeOutput READ isActiveOutput NOTIFY changed)
+    // the output under the pointer, empty while the compositor has not said
+    Q_PROPERTY(QString pointerOutput READ pointerOutput NOTIFY pointerMoved)
     Q_PROPERTY(QString menuService READ menuService NOTIFY changed)
     Q_PROPERTY(QString menuPath READ menuPath NOTIFY changed)
     Q_PROPERTY(QVariantMap menuAddress READ menuAddress NOTIFY changed)
@@ -29,6 +31,7 @@ class ActiveWindow : public QObject
     QString outputName() const;
     void setOutputName(const QString& name);
     bool isActiveOutput() const;
+    QString pointerOutput() const;
     QString menuService() const;
     QString menuPath() const;
     QVariantMap menuAddress() const;
@@ -37,6 +40,7 @@ class ActiveWindow : public QObject
 
   signals:
     void changed();
+    void pointerMoved();
 
   private:
     void startWatching();
@@ -46,6 +50,7 @@ class ActiveWindow : public QObject
     void applyMenuEvent();
     void askForMenuAddress();
     void setMenuAddress(const QVariantMap& address);
+    void setPointerOutput(const QString& name);
 
     CompositorSocket compositor;
     XMenuProperties xproperties;
@@ -58,5 +63,6 @@ class ActiveWindow : public QObject
     bool asking = false;
     bool held = false;
     QString output;
+    QString pointed;
     QJsonObject menuEvent;
 };
