@@ -84,6 +84,12 @@ A picture that stretches. `slice` says how many pixels at each edge stay fixed w
 background = { image = "images/titlebar.png", slice = [0, 6, 0, 6] }
 ```
 
+A picture can lie on a colour of its own with `under`, so a see-through picture becomes opaque:
+
+```toml
+background = { image = "images/panel-background.png", under = "#000000" }
+```
+
 A plain fill can also have a `radius` (corner rounding) and a `border = { color = "...", width = 1 }`.
 
 Any fill can also have an `overlay`. That's a picture tiled across the whole area on top of the fill, for grain or texture. `opacity` runs from 0.0 to 1.0. `blend` says how the picture mixes with what's underneath:

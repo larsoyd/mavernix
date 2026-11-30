@@ -838,7 +838,7 @@ class TestSeaLionUpdates(unittest.TestCase):
         return make_dark_theme
 
     def test_older_light_themes_get_the_imports_panel_edge(self):
-        for start in (["#00000000"], ["#000000"]):
+        for start in (["#00000000"], ["#000000"], ["#00000080"]):
             edge = start
             for revision in sorted(self.updates):
                 update = self.updates[revision]
@@ -863,6 +863,39 @@ class TestSeaLionUpdates(unittest.TestCase):
         self.assertEqual(update["settings"]["panel"]["opaque_background"],
                          {"gradient": self.make_theme.PANEL_OPAQUE_STAND_IN})
         self.assertNotIn("import_brings", update)
+
+    # the clear strip over black reads 244 then 229 to 160, under a solid black line
+    def test_older_light_themes_get_the_strip_over_black_and_a_solid_line(self):
+        self.assertIn(44, self.updates)
+        update = self.updates[44]
+        self.assertEqual(update["themes"], ["sea-lion"])
+        self.assertNotIn("import_brings", update)
+        fill = {"image": "images/panel-background.png", "under": "#000000"}
+        self.assertEqual(tomllib.loads("fill = " + self.make_theme.PANEL_OPAQUE_FILL)["fill"], fill)
+        import updates
+        for old in ('{ image = "images/panel-background-opaque.png" }', '{ gradient = ["#f9f9f9", "#c3c3c3"] }'):
+            with self.subTest(old=old), tempfile.TemporaryDirectory() as folder:
+                theme_file = Path(folder) / "sea-lion" / "theme.toml"
+                theme_file.parent.mkdir()
+                theme_file.write_text('[theme]\nname = "Sea Lion"\nrevision = 43\n\n[panel]\n'
+                                      f'opaque_background = {old}\nseparator = ["#00000080"]\n')
+                self.assertTrue(updates.refresh_theme(theme_file, [update]))
+                panel = tomllib.loads(theme_file.read_text())["panel"]
+                self.assertEqual(panel["opaque_background"], fill)
+                self.assertEqual(panel["separator"], ["#000000"])
+
+    def test_the_strip_update_leaves_a_users_own_bar_alone(self):
+        update = self.updates[44]
+        import updates
+        with tempfile.TemporaryDirectory() as folder:
+            theme_file = Path(folder) / "sea-lion" / "theme.toml"
+            theme_file.parent.mkdir()
+            theme_file.write_text('[theme]\nname = "Sea Lion"\nrevision = 43\n\n[panel]\n'
+                                  'opaque_background = { color = "#e8e8e8" }\nseparator = ["#ff000080"]\n')
+            updates.refresh_theme(theme_file, [update])
+            panel = tomllib.loads(theme_file.read_text())["panel"]
+            self.assertEqual(panel["opaque_background"], {"color": "#e8e8e8"})
+            self.assertEqual(panel["separator"], ["#ff000080"])
 
     def test_older_dark_themes_keep_their_own_bar_when_opaque(self):
         self.assertIn(23, self.updates)
@@ -1020,14 +1053,14 @@ class TestSeaLionUpdates(unittest.TestCase):
 
     def test_the_dark_generator_keeps_its_own_bar_when_opaque(self):
         import make_dark_theme
-        self.assertTrue(hasattr(self.make_theme, "PANEL_OPAQUE_PICTURE"))
+        self.assertTrue(hasattr(self.make_theme, "PANEL_OPAQUE_FILL"))
 
         class Prokit:
             def colour(self, name):
                 return "#202020ff"
         light = "\n".join(["[panel]", 'background = { image = "images/panel-background.png" }',
-                           f'opaque_background = {{ image = "images/{self.make_theme.PANEL_OPAQUE_PICTURE}.png" }}',
-                           'separator = ["#00000080"]', 'highlight = ["#ffffff"]', 'text_color = "#000000"',
+                           f'opaque_background = {self.make_theme.PANEL_OPAQUE_FILL}',
+                           'separator = ["#000000"]','highlight = ["#ffffff"]', 'text_color = "#000000"',
                            'title_highlight_text_color = "#ffffff"'])
         theme = make_dark_theme.ThemeText(light)
         make_dark_theme.change_panel(theme, Prokit())
@@ -1043,9 +1076,9 @@ class TestSeaLionUpdates(unittest.TestCase):
             self.assertRegex(stop, r"^#([0-9a-f]{2})\1\1$")
         self.assertGreater(greys[0], greys[1])
 
-    def test_the_panel_edge_lets_a_little_through(self):
-        alpha = int(self.make_theme.PANEL_EDGE[7:9] or "ff", 16)
-        self.assertTrue(0x60 <= alpha <= 0xa0, self.make_theme.PANEL_EDGE)
+    # read 0 under both bars on os x 10.9.5, the user's slider softens it
+    def test_the_panel_edge_is_solid_black(self):
+        self.assertEqual(self.make_theme.PANEL_EDGE, "#000000")
 
 
 class TestSeaLionFonts(unittest.TestCase):
