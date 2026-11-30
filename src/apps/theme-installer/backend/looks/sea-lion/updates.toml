@@ -750,3 +750,25 @@ table = "panel"
 key = "separator"
 was = ["#00000080"]
 now = ["#000000"]
+
+# Tool bar buttons as on 10.9.5: raised labels, the faint bezel in a window
+# behind others, the triangles for back and forward, and a button one row
+# shorter with its label a row higher. Every picture is in older imports.
+[[update]]
+revision = 45
+themes = ["sea-lion"]
+import_brings = [
+    "The line between back and forward fades in a window behind others.",
+]
+
+[update.settings."controls.tool_button"]
+normal_inactive = "images/controls/toolbar-segments-inactive.png"
+left_arrow = { normal = "images/app_store/back.png", dimmed = "images/app_store/back-disabled.png" }
+right_arrow = { normal = "images/app_store/forward.png", dimmed = "images/app_store/forward-disabled.png" }
+label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4d4d"], pressed = ["#333333", "#1a1a1a"], pressed_inactive = ["#2e2e2eb3", "#4d4d4d"], disabled = ["#2e2e2e94", "#4d4d4d"], disabled_inactive = ["#2e2e2e59", "#4d4d4d"], shadow = "#ffffff8c", shadow_inactive = "#ffffff4d" }
+
+[[update.corrections]]
+table = "controls.tool_button"
+key = "slice"
+was = [4, 6, 4, 6]
+now = [3, 6, 4, 6]

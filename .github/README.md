@@ -80,6 +80,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs.
 - Firefox, Thunderbird, GIMP and Steam draw the theme's window buttons. For Steam this is opt in.
 - GTK alerts and tabs are drawn as in Mavericks.
+- Tool bar buttons in Qt programs have Mavericks' raised labels and triangle arrows, and fade with their window when another one is in front. This needs the Kvantum build with gradient labels. Settings has a joined back and forward pair and a round search field with a focus ring.
 - Sea Lion title bars have subpixel letters, and the menu bar's last row is softened.
 - Extra icons: LibreOffice, Kdenlive (a film reel), Bandstand (shown with the iTunes icon), text and markdown files, torrents, Nintendo 64 ROMs (shown as cartridges with the game's logo), and some games.
 - The password prompt shows Mavericks' padlock, taken from the installer by the Sea Lion import.
