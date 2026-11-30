@@ -51,6 +51,19 @@ class TestScreenLayout : public QObject
         QCOMPARE(at.value(QStringLiteral("eDP-1")), QPoint(0, 0));
         QCOMPARE(at.value(QStringLiteral("DP-1")), QPoint(-2560, -540));
     }
+
+    void theMainScreenIsTheChosenOneElseTheLeftmost()
+    {
+        const QMap<QString, QRect> screens{
+            {QStringLiteral("DP-2"), QRect(3440, 0, 2560, 1440)},
+            {QStringLiteral("DP-3"), QRect(0, 1440, 1920, 1080)},
+            {QStringLiteral("HDMI-A-1"), QRect(0, 0, 2560, 1440)},
+        };
+        QCOMPARE(mainScreen(screens, QStringLiteral("DP-2")), QStringLiteral("DP-2"));
+        QCOMPARE(mainScreen(screens, QString()), QStringLiteral("HDMI-A-1"));
+        QCOMPARE(mainScreen(screens, QStringLiteral("DP-9")), QStringLiteral("HDMI-A-1"));
+        QCOMPARE(mainScreen({}, QStringLiteral("DP-2")), QString());
+    }
 };
 
 QTEST_APPLESS_MAIN(TestScreenLayout)

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 // How much of an edge two screens of these lengths must share.
 static int needed_share(int one, int other)
@@ -89,4 +90,23 @@ QMap<QString, QPoint> positions(const QMap<QString, QRect>& screens, const QStri
         at.insert(screen.key(), screen.value().topLeft() - origin);
     }
     return at;
+}
+
+QString mainScreen(const QMap<QString, QRect>& screens, const QString& wanted)
+{
+    if (screens.contains(wanted))
+    {
+        return wanted;
+    }
+    QString leftmost;
+    for (auto screen = screens.constBegin(); screen != screens.constEnd(); ++screen)
+    {
+        const QPoint at = screen.value().topLeft();
+        const QPoint best = screens.value(leftmost).topLeft();
+        if (leftmost.isEmpty() || std::pair{at.x(), at.y()} < std::pair{best.x(), best.y()})
+        {
+            leftmost = screen.key();
+        }
+    }
+    return leftmost;
 }
