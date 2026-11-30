@@ -25,7 +25,11 @@ logo = "images/logo.png"              # optional picture for the "logo" item
 logo_spacing = 8                      # optional: gap after the logo, if it should differ from item_spacing
 ```
 
-If the fill's opacity is below 1 (a translucent picture, say), the desktop shows through the panel. Give such a theme an `opaque_background` that lets nothing through: the panel draws it while Translucent menu bar is off, and `background` without it. It also lies under the separator lines then, so a see-through line shows the fill's edge row and not the desktop.
+The fill is stretched over the whole height and the separator lines are drawn over it, so a see-through line shows the fill and never the desktop.
+
+If the fill's opacity is below 1 (a translucent picture, say), the desktop shows through the panel. Give such a theme an `opaque_background` that lets nothing through: the panel draws it while Translucent menu bar is off, and `background` without it. A picture with `under` lies on that colour, which makes a see-through strip opaque (see [Fills](README.md)).
+
+The user's `[panel] line_strength`, 0 to 1 and 1 at first, scales the separator lines' opacity. The Desktop pane's Menu bar line slider sets it.
 
 ## Status items
 
