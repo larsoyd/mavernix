@@ -60,6 +60,7 @@ class GlobalMenu : public wf::plugin_interface_t, public wf::per_output_tracker_
     // the window each output's menu bar shows, none is the desktop
     std::map<wf::output_t*, wayfire_view> windows;
     wf::output_t* active = nullptr;
+    wf::output_t* pointed = nullptr;
     // the last window chosen on any output, which a bar shared by all outputs shows
     wayfire_view chosen = nullptr;
     wayfire_view focused = nullptr;
@@ -115,6 +116,38 @@ class GlobalMenu : public wf::plugin_interface_t, public wf::per_output_tracker_
             client->send_json(message());
         }
     }
+
+    // where the pointer is only lights a bar and never picks its window
+    wf::json_t pointer_message() const
+    {
+        wf::json_t event;
+        event["event"] = "menu-pointer";
+        event["output"] = pointed ? pointed->to_string() : "";
+        return event;
+    }
+
+    void point_at(wf::output_t* output)
+    {
+        pointed = output;
+        for (auto client : watchers)
+        {
+            client->send_json(pointer_message());
+        }
+    }
+
+    void follow_pointer()
+    {
+        wf::output_t* now = output_under_pointer();
+        if (now && (now != pointed))
+        {
+            point_at(now);
+        }
+    }
+
+    wf::signal::connection_t<wf::post_input_event_signal<wlr_pointer_motion_event>> on_motion =
+        [this](auto*) { follow_pointer(); };
+    wf::signal::connection_t<wf::post_input_event_signal<wlr_pointer_motion_absolute_event>> on_motion_absolute =
+        [this](auto*) { follow_pointer(); };
 
     void choose(wf::output_t* output, wayfire_view view)
     {
@@ -294,6 +327,7 @@ class GlobalMenu : public wf::plugin_interface_t, public wf::per_output_tracker_
         {
             watchers.push_back(client);
             client->send_json(message());
+            client->send_json(pointer_message());
         }
         return wf::ipc::json_ok();
     };
@@ -368,8 +402,11 @@ class GlobalMenu : public wf::plugin_interface_t, public wf::per_output_tracker_
         core.connect(&on_button_coming);
         core.connect(&on_button);
         core.connect(&on_focus_request);
+        core.connect(&on_motion);
+        core.connect(&on_motion_absolute);
         init_output_tracking();
         active = core.seat->get_active_output();
+        pointed = output_under_pointer();
         focused = core.seat->get_active_view();
         if (focused)
         {
@@ -404,6 +441,10 @@ class GlobalMenu : public wf::plugin_interface_t, public wf::per_output_tracker_
     void handle_output_removed(wf::output_t* output) override
     {
         windows.erase(output);
+        if (pointed == output)
+        {
+            point_at(nullptr);
+        }
         if (active == output)
         {
             // the seat still names the output that is leaving

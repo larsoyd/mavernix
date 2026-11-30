@@ -316,6 +316,10 @@ curve = "ease-out"
 stay_ms = 1000
 fade_out_ms = 500
 
+[animation.menu_bar_fade]     # panel.md
+duration_ms = 240
+curve = "ease-in-out"
+
 [animation.zone_picker]       # overlays.md
 slide_ms = 250
 bezier = [0.25, 0.1, 0.25, 1.0]
