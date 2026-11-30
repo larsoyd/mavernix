@@ -1651,7 +1651,7 @@ drop_well = {{ color = "#f6f6f6", radius = 10, border = {{ color = "#b2b2b2", wi
 drop_well_ready = {{ color = "#edf2fb", radius = 10, border = {{ color = "#3875d7", width = 2 }} }}
 drop_well_height = 220
 drop_well_icon_size = 64
-drop_well_picture = "share/icons/SeaLion/128x128/devices/media-optical.png"
+drop_well_picture = "share/icons/SeaLion/128x128/devices/media-optical.svg"
 progress_height = 8
 progress_track = {{ color = "#dedede", radius = 4 }}
 progress_fill = {{ color = "#3875d7", radius = 4 }}

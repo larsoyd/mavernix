@@ -1030,6 +1030,8 @@ def change_icons(theme):
     # The pointers come with the linked folders; only this theme's share/ is
     # searched, so they are named by this theme's name too.
     theme.set("cursors", "theme", f'"{ICON_THEME}"', "Sea Lion's pointers, through the linked cursors folder.")
+    theme.substitute("theme_installer", "drop_well_picture", f"/{LIGHT_ICON_THEME}/", f"/{ICON_THEME}/",
+                     "the disc picture through this theme's own icon folder.")
 
 
 LINKED = ["fonts", "wallpapers"]

@@ -772,3 +772,24 @@ table = "controls.tool_button"
 key = "slice"
 was = [4, 6, 4, 6]
 now = [3, 6, 4, 6]
+
+# The installer's disc picture is a drawing since the side bar's glyphs became
+# drawings, and Sea Lion Dark finds it through its own icon folder.
+[[update]]
+revision = 46
+themes = ["sea-lion"]
+
+[[update.corrections]]
+table = "theme_installer"
+key = "drop_well_picture"
+was = "share/icons/SeaLion/128x128/devices/media-optical.png"
+now = "share/icons/SeaLion/128x128/devices/media-optical.svg"
+
+[[update]]
+revision = 47
+
+[[update.corrections]]
+table = "theme_installer"
+key = "drop_well_picture"
+was = "share/icons/SeaLion/128x128/devices/media-optical.png"
+now = "share/icons/SeaLionDark/128x128/devices/media-optical.svg"

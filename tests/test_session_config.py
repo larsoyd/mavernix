@@ -773,6 +773,61 @@ class TestPanelLogo(unittest.TestCase):
                     self.assertEqual([alpha.getpixel((x, row)) for x in faces], [255] * len(faces))
 
 
+class TestInstallerPicture(unittest.TestCase):
+    """The Theme Installer's disc picture names a file the icon theme really has."""
+
+    OLD = "share/icons/SeaLion/128x128/devices/media-optical.png"
+
+    def setUp(self):
+        sys.path.insert(0, str(LOOKS_DIR.parent))
+        self.addCleanup(sys.path.remove, str(LOOKS_DIR.parent))
+        import make_dark_theme
+        import make_icons
+        import make_theme
+        import updates
+        self.make_dark_theme, self.make_icons, self.make_theme, self.updates = make_dark_theme, make_icons, make_theme, updates
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def light_picture(self):
+        import inspect
+        line = re.search(r'^drop_well_picture = "([^"]+)"$', inspect.getsource(self.make_theme), re.M)
+        self.assertIsNotNone(line, "make_theme writes no drop_well_picture")
+        return line.group(1)
+
+    def test_the_light_picture_survives_the_side_bar_drawings(self):
+        from PIL import Image
+        icons = self.folder / "share" / "icons" / "SeaLion"
+        for size in ("22x22", "128x128"):
+            (icons / size / "devices").mkdir(parents=True)
+            Image.new("RGBA", (8, 8), "#808080").save(icons / size / "devices" / "media-optical.png")
+        (icons / "index.theme").write_text("[Icon Theme]\nName=SeaLion\nInherits=hicolor\n")
+        self.make_icons.draw_side_bar_names(icons)
+        picture = self.folder / self.light_picture()
+        self.assertTrue(picture.is_file(), f"{picture.relative_to(self.folder)} is not in the icon theme")
+
+    def test_the_dark_picture_is_in_its_own_icon_folder(self):
+        light = "\n".join(["[theme_installer]", f'drop_well_picture = "{self.light_picture()}"',
+                           "[icons]", 'theme = "SeaLion"', "[cursors]", 'theme = "SeaLion"'])
+        theme = self.make_dark_theme.ThemeText(light)
+        self.make_dark_theme.change_icons(theme)
+        made = tomllib.loads(theme.text())["theme_installer"]["drop_well_picture"]
+        self.assertEqual(made, self.light_picture().replace("/SeaLion/", "/SeaLionDark/"))
+
+    def test_older_themes_get_the_picture_that_is_there(self):
+        with open(LOOKS_DIR / "sea-lion" / "updates.toml", "rb") as file:
+            updates = tomllib.load(file)["update"]
+        light = self.light_picture()
+        dark = light.replace("/SeaLion/", "/SeaLionDark/")
+        for name, held, wanted in (("sea-lion", self.OLD, light), ("sea-lion-dark", self.OLD, dark),
+                                   ("sea-lion", "share/mine.png", "share/mine.png")):
+            with self.subTest(theme=name, held=held):
+                theme_file = self.folder / name / "theme.toml"
+                theme_file.parent.mkdir(exist_ok=True)
+                theme_file.write_text(f'[theme]\nname = "x"\nrevision = 45\n\n[theme_installer]\ndrop_well_picture = "{held}"\n')
+                self.updates.refresh_theme(theme_file, updates)
+                self.assertEqual(tomllib.loads(theme_file.read_text())["theme_installer"]["drop_well_picture"], wanted)
+
+
 class TestSeaLionUpdates(unittest.TestCase):
     """Sea Lion's updates.toml carries tables to themes imported before they
     existed: the App Store's and the menus' fade. Each is a copy of what an
