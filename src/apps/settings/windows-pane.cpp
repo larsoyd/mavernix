@@ -227,7 +227,8 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     form->addCheck(with_note(gaps, word("windows_gaps_note", "Leave some space around each tiled or maximized window.")));
     form->addRow(word("windows_gap_size", "Margin:"), gap_row);
     form->addCheck(with_note(games_fill, word("windows_games_fill_note",
-        "Games started by Steam or Lutris, and programs listed as games, fill their part of the screen.")));
+        "Games started by Steam or Lutris, programs in the Games category and programs listed as games fill their "
+        "part of the screen.")));
     form->addRow(word("windows_full_size_apps", "Programs without margins:"), full_size);
     form->addDivider();
     form->addCheck(with_note(quit_all, word("windows_quit_closes_app_note",

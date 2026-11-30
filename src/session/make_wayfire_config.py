@@ -22,7 +22,7 @@ import struct
 import subprocess
 import sys
 import tomllib
-from itertools import takewhile
+from itertools import dropwhile, takewhile
 from pathlib import Path
 
 from extensions import found_extensions
@@ -993,24 +993,87 @@ def entry_paths(desktop_id):
     return [stem + "-" + tail for tail in entry_paths(rest[0])] + [os.path.join(stem, tail) for tail in entry_paths(rest[0])]
 
 
-def entry_app_ids(desktop_id):
-    """The ids a program's windows may carry: its entry's name and the window class the entry names."""
-    ids = [desktop_id[:-len(".desktop")]]
+def application_dirs():
     data_home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     data_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
-    found = (os.path.join(folder, "applications", path) for folder in [data_home] + data_dirs
-             for path in entry_paths(desktop_id))
-    path = next((path for path in found if os.path.isfile(path)), None)
-    if not path:
-        return ids
+    return [os.path.join(folder, "applications") for folder in [data_home] + data_dirs]
+
+
+def read_entry(path):
+    """The [Desktop Entry] group of a file, or None when it cannot be read."""
     entry = configparser.ConfigParser(interpolation=None, strict=False)
     entry.optionxform = str
     try:
         entry.read(path, encoding="utf-8")
-        wm_class = entry["Desktop Entry"].get("StartupWMClass", "")
+        return entry["Desktop Entry"]
     except (configparser.Error, UnicodeDecodeError, KeyError):
+        return None
+
+
+def program_name(command):
+    """The file an Exec line starts, when it hands that program nothing but options and field codes.
+
+    SDL, Qt and X11 programs name their windows after their own file unless they choose a name. A fixed
+    argument means a launcher or interpreter runs something else, so its name says nothing about the window.
+    """
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return None
+    if words and os.path.basename(words[0]) == "env":
+        words = list(dropwhile(lambda word: "=" in word, words[1:]))
+    if not words or not all(re.fullmatch(r"-\S*|%[a-zA-Z]", word) for word in words[1:]):
+        return None
+    return os.path.basename(words[0])
+
+
+def app_ids_of(desktop_id, entry):
+    """The ids a program's windows may carry: its entry's name, the window class it names and the program it starts."""
+    ids = [desktop_id[:-len(".desktop")]]
+    if entry is None:
         return ids
-    return ids + [wm_class] if re.fullmatch(r"\S+", wm_class) and wm_class not in ids else ids
+    for found in (entry.get("StartupWMClass", ""), program_name(entry.get("Exec", ""))):
+        if found and re.fullmatch(r"\S+", found) and found not in ids:
+            ids.append(found)
+    return ids
+
+
+def entry_app_ids(desktop_id):
+    found = (os.path.join(folder, path) for folder in application_dirs() for path in entry_paths(desktop_id))
+    path = next((path for path in found if os.path.isfile(path)), None)
+    return app_ids_of(desktop_id, read_entry(path) if path else None)
+
+
+# stores and launchers filed under Game too, like Steam and Lutris
+LAUNCHER_CATEGORIES = {"PackageManager", "Utility", "Network"}
+
+
+def game_app_ids():
+    """The ids of programs filed under Game, launchers aside. The first entry of an id hides the later ones."""
+    seen, ids = set(), []
+    for folder in application_dirs():
+        for root, _, files in os.walk(folder):
+            for name in files:
+                desktop_id = os.path.relpath(os.path.join(root, name), folder).replace(os.sep, "-")
+                if not name.endswith(".desktop") or desktop_id in seen:
+                    continue
+                seen.add(desktop_id)
+                path = os.path.join(root, name)
+                # parsing every entry would hold up the login by tens of milliseconds
+                try:
+                    with open(path, "rb") as file:
+                        if b"Game" not in file.read():
+                            continue
+                except OSError:
+                    continue
+                entry = read_entry(path)
+                if entry is None or entry.get("Type") != "Application" or entry.get("Hidden") == "true":
+                    continue
+                categories = set(entry.get("Categories", "").split(";"))
+                if "Game" in categories and not categories & LAUNCHER_CATEGORIES:
+                    ids += [app_id for app_id in app_ids_of(desktop_id, entry)
+                            if re.fullmatch(r"\S+", app_id) and app_id not in ids]
+    return ids
 
 
 def window_gaps_section(config, key_lines):
@@ -1035,7 +1098,7 @@ def window_gaps_section(config, key_lines):
         full_size += [app_id for app_id in entry_app_ids(app) if app_id not in full_size]
     listed = config.get("games", {})
     games = ["steam_app_*", "steam_proton", "gamescope"]
-    for game in config.get("game_keys", {}).get("games", []) + app_ids(listed, "programs"):
+    for game in config.get("game_keys", {}).get("games", []) + app_ids(listed, "programs") + game_app_ids():
         if game not in games:
             games.append(game)
     return ["[window-gaps]", f"gap = {size if gaps else 0}", f"full_size_apps = {' '.join(full_size)}",

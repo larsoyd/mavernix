@@ -16,8 +16,9 @@ snap_distance = 12
 snap_corner_distance = 60
 # Tiled and maximized windows keep gap_size pixels (0 to 48) from each other
 # and from the screen's edges, with their corners and shadow. Games (as
-# [games] names them, or started by Steam, umu or Lutris) and the desktop
-# entries in full_size_apps fill their share as before.
+# [games] names them, started by Steam, umu or Lutris, or whose desktop
+# entry is in the Game category, stores and launchers aside) and the
+# desktop entries in full_size_apps fill their share as before.
 gaps = false
 gap_size = 12
 games_fill_screen = true
@@ -792,7 +793,7 @@ windows_gap_size = "Margin:"
 windows_gap_narrow = "Narrow"
 windows_gap_wide = "Wide"
 windows_games_fill = "Games have no margins"
-windows_games_fill_note = "Games started by Steam or Lutris, and programs listed as games, fill their part of the screen."
+windows_games_fill_note = "Games started by Steam or Lutris, programs in the Games category and programs listed as games fill their part of the screen."
 windows_full_size_apps = "Programs without margins:"
 windows_full_size_apps_choose = "Choose…"
 windows_full_size_apps_heading = "Programs without Margins"

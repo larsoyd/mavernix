@@ -2003,6 +2003,12 @@ class TestGameKeys(SessionTestCase):
 
 
 class TestWindowGaps(SessionTestCase):
+    def setUp(self):
+        super().setUp()
+        # the host's own entries would add its games
+        self.system = self.home / "data-dir"
+        self.environment["XDG_DATA_DIRS"] = str(self.system)
+
     def wayfire_settings(self, choices):
         (self.home / ".config" / "mavernix").mkdir(parents=True, exist_ok=True)
         (self.home / ".config" / "mavernix" / "plain.json").write_text(json.dumps(choices))
@@ -2020,10 +2026,17 @@ class TestWindowGaps(SessionTestCase):
         self.assertNotEqual(result.returncode, 0, window)
         return result.stderr
 
-    def entry(self, name, text):
-        path = self.home / ".local" / "share" / "applications" / name
+    def entry(self, name, text, data=None):
+        path = (data or self.home / ".local" / "share") / "applications" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+
+    def game(self, name, command, categories="Game;", extra="", data=None):
+        self.entry(name, f"[Desktop Entry]\nType=Application\nName=Some Game\nExec={command}\n"
+                         f"Categories={categories}\n{extra}", data)
+
+    def games(self):
+        return self.wayfire_settings({})["window-gaps"]["programs"].split()
 
     def test_the_plain_desktop_loads_the_plugin_with_no_gap(self):
         settings = self.wayfire_settings({})
@@ -2047,17 +2060,23 @@ class TestWindowGaps(SessionTestCase):
         for flag in ("gaps", "games_fill_screen"):
             self.assertIn(flag, self.refused({flag: "yes"}))
 
-    def test_listed_apps_are_matched_by_their_entry_and_window_class(self):
+    def test_listed_apps_are_matched_by_their_entry_window_class_and_program(self):
         self.entry("org.gimp.GIMP.desktop", "[Desktop Entry]\nType=Application\nName=GIMP\nExec=gimp\n"
                                             "StartupWMClass=gimp-2.10\n")
         self.entry("foot.desktop", "[Desktop Entry]\nType=Application\nName=Foot\nExec=foot\n")
         # an entry in a subfolder has its folder joined to its name by a dash, as GIO names it
         self.entry("wine/Programs/Notepad++.desktop", "[Desktop Entry]\nType=Application\nName=Notepad++\n"
                                                       "Exec=wine notepad++.exe\nStartupWMClass=notepad++.exe\n")
+        # SDL names a window after the program file when the program names nothing
+        self.entry("io.example.Park.desktop", "[Desktop Entry]\nType=Application\nName=Park\n"
+                                              "Exec=/usr/bin/parkgame --windowed %u\n")
+        self.entry("spaced.desktop", "[Desktop Entry]\nType=Application\nName=Spaced\nStartupWMClass=Two Words\n")
         settings = self.wayfire_settings({"window": {"full_size_apps": [
-            "org.gimp.GIMP.desktop", "foot.desktop", "wine-Programs-Notepad++.desktop", "gone.desktop"]}})
+            "org.gimp.GIMP.desktop", "foot.desktop", "wine-Programs-Notepad++.desktop", "io.example.Park.desktop",
+            "spaced.desktop", "gone.desktop"]}})
         self.assertEqual(settings["window-gaps"]["full_size_apps"].split(),
-                         ["org.gimp.GIMP", "gimp-2.10", "foot", "wine-Programs-Notepad++", "notepad++.exe", "gone"])
+                         ["org.gimp.GIMP", "gimp-2.10", "gimp", "foot", "wine-Programs-Notepad++", "notepad++.exe",
+                          "io.example.Park", "parkgame", "spaced", "gone"])
 
     def test_a_listed_app_that_cannot_be_matched_is_refused(self):
         for apps in ("foot.desktop", ["two words.desktop"], [""], [3]):
@@ -2076,6 +2095,56 @@ class TestWindowGaps(SessionTestCase):
         self.assertEqual(settings["window-gaps"]["games_fill"], "false")
         plain = self.wayfire_settings({})
         self.assertIn("com.mojang.minecraft", plain["window-gaps"]["programs"].split())
+
+    def test_programs_filed_under_games_fill_their_share(self):
+        self.game("io.example.Park.desktop", "parkgame %u", "Game;Simulation;", data=self.system)
+        self.game("supertux.desktop", "supertux", "Game;ArcadeGame;", "StartupWMClass=SuperTux\n")
+        self.game("games/Pikmin.desktop", '"/opt/Pikmin 1/launcher"')
+        self.game("ge-port.desktop", "env SDL_VIDEODRIVER=wayland /opt/ge/goldeneye")
+        self.game("mupen.desktop", "mupen %f", "Game;Emulator;", "NoDisplay=true\n", data=self.system)
+        self.game("odd.desktop", '"unclosed %f')
+        games = self.games()
+        for app_id in ("io.example.Park", "parkgame", "supertux", "SuperTux", "games-Pikmin", "launcher",
+                       "goldeneye", "mupen", "odd"):
+            self.assertIn(app_id, games)
+        self.assertEqual(len(games), len(set(games)))
+
+    def test_launchers_filed_under_games_keep_their_room(self):
+        self.game("steam.desktop", "steam %U", "Network;FileTransfer;Game;", data=self.system)
+        self.game("net.example.Lutris.desktop", "lutris %U", "Game;PackageManager;",
+                  "StartupWMClass=net.example.Lutris\n")
+        self.game("protonup.desktop", "protonup", "Game;Utility;")
+        # a game that runs through a launcher names the launcher, whose window is no game
+        self.game("Quake.desktop", "steam steam://rungameid/2310")
+        self.game("net.lutris.quake-3.desktop", "env LUTRIS_SKIP_INIT=1 lutris lutris:rungameid/3")
+        self.game("DOOM + DOOM II.desktop", "steam steam://rungameid/2280")
+        self.game("gone.desktop", "gone", extra="Hidden=true\n")
+        self.game("editor.desktop", "editor", "Office;TextEditor;")
+        self.entry("guide.desktop", "[Desktop Entry]\nType=Link\nName=Guide\nURL=https://example.org\n"
+                                    "Categories=Game;\n")
+        self.game("kept.desktop~", "keptgame")
+        (self.home / ".local" / "share" / "applications" / "uninstalled.desktop").symlink_to(self.home / "nowhere")
+        games = self.games()
+        for app_id in ("steam", "net.example.Lutris", "lutris", "protonup", "DOOM", "II", "gone", "editor", "guide",
+                       "keptgame"):
+            self.assertNotIn(app_id, games)
+        self.assertIn("Quake", games)
+        self.assertIn("net.lutris.quake-3", games)
+
+    def test_a_users_entry_hides_the_systems_entry_of_that_name(self):
+        self.game("org.example.Kart.desktop", "kart", data=self.system)
+        self.game("org.example.Kart.desktop", "kart", "Graphics;")
+        self.game("org.example.Pinball.desktop", "pinball", "Graphics;", data=self.system)
+        self.game("org.example.Pinball.desktop", "pinball")
+        games = self.games()
+        self.assertNotIn("kart", games)
+        self.assertIn("pinball", games)
+
+    def test_games_by_their_category_keep_the_desktops_keys(self):
+        self.game("io.example.Park.desktop", "parkgame %u")
+        settings = self.wayfire_settings({})
+        self.assertIn("parkgame", settings["window-gaps"]["programs"].split())
+        self.assertNotIn("parkgame", settings["game-keys"]["programs"].split())
 
     def test_tile_keys_go_through_the_gaps(self):
         settings = self.wayfire_settings({"shortcuts": {"tile_top_left": "<ctrl> <alt> KEY_U",
