@@ -850,6 +850,38 @@ class TestSeaLionUpdates(unittest.TestCase):
             with self.subTest(start=start):
                 self.assertEqual(edge, [self.make_theme.PANEL_EDGE])
 
+    def test_the_line_between_back_and_forward_fades_with_its_window(self):
+        from PIL import Image
+
+        self.assertEqual(self.make_theme.CONTROL_PICTURES["toolbar-segments-separator-inactive"],
+                         "tbsegments-inactive-regular-separator")
+        self.assertIn('back_forward_separator_inactive = { image = "images/controls/toolbar-segments-separator-inactive.png" }',
+                      self.make_theme.APP_STORE_PICTURES)
+        with tempfile.TemporaryDirectory() as folder:
+            controls = Path(folder) / "controls"
+            controls.mkdir()
+            for name, grey in (("toolbar-segments-separator", 60), ("toolbar-segments-separator-inactive", 200)):
+                for suffix, density in (("", 1), ("@2x", 2)):
+                    art = Image.new("RGBA", (7 * density, 23 * density), (255, 255, 255, 0))
+                    art.paste((grey, grey, grey, 255), (3 * density, 0, 4 * density, 23 * density))
+                    art.save(controls / f"{name}{suffix}.png")
+            self.make_theme.trim_toolbar_separator(Path(folder))
+            for name, grey in (("toolbar-segments-separator", 60), ("toolbar-segments-separator-inactive", 200)):
+                with self.subTest(name=name):
+                    line = Image.open(controls / f"{name}.png").convert("RGBA")
+                    self.assertEqual(line.size, (1, 20))
+                    self.assertEqual(line.getpixel((0, 0)), (grey, grey, grey, 255))
+                    self.assertEqual(Image.open(controls / f"{name}@2x.png").size, (2, 40))
+
+    def test_older_light_themes_get_the_imports_tool_bar_buttons(self):
+        made = tomllib.loads("[t]\n" + self.make_theme.TOOL_BUTTON_LOOKS)["t"]
+        update = self.updates[45]
+        self.assertEqual(update["themes"], ["sea-lion"])
+        self.assertEqual(update["settings"]["controls.tool_button"], made)
+        slice_ = [c for c in update["corrections"] if (c["table"], c["key"]) == ("controls.tool_button", "slice")]
+        self.assertEqual(slice_, [{"table": "controls.tool_button", "key": "slice", "was": [4, 6, 4, 6],
+                                   "now": self.make_theme.CONTROL_TOOL_BUTTON_SLICE}])
+
     def test_older_themes_are_offered_the_cube_logo(self):
         update = self.updates[43]
         self.assertNotIn("themes", update)
@@ -1050,6 +1082,23 @@ class TestSeaLionUpdates(unittest.TestCase):
         self.assertEqual(bar["title_color"], "#d0d0d0ff")
         self.assertEqual([key for key in bar if key.startswith(("title_gradient", "title_shadow"))], [])
         self.assertEqual(bar["title_smoothing"], "subpixel")
+
+    def test_the_dark_generator_keeps_its_own_tool_bar_buttons(self):
+        import make_dark_theme
+
+        class Colours(dict):
+            def __missing__(self, number):
+                return {"hex": "#808080", "alpha": 1.0}
+
+        class Prokit:
+            def colour(self, name):
+                return "#202020ff"
+        light = self.make_theme.build_theme_text(Colours(), (16, 16), {}, {}, [])
+        self.assertIn("label", tomllib.loads(light)["controls"]["tool_button"])
+        theme = make_dark_theme.ThemeText(light)
+        make_dark_theme.change_controls(theme, Prokit())
+        buttons = tomllib.loads(theme.text())["controls"]["tool_button"]
+        self.assertEqual(sorted(buttons), ["disabled", "normal", "pressed", "slice"])
 
     def test_the_dark_generator_keeps_its_own_bar_when_opaque(self):
         import make_dark_theme
@@ -2347,6 +2396,97 @@ selected_separator = "images/controls/tab-selected-separator.png"
                     size = parser[name].get("indicator.size")
                     name = parser[name].get("inherits")
                 self.assertGreaterEqual(int(size or 0), 8, f"section={section} indicator.size={size}")
+
+    def themed_with_tool_buttons(self):
+        """The tab theme with tool bar buttons, their inactive bezel, triangles and a raised label."""
+        from PIL import Image
+
+        theme = self.themed_with_tabs(True)
+        pictures = theme / "images" / "controls"
+        for name, grey in (("bezel", 200), ("bezel-inactive", 120), ("left", 10), ("left-dim", 90),
+                           ("right", 20), ("right-dim", 100)):
+            size = (32, 23) if name.startswith("bezel") else (9, 11)
+            for suffix, density in (("", 1), ("@2x", 2)):
+                Image.new("RGBA", (size[0] * density, size[1] * density), (grey, grey, grey, 255)).save(
+                    pictures / f"{name}{suffix}.png")
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text() + """
+[controls.tool_button]
+slice = [3, 6, 4, 6]
+normal = "images/controls/bezel.png"
+normal_inactive = "images/controls/bezel-inactive.png"
+left_arrow = { normal = "images/controls/left.png", dimmed = "images/controls/left-dim.png" }
+right_arrow = { normal = "images/controls/right.png", dimmed = "images/controls/right-dim.png" }
+label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4d4d"], pressed = ["#333333", "#1a1a1a"], pressed_inactive = ["#2e2e2eb3", "#4d4d4d"], disabled = ["#2e2e2e94", "#4d4d4d"], disabled_inactive = ["#2e2e2e59", "#4d4d4d"], shadow = "#ffffff8c", shadow_inactive = "#ffffff4d" }
+""")
+        return theme
+
+    def kvantum_sections(self, settings):
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str
+        parser.read_string(settings)
+        return parser
+
+    def picture_grey(self, element):
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+
+        data = element.get("{http://www.w3.org/1999/xlink}href").split(",", 1)[1]
+        return Image.open(BytesIO(base64.b64decode(data))).convert("RGBA").getpixel((0, 0))[0]
+
+    def test_tool_bar_button_labels_are_raised_text(self):
+        _, settings = self.kvantum_output(self.themed_with_tool_buttons())
+        parser = self.kvantum_sections(settings)
+        wanted = {
+            "text.normal.color": "#2e2e2e", "text.normal.bottom.color": "#4d4d4d",
+            "text.normal.inactive.color": "#2e2e2e94", "text.normal.inactive.bottom.color": "#4d4d4d",
+            "text.focus.color": "#2e2e2e", "text.focus.bottom.color": "#4d4d4d",
+            "text.focus.inactive.color": "#2e2e2e94", "text.focus.inactive.bottom.color": "#4d4d4d",
+            "text.press.color": "#333333", "text.press.bottom.color": "#1a1a1a",
+            "text.press.inactive.color": "#2e2e2eb3", "text.press.inactive.bottom.color": "#4d4d4d",
+            "text.toggle.color": "#333333", "text.toggle.bottom.color": "#1a1a1a",
+            "text.toggle.inactive.color": "#2e2e2eb3", "text.toggle.inactive.bottom.color": "#4d4d4d",
+            "text.disabled.color": "#2e2e2e94", "text.disabled.bottom.color": "#4d4d4d",
+            "text.disabled.inactive.color": "#2e2e2e59", "text.disabled.inactive.bottom.color": "#4d4d4d",
+            "text.shadow": "true", "text.shadow.xshift": "0", "text.shadow.yshift": "1", "text.shadow.depth": "1",
+            "text.shadow.color": "#ffffff8c", "text.inactive.shadow.color": "#ffffff4d",
+        }
+        for section in ("PanelButtonTool", "ToolbarButton"):
+            with self.subTest(section=section):
+                self.assertEqual({key: parser[section].get(key) for key in wanted}, wanted)
+        # a button's normal label on a tool bar takes the bar's colours
+        normal = {key: value for key, value in wanted.items() if key.startswith("text.normal.")}
+        self.assertEqual({key: parser["Toolbar"].get(key) for key in normal}, normal)
+
+    def test_tool_bar_buttons_fade_in_an_inactive_window(self):
+        elements, _ = self.kvantum_output(self.themed_with_tool_buttons())
+        for state in ("normal", "focused"):
+            with self.subTest(state=state):
+                self.assertEqual(self.picture_grey(elements[f"desktoptoolbutton-{state}-inactive"]), 120)
+                self.assertEqual(self.picture_grey(elements[f"desktoptoolbutton-{state}"]), 200)
+        # a click makes the window active, so a pressed button keeps its own look
+        self.assertNotIn("desktoptoolbutton-pressed-inactive", elements)
+
+    def test_tool_bar_arrows_are_the_themes_triangles(self):
+        elements, settings = self.kvantum_output(self.themed_with_tool_buttons())
+        parser = self.kvantum_sections(settings)
+        for section in ("PanelButtonTool", "ToolbarButton"):
+            with self.subTest(section=section):
+                self.assertEqual(parser[section].get("indicator.element"), "desktoptoolarrow")
+                self.assertEqual(parser[section].get("indicator.size"), "11")
+        for side, normal, dimmed in (("left", 10, 90), ("right", 20, 100)):
+            for state in ("normal", "focused", "pressed", "toggled"):
+                with self.subTest(side=side, state=state):
+                    self.assertEqual(self.picture_grey(elements[f"desktoptoolarrow-{side}-{state}"]), normal)
+                    self.assertEqual(self.picture_grey(elements[f"desktoptoolarrow-{side}-{state}-inactive"]), dimmed)
+            self.assertEqual(self.picture_grey(elements[f"desktoptoolarrow-{side}-disabled"]), dimmed)
+        # a menu button's arrow keeps the stock look under the new name
+        for state in ("normal", "focused", "pressed", "disabled"):
+            with self.subTest(arrow="down", state=state):
+                stock = dict(elements[f"arrow-down-{state}"].attrib, id=None)
+                self.assertEqual(dict(elements[f"desktoptoolarrow-down-{state}"].attrib, id=None), stock)
 
     def test_tabs_that_are_not_joined_have_no_line(self):
         self.assertEqual(self.tab_separators(self.themed_with_tabs(False)), {})

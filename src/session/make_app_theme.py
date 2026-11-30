@@ -71,6 +71,17 @@ KVANTUM_TEXT_FIELD_ELEMENT = "desktopfield"
 KVANTUM_POPUP_ELEMENT = "desktoppopup"
 KVANTUM_TAB_ELEMENT = "desktoptab"
 KVANTUM_TOOL_BUTTON_ELEMENT = "desktoptoolbutton"
+KVANTUM_TOOL_ARROW_ELEMENT = "desktoptoolarrow"
+
+# kvantum label states to the tool button label's own, each a top and bottom
+# colour, with _inactive for a window behind others
+KVANTUM_LABEL_STATES = {
+    "normal": "normal",
+    "focus": "normal",        # the pointer over a tool bar button changes nothing
+    "press": "pressed",
+    "toggle": "pressed",
+    "disabled": "disabled",
+}
 
 # Kvantum's button states -> the theme's [controls.button] picture. Kvantum
 # has no state for the default button.
@@ -145,6 +156,14 @@ class KvantumPicture:
                 twin.set("id", child.get("id"))
                 parent.remove(child)
                 parent.insert(index, twin)
+
+    def copy_as(self, name_pattern, old_prefix, new_prefix):
+        """Adds a copy of every element whose name matches, renamed from `old_prefix` to `new_prefix`."""
+        wanted = re.compile(name_pattern)
+        for element in [child for child in self.root.iter() if wanted.fullmatch(child.get("id", ""))]:
+            twin = copy.deepcopy(element)
+            twin.set("id", new_prefix + element.get("id")[len(old_prefix):])
+            self.root.append(twin)
 
     def add(self, name, image, logical_width, logical_height):
         """Adds a picture under a name, shown at the given size."""
@@ -293,6 +312,44 @@ def use_stretching_picture(section, element, slice_edges):
     section["frame.expansion"] = "0"
 
 
+def raised_label_keys(label, states):
+    """Kvantum's text keys for a label drawn top to bottom in two colours."""
+    keys = {}
+    for kvantum_state in states:
+        ours = KVANTUM_LABEL_STATES[kvantum_state]
+        for kvantum_suffix, our_suffix in (("", ""), (".inactive", "_inactive")):
+            top, bottom = label[ours + our_suffix]
+            keys[f"text.{kvantum_state}{kvantum_suffix}.color"] = top
+            keys[f"text.{kvantum_state}{kvantum_suffix}.bottom.color"] = bottom
+    return keys
+
+
+def label_shadow_keys(label):
+    """The light line one pixel under a raised label, none if the label has no shadow."""
+    if "shadow" not in label:
+        return {}
+    return {"text.shadow": "true", "text.shadow.xshift": "0", "text.shadow.yshift": "1",
+            "text.shadow.depth": "1", "text.shadow.color": label["shadow"],
+            "text.inactive.shadow.color": label.get("shadow_inactive", label["shadow"])}
+
+
+def add_tool_button_arrows(picture, tool_button, theme_directory):
+    """Adds tool buttons' own left and right arrows, dimmed when disabled or in a window behind others,
+    and the stock up and down ones under the same name. Returns the arrows' size, 0 without any."""
+    sides = {side: tool_button[f"{side}_arrow"] for side in ("left", "right") if f"{side}_arrow" in tool_button}
+    if not sides:
+        return 0
+    size = 0
+    for side, art in sides.items():
+        for state in ("normal", "focused", "pressed", "toggled"):
+            picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}", theme_directory / art["normal"])
+            picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}-inactive", theme_directory / art["dimmed"])
+        picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-disabled", theme_directory / art["dimmed"])
+        size = max(size, *Image.open(theme_directory / art["normal"]).size)
+    picture.copy_as(r"arrow-(up|down)-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
+    return size
+
+
 def write_kvantum_theme(theme, theme_directory, output_directory):
     """Writes the theme for Qt applications; returns whether it could."""
     controls = theme["controls"]
@@ -404,6 +461,13 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
             file_name = tool_button_pictures.get(our_state, tool_button_pictures["normal"])
             picture.add_nine_parts(f"{KVANTUM_TOOL_BUTTON_ELEMENT}-{kvantum_state}",
                                    theme_directory / file_name, tool_button_pictures["slice"])
+        # a click makes the window active so only the resting look fades
+        if "normal_inactive" in tool_button_pictures:
+            for kvantum_state in ("normal", "focused"):
+                picture.add_nine_parts(f"{KVANTUM_TOOL_BUTTON_ELEMENT}-{kvantum_state}-inactive",
+                                       theme_directory / tool_button_pictures["normal_inactive"],
+                                       tool_button_pictures["slice"])
+        arrow_size = add_tool_button_arrows(picture, tool_button_pictures, theme_directory)
         # Buttons inside a tool bar use "ToolbarButton", others
         # "PanelButtonTool"; stock themes give the first its own picture.
         for section_name in ("PanelButtonTool", "ToolbarButton"):
@@ -416,6 +480,12 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
                 section[f"text.margin.{side}"] = "0"
             for state in ("normal", "focus", "press", "toggle"):
                 section[f"text.{state}.color"] = controls.get("text_color", "#000000")
+            if "label" in tool_button_pictures:
+                section.update(raised_label_keys(tool_button_pictures["label"], KVANTUM_LABEL_STATES))
+                section.update(label_shadow_keys(tool_button_pictures["label"]))
+            if arrow_size:
+                section["indicator.element"] = KVANTUM_TOOL_ARROW_ELEMENT
+                section["indicator.size"] = str(arrow_size)
 
     for kind, kvantum_name in (("checkbox", "checkbox"), ("radio", "radio")):
         indicator = controls.get(kind)
@@ -585,6 +655,10 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
         if "text_color" in controls:
             for state in ("normal", "focus", "press", "toggle"):
                 section[f"text.{state}.color"] = controls["text_color"]
+        # kvantum gives a resting tool bar button the bar's own text colours
+        label = controls.get("tool_button", {}).get("label")
+        if label is not None:
+            section.update(raised_label_keys(label, ["normal"]))
         # A menu bar inside the window is not part of the tool bar's fill.
         settings["%General"]["merge_menubar_with_toolbar"] = "false"
 

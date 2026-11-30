@@ -156,6 +156,7 @@ back_forward = { image = "images/controls/toolbar-segments.png", slice = [0, 5, 
 back_forward_pressed = { image = "images/controls/toolbar-segments-pressed.png", slice = [0, 5, 0, 5] }
 back_forward_inactive = { image = "images/controls/toolbar-segments-inactive.png", slice = [0, 5, 0, 5] }
 back_forward_separator = { image = "images/controls/toolbar-segments-separator.png" }
+back_forward_separator_inactive = { image = "images/controls/toolbar-segments-separator-inactive.png" }
 back_forward_separator_width = 1
 back_forward_separator_inset = [1, 2]
 back_glyph = "images/app_store/back.png"
@@ -660,6 +661,7 @@ CONTROL_PICTURES = {
     "toolbar-segments-pressed": "tbsegments-pressed-regular",
     "toolbar-segments-inactive": "tbsegments-inactive-regular",
     "toolbar-segments-separator": "tbsegments-active-regular-separator",
+    "toolbar-segments-separator-inactive": "tbsegments-inactive-regular-separator",
     "toolbar-search-field": "textfieldround-active-fortoolbars-regular",
     # The small size, which the About window's buttons have.
     "button-small": "pushbutton-clear-small",
@@ -742,8 +744,20 @@ CONTROL_SLIDER_TRACK_SLICE = [2, 3, 2, 3]
 CONTROL_TAB_SLICE = [5, 6, 6, 6]
 CONTROL_TAB_PANE_SLICE = [4, 4, 4, 4]
 CONTROL_POPUP_SLICE = [5, 16, 7, 6]
-# With a 15-row label, strips of 4 give the original's 23 rows.
-CONTROL_TOOL_BUTTON_SLICE = [4, 6, 4, 6]
+# a 16 row label between strips of 3 and 4 gives the original's 23 rows
+# with the baseline 15 rows under the top border as on 10.9.5
+CONTROL_TOOL_BUTTON_SLICE = [3, 6, 4, 6]
+# labels of textured buttons are raised text, a gradient over a light line
+# and fainter in a window behind others
+TOOL_BUTTON_LABEL = ('{ normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4d4d"], '
+                     'pressed = ["#333333", "#1a1a1a"], pressed_inactive = ["#2e2e2eb3", "#4d4d4d"], '
+                     'disabled = ["#2e2e2e94", "#4d4d4d"], disabled_inactive = ["#2e2e2e59", "#4d4d4d"], '
+                     'shadow = "#ffffff8c", shadow_inactive = "#ffffff4d" }')
+TOOL_BUTTON_LOOKS = f"""normal_inactive = "images/controls/toolbar-segments-inactive.png"
+left_arrow = {{ normal = "images/app_store/back.png", dimmed = "images/app_store/back-disabled.png" }}
+right_arrow = {{ normal = "images/app_store/forward.png", dimmed = "images/app_store/forward-disabled.png" }}
+label = {TOOL_BUTTON_LABEL}
+"""
 CONTROL_POPUP_TEXT_INSET = 12
 CONTROL_WINDOW_COLOR = "#ededed"
 
@@ -1094,11 +1108,12 @@ def trim_toolbar_separator(images_dir):
     """Keeps only the dark line of the ◀ ▶ separator. AppKit draws the picture
     between two segments, with their border rows and light edges; ours goes
     over one capsule that has its own, so those would show twice."""
-    for suffix, density in (("", 1), ("@2x", 2)):
-        file = images_dir / "controls" / f"toolbar-segments-separator{suffix}.png"
-        picture = Image.open(file)
-        middle = picture.width // 2 - density // 2
-        picture.crop((middle, density, middle + density, picture.height - 2 * density)).save(file)
+    for name in ("toolbar-segments-separator", "toolbar-segments-separator-inactive"):
+        for suffix, density in (("", 1), ("@2x", 2)):
+            file = images_dir / "controls" / f"{name}{suffix}.png"
+            picture = Image.open(file)
+            middle = picture.width // 2 - density // 2
+            picture.crop((middle, density, middle + density, picture.height - 2 * density)).save(file)
 
 
 def cut_button_boxes(images_dir):
@@ -2213,7 +2228,7 @@ slice = {CONTROL_TOOL_BUTTON_SLICE}
 normal = "images/controls/tool-button.png"
 pressed = "images/controls/tool-button-pressed.png"
 disabled = "images/controls/tool-button-disabled.png"
-
+{TOOL_BUTTON_LOOKS}
 [controls.tooltip]
 color = "{TOOLTIP_COLOR}"
 text_color = "{TOOLTIP_TEXT_COLOR}"

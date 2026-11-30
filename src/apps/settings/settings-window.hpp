@@ -19,7 +19,7 @@ class QLineEdit;
 class QPixmap;
 class QVariantAnimation;
 class QStackedWidget;
-class QToolButton;
+class BackForward;
 
 class SettingsWindow : public QMainWindow
 {
@@ -85,8 +85,7 @@ class SettingsWindow : public QMainWindow
     void showPlace();
 
     Overview* overview = nullptr;
-    QToolButton* back_button = nullptr;
-    QToolButton* forward_button = nullptr;
+    BackForward* back_forward = nullptr;
     QAction* back_action = nullptr;
     QAction* forward_action = nullptr;
     QLineEdit* search = nullptr;

@@ -32,6 +32,8 @@
 #include <cstdlib>
 
 #include "bluetooth-pane.hpp"
+#include "back-forward.hpp"
+#include "search-field.hpp"
 #include "choices.hpp"
 #include "desktop-pane.hpp"
 #include "desktops-pane.hpp"
@@ -58,30 +60,6 @@
 #include "network-pane.hpp"
 #include "trackpad-pane.hpp"
 #include "windows-pane.hpp"
-
-// A small magnifying glass in one colour, for the search field: icon themes'
-// own are often large and coloured.
-static QIcon magnifyingGlass(const QColor& colour)
-{
-    const int side = 16;
-    QIcon icon;
-    // At single and double density, so it stays sharp on either.
-    for (const int scale : {1, 2})
-    {
-        QPixmap glass(side * scale, side * scale);
-        glass.setDevicePixelRatio(scale);
-        glass.fill(Qt::transparent);
-        QPainter painter(&glass);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(colour, 1.5, Qt::SolidLine, Qt::RoundCap));
-        // The lens, upper left, and the handle down to the lower right.
-        painter.drawEllipse(QRectF(3.5, 3.5, 7, 7));
-        painter.drawLine(QPointF(9.5, 9.5), QPointF(12.5, 12.5));
-        painter.end();
-        icon.addPixmap(glass);
-    }
-    return icon;
-}
 
 // Each known pane's theme icon, and the title used when the config gives none.
 struct KnownPane
@@ -160,17 +138,11 @@ SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
     };
     add_end_room();
 
-    back_button = new QToolButton;
-    back_button->setArrowType(Qt::LeftArrow);
-    forward_button = new QToolButton;
-    forward_button->setArrowType(Qt::RightArrow);
-    connect(back_button, &QToolButton::clicked, this, [this]() { stepInHistory(-1); });
-    connect(forward_button, &QToolButton::clicked, this, [this]() { stepInHistory(1); });
-    tool_bar->addWidget(back_button);
-    tool_bar->addWidget(forward_button);
+    back_forward = new BackForward(choices);
+    connect(back_forward, &BackForward::backChosen, this, [this]() { stepInHistory(-1); });
+    connect(back_forward, &BackForward::forwardChosen, this, [this]() { stepInHistory(1); });
+    tool_bar->addWidget(back_forward);
 
-    // A gap between the pair and "Show All", so that a style which joins
-    // neighbouring tool buttons into one control joins only the pair.
     const int gap_between_buttons_px = 8;
     auto* gap = new QWidget;
     gap->setFixedWidth(gap_between_buttons_px);
@@ -189,19 +161,9 @@ SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
     spring->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     tool_bar->addWidget(spring);
 
-    // Round at the ends with a magnifying glass, as a search field in a
-    // Mac's tool bar is, in the colours the style gives any text field.
-    search = new QLineEdit;
+    search = new SearchField(choices);
     search->setPlaceholderText(words.value(QStringLiteral("search"), QStringLiteral("Search")).toString());
     search->setClearButtonEnabled(true);
-    search->addAction(magnifyingGlass(search->palette().color(QPalette::PlaceholderText)), QLineEdit::LeadingPosition);
-    const int search_width = 164;
-    const int search_height = 22;
-    search->setFixedSize(search_width, search_height);
-    search->setStyleSheet(QStringLiteral("QLineEdit { background: palette(base); color: palette(text);"
-                                         " border: 1px solid palette(mid); border-radius: %1px; padding: 0 2px; }"
-                                         "QLineEdit:focus { border-color: palette(highlight); }")
-            .arg(search_height / 2));
     tool_bar->addWidget(search);
     add_end_room();
 
@@ -821,10 +783,11 @@ void SettingsWindow::showPlace()
     {
         overview->setFocus();
     }
-    back_button->setEnabled(history_place > 0);
-    forward_button->setEnabled(history_place + 1 < history.size());
-    back_action->setEnabled(back_button->isEnabled());
-    forward_action->setEnabled(forward_button->isEnabled());
+    const bool can_go_back = history_place > 0;
+    const bool can_go_forward = history_place + 1 < history.size();
+    back_forward->setUsable(can_go_back, can_go_forward);
+    back_action->setEnabled(can_go_back);
+    forward_action->setEnabled(can_go_forward);
 
     // The window takes the page's height: every page but the one shown
     // gives up its claim to room, else the highest page would decide.

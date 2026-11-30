@@ -261,6 +261,24 @@ tests = {
         'include': test_sources / 'apps/settings',
         'dependencies': [qt_widgets, dependency('qt6', modules: ['Concurrent'])],
     },
+    'back-forward': {
+        'sources': [
+            test_sources / 'apps/settings/back-forward.cpp',
+            test_sources / 'apps/settings/choices.cpp',
+            qt.compile_moc(headers: test_sources / 'apps/settings/back-forward.hpp', dependencies: qt_widgets),
+        ],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [qt_widgets],
+    },
+    'search-field': {
+        'sources': [
+            test_sources / 'apps/settings/search-field.cpp',
+            test_sources / 'apps/settings/choices.cpp',
+            qt.compile_moc(headers: test_sources / 'apps/settings/search-field.hpp', dependencies: qt_widgets),
+        ],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [qt_widgets],
+    },
     'desktops-pane': {
         'sources': [
             test_sources / 'apps/settings/desktops-pane.cpp',
