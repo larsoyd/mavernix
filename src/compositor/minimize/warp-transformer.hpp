@@ -41,6 +41,8 @@ class warp_transformer_t : public wf::scene::view_2d_transformer_t
     warp::shape_t current_shape(wf::geometry_t window);
 
     wf::geometry_t get_bounding_box() override;
+    // a window on its way into the dock lets the pointer through to what is behind
+    std::optional<wf::scene::input_node_t> find_node_at(const wf::pointf_t& at) override;
     void gen_render_instances(std::vector<wf::scene::render_instance_uptr>& instances,
         wf::scene::damage_callback push_damage, wf::output_t *shown_on) override;
 
@@ -58,6 +60,8 @@ class warp_transformer_t : public wf::scene::view_2d_transformer_t
 
   private:
     void hold_picture();
+    bool hiding();
+    void input_changed();
 
     std::weak_ptr<wf::view_interface_t> _view;
     // set when the icon is on another screen than the window
