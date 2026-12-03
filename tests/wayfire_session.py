@@ -1,8 +1,10 @@
 # a private headless wayfire for tests: own dirs, bus, no core dumps, and its control socket
 import contextlib
+import io
 import json
 import os
 import resource
+import shutil
 import socket
 import struct
 import subprocess
@@ -47,6 +49,36 @@ class Compositor:
         return None
 
 
+JOINED, NORMAL = (0x30, 0x60, 0xc0), (0xe4, 0xe4, 0xe4)
+
+
+def joined_theme(folder):
+    """the plain theme with a joined title bar fill nothing else uses, so a pixel tells the two apart"""
+    theme = Path(folder) / "theme"
+    shutil.copytree(Path(__file__).resolve().parent.parent / "data/themes/plain", theme)
+    toml = theme / "theme.toml"
+    text = toml.read_text()
+    marker = 'separator_inactive  = ["#d4d4d4"]\n'
+    if marker not in text:
+        raise SystemExit(f"refused: plain theme has no line {marker.strip()!r}")
+    toml.write_text(text.replace(marker, marker + 'background_joined = { color = "#3060c0" }\n'
+                                 'background_joined_inactive = { color = "#3060c0" }\n'))
+    return theme
+
+
+def region(x, y, width, height):
+    shot = subprocess.run(["grim", "-g", f"{int(x)},{int(y)} {int(width)}x{int(height)}", "-t", "png", "-"],
+                          capture_output=True, timeout=10)
+    if shot.returncode:
+        raise AssertionError(f"grim failed {shot.stderr.decode().strip()}")
+    from PIL import Image
+    return Image.open(io.BytesIO(shot.stdout)).convert("RGB")
+
+
+def pixel(x, y):
+    return region(x, y, 1, 1).getpixel((0, 0))
+
+
 def rerun_private(script, args, seconds, environment):
     """run script again with --session inside private dirs and a private bus, then exit with its code"""
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -75,6 +107,9 @@ def wayfire(ini, failures):
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     config = runtime / "wayfire.ini"
     config.write_text(ini)
+    # an earlier compositor in this run may have left its sockets, which would pass the wait below at once
+    for stale in [*runtime.glob("wayland-[0-9]*"), Path(os.environ["_WAYFIRE_SOCKET"])]:
+        stale.unlink(missing_ok=True)
     with (runtime / "wayfire.log").open("w+") as log:
         process = subprocess.Popen(["wayfire", "-c", str(config)], stdout=log, stderr=log, start_new_session=True)
         try:

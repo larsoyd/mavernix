@@ -17,8 +17,13 @@ def say(**fields):
 def gtk3():
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import GLib, Gtk
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import GLib
+    # the desktop entry an app is matched by comes from its program name, set before gtk starts
+    GLib.set_prgname(f"decor-{case}")
+    from gi.repository import Gdk, Gtk
     windows = []
+    parts = {}
 
     def bar_window(title):
         window = Gtk.Window(title=title)
@@ -35,10 +40,12 @@ def gtk3():
         item.show()
         menu.set_popover(popover)
         bar.pack_end(menu)
-        bar.set_custom_title(Gtk.SearchEntry())
+        search = Gtk.SearchEntry()
+        bar.set_custom_title(search)
         window.set_titlebar(bar)
         window.set_title(title)
         window.add(Gtk.Label(label="content"))
+        parts.setdefault(window, dict(bar=bar, act=act, menu=menu, item=item, popover=popover, search=search))
         return window
 
     builder = """<interface><object class="GtkWindow" id="w"><property name="title">builder</property>
@@ -49,8 +56,49 @@ def gtk3():
 <child><object class="GtkLabel"><property name="label">content</property><property name="visible">True</property></object></child>
 </object></interface>"""
 
-    if case in ("bar", "replace", "hideshow"):
+    if case in ("bar", "replace", "hideshow", "keep-env", "keep-entry", "layout"):
         windows.append(bar_window(case))
+    elif case == "utility":
+        windows.append(bar_window(case))
+        # set twice, so the bar is prepared twice before the hint refuses it
+        bar = windows[0].get_titlebar()
+        windows[0].set_titlebar(None)
+        windows[0].set_titlebar(bar)
+        windows[0].set_title(case)
+        windows[0].set_type_hint(Gdk.WindowTypeHint.UTILITY)
+    elif case == "pointer":
+        bar = Gtk.HeaderBar(show_close_button=True)
+        bar.connect("button-press-event", lambda *_: False)
+        bar.pack_start(Gtk.Button(label="Act"))
+        window = Gtk.Window(title=case)
+        window.set_default_size(480, 300)
+        window.set_titlebar(bar)
+        window.set_title(case)
+        window.add(Gtk.Label(label="content"))
+        windows.append(window)
+    elif case == "popup":
+        window = Gtk.Window(type=Gtk.WindowType.POPUP, title=case)
+        window.set_titlebar(Gtk.HeaderBar(title=case))
+        window.add(Gtk.Label(label="content"))
+        windows.append(window)
+    elif case == "inner":
+        window = bar_window(case)
+        window.remove(window.get_child())
+        inner = Gtk.HeaderBar()
+        inner_act = Gtk.Button(label="Inner")
+        inner.pack_start(inner_act)
+        window.add(inner)
+        windows.append(window)
+        parts[window].update(inner=inner, inner_act=inner_act)
+    elif case == "empty":
+        window = Gtk.Window(title=case)
+        window.set_default_size(480, 300)
+        bar = Gtk.HeaderBar(show_close_button=True, title=case)
+        window.set_titlebar(bar)
+        content = Gtk.Label(label="content")
+        window.add(content)
+        windows.append(window)
+        parts[window] = dict(bar=bar, content=content)
     elif case == "two":
         windows += [bar_window("two-a"), bar_window("two-b")]
     elif case == "fixed":
@@ -64,7 +112,9 @@ def gtk3():
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("Save", Gtk.ResponseType.OK)
         dialog.set_default_size(400, 200)
+        dialog.connect("response", lambda _d, response: events.append(f"response:{response}"))
         windows.append(dialog)
+        parts[dialog] = dict(bar=dialog.get_header_bar(), save=dialog.get_widget_for_response(Gtk.ResponseType.OK))
     elif case == "message":
         windows.append(Gtk.MessageDialog(text="message", title=case, buttons=Gtk.ButtonsType.OK))
     elif case == "custom":
@@ -84,9 +134,33 @@ def gtk3():
     else:
         sys.exit(f"unknown case {case}")
 
+    def place(widget, window):
+        if widget is None or not widget.get_mapped():
+            return None
+        x, y = widget.translate_coordinates(window, 0, 0)
+        box = widget.get_allocation()
+        return [x, y, box.width, box.height]
+
     def state():
-        return [dict(title=w.get_title(), titlebar=type(w.get_titlebar()).__name__ if w.get_titlebar() else None,
-                     csd=w.get_style_context().has_class("csd"), mapped=w.get_mapped()) for w in windows]
+        listed = []
+        for w in windows:
+            style = w.get_style_context()
+            surface = w.get_window()
+            found = dict(title=w.get_title(), titlebar=type(w.get_titlebar()).__name__ if w.get_titlebar() else None,
+                         csd=style.has_class("csd"), ssd=style.has_class("mavernix-ssd"),
+                         maximized=style.has_class("maximized"), mapped=w.get_mapped(), size=list(w.get_size()),
+                         surface=[surface.get_width(), surface.get_height()] if surface else None, events=events)
+            bar = w.get_titlebar()
+            if isinstance(bar, Gtk.HeaderBar):
+                found["layout"] = bar.get_decoration_layout()
+            if "inner" in parts.get(w, {}):
+                found["inner_layout"] = parts[w]["inner"].get_decoration_layout()
+            for name, widget in parts.get(w, {}).items():
+                found[name] = place(widget, w) if isinstance(widget, Gtk.Widget) and name != "popover" else None
+            if "popover" in parts.get(w, {}):
+                found["popover_mapped"] = parts[w]["popover"].get_mapped()
+            listed.append(found)
+        return listed
 
     def command(line):
         if line == "hide":
@@ -95,10 +169,51 @@ def gtk3():
             windows[0].show()
         elif line == "replace":
             bar = Gtk.HeaderBar(show_close_button=True)
-            bar.pack_start(Gtk.Button(label="Act2"))
+            act = Gtk.Button(label="Act2")
+            act.connect("clicked", lambda *_: events.append("act2"))
+            bar.pack_start(act)
             bar.show_all()
             windows[0].set_titlebar(bar)
             windows[0].set_title(case)
+            parts[windows[0]].update(bar=bar, act=act, menu=None, item=None, search=None)
+        elif line == "fill":
+            # a wrapping label makes the bar ask for its height for a given width
+            act = Gtk.Button()
+            act.add(Gtk.Label(label="Act", wrap=True))
+            act.connect("clicked", lambda *_: events.append("filled:act"))
+            # shown before packing, so only its arrival in the bar announces it
+            act.show_all()
+            parts[windows[0]]["bar"].pack_start(act)
+            parts[windows[0]]["act"] = act
+        elif line == "unfill":
+            parts[windows[0]]["act"].hide()
+        elif line == "remove":
+            parts[windows[0]]["bar"].remove(parts[windows[0]]["act"])
+            parts[windows[0]]["act"] = None
+        elif line == "fill-title":
+            search = Gtk.SearchEntry()
+            parts[windows[0]]["bar"].set_custom_title(search)
+            search.show()
+            parts[windows[0]]["search"] = search
+        elif line == "unfill-title":
+            parts[windows[0]]["bar"].set_custom_title(None)
+            parts[windows[0]]["search"] = None
+        elif line == "empty-inner":
+            parts[windows[0]]["inner_act"].hide()
+        elif line == "modal":
+            windows[0].set_modal(not windows[0].get_modal())
+        elif line == "focus-away":
+            other = Gtk.Window(title="other")
+            other.set_default_size(200, 100)
+            other.show_all()
+            parts["other"] = other
+        elif line == "focus-back":
+            parts.pop("other").destroy()
+        elif line == "layout":
+            parts[windows[0]]["bar"].set_decoration_layout("menu:minimize,close")
+            parts[windows[0]]["bar"].set_show_close_button(True)
+        elif line.startswith("title "):
+            windows[0].set_title(line.split(" ", 1)[1])
         elif line == "quit":
             say(ok=True)
             Gtk.main_quit()
