@@ -666,6 +666,9 @@ test('gtk-global-menu', python, args: [files('test_gtk_global_menu.py'), gtk_men
     depends: borderless_maximized_plugin, timeout: 65, is_parallel: false)
 test('menu-routes', python, args: [files('test_gtk_global_menu.py'), gtk_menu_module, '--routes', menu_probe],
     depends: menu_discovery_plugin, timeout: 65, is_parallel: false)
+test('decorations', python, args: [files('test_decorations.py'), gtk_menu_module,
+        meson.current_build_dir() / '../src/compositor/decoration'],
+    depends: themed_decoration_plugin, timeout: 130, is_parallel: false)
 
 wine_menu_apps = []
 foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']]
