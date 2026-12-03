@@ -5,6 +5,7 @@
 #include <libdbusmenu-gtk/parser.h>
 
 #include "appmenu-client-protocol.h"
+#include "server-frames.h"
 
 #define REGISTRAR "com.canonical.AppMenu.Registrar"
 #define REGISTRAR_PATH "/com/canonical/AppMenu/Registrar"
@@ -426,8 +427,11 @@ G_MODULE_EXPORT void gtk_module_init(gint* argc, gchar*** argv)
     // Signals cannot be looked up until the class exists
     g_type_class_ref(GTK_TYPE_WINDOW);
     if (on_wayland)
+    {
         g_signal_add_emission_hook(
             g_signal_lookup("window-state-event", GTK_TYPE_WIDGET), 0, update_titlebar, NULL, NULL);
+        server_frames_init(display);
+    }
     if (g_strcmp0(g_getenv("MAVERNIX_GLOBAL_MENU"), "0") == 0)
         return;
     if (on_wayland)

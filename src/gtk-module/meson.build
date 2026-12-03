@@ -9,9 +9,15 @@ appmenu_header = custom_target('appmenu-header', input: appmenu_xml, output: 'ap
 appmenu_code = custom_target('appmenu-code', input: appmenu_xml, output: 'appmenu-protocol.c',
     command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
 
-gtk_menu_module = shared_module('mavernix-global-menu', 'global-menu.c', appmenu_header, appmenu_code,
+frame_header = custom_target('frame-header', input: frame_protocol_xml, output: 'mavernix-frame-v1-client-protocol.h',
+    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+frame_code = custom_target('frame-code', input: frame_protocol_xml, output: 'mavernix-frame-v1-protocol.c',
+    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+
+gtk_menu_module = shared_module('mavernix-global-menu', 'global-menu.c', 'server-frames.c', appmenu_header,
+    appmenu_code, frame_header, frame_code,
     dependencies: [dependency('gtk+-wayland-3.0'), dependency('gtk+-x11-3.0'), dependency('gtk+-3.0'),
-        dependency('dbusmenu-gtk3-0.4'),
+        dependency('dbusmenu-gtk3-0.4'), dependency('gio-unix-2.0'),
         dependency('wayland-client')],
     install: true,
     install_dir: mavernix_libdir / 'gtk-3.0',

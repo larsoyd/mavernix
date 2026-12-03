@@ -682,6 +682,9 @@ frame_client = executable('frame-client', 'frame-client.c', frame_client_code, x
 test('frame-protocol', python, args: [files('test_frame_protocol.py'), frame_client,
         meson.current_build_dir() / '../src/compositor/decoration'],
     depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
+test('gtk-server-frames', python, args: [files('test_gtk_server_frames.py'), gtk_menu_module,
+        meson.current_build_dir() / '../src/compositor/decoration'],
+    depends: themed_decoration_plugin, timeout: 110, is_parallel: false)
 
 wine_menu_apps = []
 foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']]
