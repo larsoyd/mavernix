@@ -18,6 +18,9 @@ extern "C"
 #include <fstream>
 #include <sstream>
 
+#include <wayfire/util/log.hpp>
+
+#include "client-frames.hpp"
 #include "deco-subsurface.hpp"
 #include "hide-maximized.hpp"
 #include "rounded-frameless.hpp"
@@ -63,6 +66,49 @@ class wayfire_decoration : public wf::plugin_interface_t
     wf::option_wrapper_t<std::string> preferred_mode{"core/preferred_decoration_mode"};
     wf::option_wrapper_t<bool> force_preferred_mode{"workarounds/force_preferred_decoration_mode"};
     std::string theme_in_use;
+    std::unique_ptr<wf::client_frames_t> client_frames;
+
+    void client_frame_changed(wlr_surface *surface)
+    {
+        auto toplevel = wf::toplevel_cast(wf::wl_surface_to_wayfire_view(surface->resource));
+        if (!toplevel)
+        {
+            return;
+        }
+
+        if (auto deco = toplevel->toplevel()->get_data<wf::simple_decorator_t>())
+        {
+            deco->set_tool_bar_joined(tool_bar_joined(toplevel));
+        }
+    }
+
+    // a window that is still mapping has no main surface yet, but its xdg surface points back at it
+    std::optional<bool> client_asked(wayfire_toplevel_view view)
+    {
+        for (auto surface : client_frames->surfaces())
+        {
+            auto xdg = wlr_xdg_surface_try_from_wlr_surface(surface);
+            if ((surface == view->get_wlr_surface()) ||
+                (xdg && (xdg->data == static_cast<wf::view_interface_t*>(view.get()))))
+            {
+                return client_frames->joined(surface);
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    // any one source joins: the config's matcher, the desktop entry, or the client itself
+    bool tool_bar_joined(wayfire_toplevel_view view)
+    {
+        const auto asked = client_asked(view);
+        const char *source = joined_views.matches(view) ? "rule" :
+            app_asks_to_join(view->get_app_id()) ? "desktop-entry" :
+            asked.value_or(false) ? "client" : "no";
+        LOGI("[decor] view=", view->get_id(), " app_id=", view->get_app_id(), " mode=server joined=", source,
+            " client_said=", asked ? (*asked ? "joined" : "apart") : "nothing");
+        return std::string(source) != "no";
+    }
 
     // Frames are remade after the whole reload, not on the theme option
     // alone, or they would take the old button side and order.
@@ -159,8 +205,16 @@ class wayfire_decoration : public wf::plugin_interface_t
     };
 
   public:
+    // clients hold objects whose calls live in this plugin
+    bool is_unloadable() override
+    {
+        return false;
+    }
+
     void init() override
     {
+        client_frames = std::make_unique<wf::client_frames_t>(wf::get_core().display,
+            [this] (wlr_surface *surface) { client_frame_changed(surface); });
         wf::get_core().connect(&on_decoration_state_changed);
         wf::get_core().tx_manager->connect(&on_new_tx);
         wf::get_core().connect(&on_view_tiled);
@@ -243,6 +297,8 @@ class wayfire_decoration : public wf::plugin_interface_t
                 wf::get_core().tx_manager->schedule_object(toplevel->toplevel());
             }
         }
+
+        client_frames.reset();
     }
 
     bool ignore_decoration_of_view(wayfire_view view)
@@ -305,8 +361,7 @@ class wayfire_decoration : public wf::plugin_interface_t
     {
         auto toplevel = view->toplevel();
 
-        toplevel->store_data(std::make_unique<wf::simple_decorator_t>(view,
-            joined_views.matches(view) || app_asks_to_join(view->get_app_id())));
+        toplevel->store_data(std::make_unique<wf::simple_decorator_t>(view, tool_bar_joined(view)));
         auto deco     = toplevel->get_data<wf::simple_decorator_t>();
         auto& pending = toplevel->pending();
         pending.margins = deco->get_margins(pending);
