@@ -669,6 +669,19 @@ test('menu-routes', python, args: [files('test_gtk_global_menu.py'), gtk_menu_mo
 test('decorations', python, args: [files('test_decorations.py'), gtk_menu_module,
         meson.current_build_dir() / '../src/compositor/decoration'],
     depends: themed_decoration_plugin, timeout: 130, is_parallel: false)
+frame_client_code = []
+xdg_decoration_xml = dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/xdg-decoration/xdg-decoration-unstable-v1.xml'
+foreach xml : [[frame_protocol_xml, 'mavernix-frame-v1'], [xdg_decoration_xml, 'xdg-decoration-unstable-v1']]
+    frame_client_code += custom_target(xml[1] + '-client-header', input: xml[0], output: xml[1] + '-client-protocol.h',
+        command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+    frame_client_code += custom_target(xml[1] + '-client-code', input: xml[0], output: xml[1] + '-protocol.c',
+        command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+endforeach
+frame_client = executable('frame-client', 'frame-client.c', frame_client_code, xdg_shell_header, xdg_shell_code,
+    dependencies: dependency('wayland-client'))
+test('frame-protocol', python, args: [files('test_frame_protocol.py'), frame_client,
+        meson.current_build_dir() / '../src/compositor/decoration'],
+    depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
 
 wine_menu_apps = []
 foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']]

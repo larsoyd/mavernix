@@ -21,7 +21,7 @@ depends=(
   '7zip' 'cpio' 'bzip2' 'lbzip2' 'libicns' 'ffmpeg' 'poppler' 'bubblewrap'
 )
 makedepends=('meson' 'ninja' 'glm' 'vulkan-headers' 'qt6-shadertools' 'mingw-w64-gcc')
-checkdepends=('python-gobject' 'xorg-xwayland' 'dbus' 'libxkbcommon' 'wine' 'xorg-server-xvfb' 'xorg-xwininfo' 'libadwaita' 'pyside6' 'sdl3')
+checkdepends=('python-gobject' 'xorg-xwayland' 'dbus' 'libxkbcommon' 'wine' 'xorg-server-xvfb' 'xorg-xwininfo' 'libadwaita' 'pyside6' 'sdl3' 'grim')
 optdepends=(
   'foot: the terminal the dock and Super+Enter open'
   "pipewire: sound, and the panel's volume item"
