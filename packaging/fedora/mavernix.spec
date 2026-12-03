@@ -47,6 +47,10 @@ BuildRequires:  mingw32-gcc
 BuildRequires:  wine
 BuildRequires:  xorg-x11-server-Xvfb
 BuildRequires:  xwininfo
+BuildRequires:  gtk4
+BuildRequires:  libadwaita
+BuildRequires:  python3-pyside6
+BuildRequires:  SDL3
 
 Requires:       wayfire%{?_isa} = %{wayfire_version}
 Requires:       quickshell >= 0.3.2
