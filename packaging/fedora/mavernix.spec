@@ -51,6 +51,7 @@ BuildRequires:  gtk4
 BuildRequires:  libadwaita
 BuildRequires:  python3-pyside6
 BuildRequires:  SDL3
+BuildRequires:  grim
 
 Requires:       wayfire%{?_isa} = %{wayfire_version}
 Requires:       quickshell >= 0.3.2

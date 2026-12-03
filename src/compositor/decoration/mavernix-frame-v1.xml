@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="mavernix_frame_v1">
+  <copyright>
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <interface name="mavernix_frame_manager_v1" version="1">
+    <description summary="tell the desktop's window frame about a window's own bars">
+      A client uses this to say how the frame the compositor draws around one
+      of its windows should meet the window's content.
+    </description>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="get_frame">
+      <description summary="the frame of one window">
+        State set on the new object applies to the window of this surface while
+        the object lives. A second object for the same surface takes over and
+        leaves the first without effect.
+      </description>
+      <arg name="id" type="new_id" interface="mavernix_frame_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="mavernix_frame_v1" version="1">
+    <description summary="the frame of one window"/>
+
+    <request name="destroy" type="destructor">
+      <description summary="forget the state, the frame goes back to its own rules"/>
+    </request>
+
+    <request name="set_joined">
+      <description summary="whether a tool bar of the window's own sits right under the title bar">
+        When joined is not zero the title bar takes the joined look, so that it
+        and the window's bar read as one piece. Takes effect at once.
+      </description>
+      <arg name="joined" type="uint"/>
+    </request>
+  </interface>
+</protocol>

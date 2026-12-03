@@ -116,6 +116,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         const bool unchanged =
             (titlebar_texture.tex.get_size() == target_size) &&
             (titlebar_texture.drawn_active == active) &&
+            (titlebar_texture.drawn_joined == theme.tool_bar_joined) &&
             (titlebar_texture.title == title);
         if (unchanged)
         {
@@ -128,6 +129,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         titlebar_texture.tex = wf::owned_texture_t{surface};
         cairo_surface_destroy(surface);
         titlebar_texture.drawn_active = active;
+        titlebar_texture.drawn_joined = theme.tool_bar_joined;
         titlebar_texture.title = title;
     }
 
@@ -135,6 +137,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     {
         wf::owned_texture_t tex;
         bool drawn_active = false;
+        bool drawn_joined = false;
         title_place_t title;
     } titlebar_texture;
 
@@ -831,6 +834,12 @@ wf::simple_decorator_t::~simple_decorator_t()
     }
 
     wf::scene::remove_child(deco);
+}
+
+void wf::simple_decorator_t::set_tool_bar_joined(bool joined)
+{
+    deco->theme.set_tool_bar_joined(joined);
+    wf::scene::damage_node(deco, deco->get_bounding_box());
 }
 
 void wf::simple_decorator_t::update_frame()

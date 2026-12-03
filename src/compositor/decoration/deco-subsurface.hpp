@@ -36,6 +36,8 @@ class simple_decorator_t : public wf::custom_data_t
     simple_decorator_t(wayfire_toplevel_view view, bool tool_bar_joined);
     ~simple_decorator_t();
     wf::decoration_margins_t get_margins(const wf::toplevel_state_t& state);
+    // only the title bar's picture changes, its size stays
+    void set_tool_bar_joined(bool joined);
 };
 
 // the theme's shadow, rim and round corners for a window that draws its own frame while it floats

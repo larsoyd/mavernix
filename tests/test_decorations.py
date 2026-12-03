@@ -4,13 +4,12 @@ import json
 import os
 import re
 import select
-import socket
-import struct
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
+
+from wayfire_session import rerun_private, wayfire
 
 here = Path(__file__).resolve().parent
 fixture = here / "decor_fixture.py"
@@ -34,32 +33,6 @@ EXPECTED = [
     ("qt-widgets", "qt", ["qt-widgets"], True, None, None),
     ("sdl3", "sdl3", ["sdl3"], True, None, None),
 ]
-
-
-class Compositor:
-    def __init__(self, path):
-        self.ipc = socket.socket(socket.AF_UNIX)
-        self.ipc.settimeout(3)
-        self.ipc.connect(path)
-
-    def call(self, method, **data):
-        payload = json.dumps(dict(method=method, data=data)).encode()
-        self.ipc.sendall(struct.pack("<I", len(payload)) + payload)
-        return json.loads(self.read(struct.unpack("<I", self.read(4))[0]))
-
-    def read(self, size):
-        result = b""
-        while len(result) < size:
-            part = self.ipc.recv(size - len(result))
-            if not part:
-                raise RuntimeError("compositor disconnected")
-            result += part
-        return result
-
-    def views(self, titles):
-        found = {v["title"]: v for v in self.call("window-rules/list-views")
-                 if v.get("mapped") and v.get("title") in titles and v.get("role") == "toplevel"}
-        return found if len(found) == len(titles) else None
 
 
 class Fixture:
@@ -105,22 +78,12 @@ def framed(view):
     return view["geometry"]["height"] > view["base-geometry"]["height"]
 
 
-def wait_views(compositor, titles, seconds=8):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if found := compositor.views(titles):
-            time.sleep(.4)
-            return compositor.views(titles)
-        time.sleep(.05)
-    return None
-
-
 def run_case(compositor, folder, case, toolkit, titles, want_framed, want_request, want_mode):
     failures = []
     fixture = Fixture(toolkit, case, folder)
 
     def check(stage):
-        views = wait_views(compositor, titles)
+        views = compositor.wait_views(titles)
         if not views:
             seen = [(v.get("title"), v.get("role"), v.get("mapped")) for v in compositor.call("window-rules/list-views")]
             failures.append(f"case={case} stage={stage} mapped=no views={seen}")
@@ -154,38 +117,21 @@ def run_case(compositor, folder, case, toolkit, titles, want_framed, want_reques
     return failures
 
 
-def session(module, plugin_dir):
-    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-    config = runtime / "wayfire.ini"
-    config.write_text("[core]\nplugins = ipc ipc-rules stipc themed-decoration\nxwayland = false\n"
-                      "preferred_decoration_mode = server\n"
-                      f"[themed-decoration]\ntheme = {here.parent / 'data/themes/plain'}\n")
-    failures, rows = [], []
-    with (runtime / "wayfire.log").open("w+") as log:
-        compositor = subprocess.Popen(["wayfire", "-c", str(config)], stdout=log, stderr=log, start_new_session=True)
-        try:
-            end = time.monotonic() + 10
-            while not (sockets := list(runtime.glob("wayland-[0-9]"))) or not Path(os.environ["_WAYFIRE_SOCKET"]).exists():
-                if compositor.poll() is not None or time.monotonic() > end:
-                    raise AssertionError(f"compositor did not start exit={compositor.poll()}")
-                time.sleep(.05)
-            os.environ["WAYLAND_DISPLAY"] = sockets[0].name
-            client = Compositor(os.environ["_WAYFIRE_SOCKET"])
-            only = os.environ.get("DECOR_CASES", "").split()
-            rows = [row for row in EXPECTED if not only or row[0] in only]
+def session():
+    ini = ("[core]\nplugins = ipc ipc-rules stipc themed-decoration\nxwayland = false\n"
+           "preferred_decoration_mode = server\n"
+           f"[themed-decoration]\ntheme = {here.parent / 'data/themes/plain'}\n")
+    only = os.environ.get("DECOR_CASES", "").split()
+    rows = [row for row in EXPECTED if not only or row[0] in only]
+    failures = []
+    try:
+        with wayfire(ini, failures) as compositor:
             for row in rows:
-                if compositor.poll() is not None:
+                if compositor.process.poll() is not None:
                     raise AssertionError(f"compositor died before case={row[0]}")
-                failures += run_case(client, runtime, *row)
-        finally:
-            if compositor.poll() is None:
-                compositor.terminate()
-                compositor.wait(timeout=5)
-            log.seek(0)
-            text = log.read()
-            if compositor.returncode not in (0, -15):
-                print(text[-3000:], file=sys.stderr)
-                failures.append(f"compositor exited {compositor.returncode}")
+                failures += run_case(compositor, os.environ["XDG_RUNTIME_DIR"], *row)
+    except (AssertionError, OSError, RuntimeError) as error:
+        failures.append(f"{type(error).__name__}: {error}")
     print(f"[decor] result cases={len(rows)} failures={len(failures)}", flush=True)
     for line in failures:
         print(f"[decor] failure {line}", flush=True)
@@ -193,27 +139,9 @@ def session(module, plugin_dir):
 
 
 if __name__ == "__main__":
-    module, plugin_dir = str(Path(sys.argv[1]).resolve()), str(Path(sys.argv[2]).resolve())
     if "--session" in sys.argv:
-        session(module, plugin_dir)
-    import resource
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    with tempfile.TemporaryDirectory(prefix="mavernix-decor-") as folder:
-        environment = {k: v for k, v in os.environ.items()
-                       if k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "GTK_MODULES", "GTK3_MODULES",
-                                    "QT_QPA_PLATFORMTHEME", "GTK_THEME", "DESKTOP_SHELL_SETTINGS")}
-        environment.update(HOME=folder, XDG_RUNTIME_DIR=folder, XDG_CONFIG_HOME=folder + "/config",
-                           XDG_DATA_HOME=folder + "/data", XDG_CACHE_HOME=folder + "/cache",
-                           XDG_STATE_HOME=folder + "/state", _WAYFIRE_SOCKET=folder + "/ipc",
-                           WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_HEADLESS_OUTPUTS="1",
-                           WLR_LIBINPUT_NO_DEVICES="1", PULSE_SERVER="unix:/nonexistent", KDE_DEBUG="1",
-                           GTK3_MODULES=module, WAYFIRE_PLUGIN_PATH=plugin_dir,
-                           WAYFIRE_PLUGIN_XML_PATH=str(here.parent / "src/compositor/decoration/metadata"))
-        bus_config = Path(folder) / "bus.conf"
-        bus_config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen>'
-                              '<policy context="default"><allow send_destination="*"/>'
-                              '<allow receive_sender="*"/><allow own="*"/></policy></busconfig>')
-        result = subprocess.run(["timeout", "--kill-after=3", "110", "dbus-run-session", "--config-file=" + str(bus_config),
-                                 "--", sys.executable, __file__, module, plugin_dir, "--session"],
-                                env=environment, timeout=120)
-        sys.exit(result.returncode)
+        session()
+    module, plugin_dir = str(Path(sys.argv[1]).resolve()), str(Path(sys.argv[2]).resolve())
+    rerun_private(__file__, sys.argv[1:3], 110,
+                  dict(GTK3_MODULES=module, WAYFIRE_PLUGIN_PATH=plugin_dir,
+                       WAYFIRE_PLUGIN_XML_PATH=str(here.parent / "src/compositor/decoration/metadata")))
