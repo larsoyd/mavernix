@@ -262,6 +262,24 @@ BAR_PICTURE_WIDTH = 4
 BAR_PICTURE_HEIGHT = 32
 
 
+def css_color(text):
+    """A theme colour in a form GTK 3 reads, which takes no eight digit colours."""
+    red, green, blue, alpha = color_tuple(text)
+    return text[:7] if alpha == 255 else f"rgba({red}, {green}, {blue}, {alpha / 255:.3g})"
+
+
+def css_fill(fill):
+    """A colour or gradient fill as a CSS image, None for a picture."""
+    if "color" in fill:
+        return f"linear-gradient(to bottom, {css_color(fill['color'])}, {css_color(fill['color'])})"
+    if "gradient" not in fill:
+        return None
+    stops = [css_color(color) for color in fill["gradient"]]
+    if "positions" in fill:
+        stops = [f"{stop} {position * 100:g}%" for stop, position in zip(stops, fill["positions"])]
+    return f"linear-gradient(to bottom, {', '.join(stops)})"
+
+
 def filled_picture(width, height, fill, top_line=None, bottom_line=None):
     """Draws a fill, optionally with a one-pixel line along top and bottom.
 
@@ -845,6 +863,50 @@ def csd_frame_lines(theme):
     ]
 
 
+def csd_header_bar_lines(theme):
+    """A header bar that is a program's own title bar, filled and lined like the desktop's title bar."""
+    title_bar = theme.get("window", {}).get("titlebar", {})
+    # half a look would be worse than the stock one
+    if css_fill(title_bar.get("background", {})) is None:
+        return []
+    lines = []
+    for state, suffix in (("", ""), (":backdrop", "_inactive")):
+        fill = css_fill(title_bar.get("background" + suffix, {}))
+        if fill is None:
+            continue
+        bar = f"window.csd headerbar.titlebar{state}"
+        lines += [f"{bar} {{", f"  background-image: {fill};"]
+        if "separator" + suffix in title_bar:
+            lines += [f"  border-bottom: 1px solid {css_color(title_bar['separator' + suffix][0])};"]
+        if "highlight" + suffix in title_bar:
+            lines += [f"  box-shadow: inset 0 1px {css_color(title_bar['highlight' + suffix][0])};"]
+        lines += ["}"]
+        if "title_color" + suffix in title_bar:
+            lines += [f"{bar} .title {{ color: {css_color(title_bar['title_color' + suffix])}; }}"]
+        lines += [""]
+    return lines
+
+
+def framed_header_bar_lines(theme):
+    """A header bar under the desktop's own title bar, filled as the tool bar the joined title bar runs into."""
+    tool_bar = theme["controls"].get("tool_bar")
+    if tool_bar is None:
+        return []
+    lines = []
+    for state, suffix in (("", ""), (":backdrop", "_inactive")):
+        if "fill" + suffix not in tool_bar:
+            continue
+        fill = tool_bar["fill" + suffix]
+        lines += [f".mavernix-ssd headerbar.titlebar{state} {{",
+                  f"  background-image: linear-gradient(to bottom, {fill[0]}, {fill[-1]});",
+                  "  border-top: none;",
+                  "  box-shadow: none;"]
+        if "bottom_line" + suffix in tool_bar:
+            lines += [f"  border-bottom: 1px solid {tool_bar['bottom_line' + suffix]};"]
+        lines += ["}", ""]
+    return lines
+
+
 def side_tab_lines():
     """Tabs down a side: the chosen one is a box around its picture and label, where stock draws a line beside it."""
     lines = []
@@ -872,7 +934,11 @@ def gtk_css(theme, theme_directory, version):
         (GTK_DARK_BASE_IMPORT if controls.get("dark", False) else GTK_BASE_IMPORT)[version],
         "",
         *csd_frame_lines(theme),
+        *csd_header_bar_lines(theme),
     ]
+    # only the gtk 3 module gives a program the desktop's title bar
+    if version == "gtk-3.0":
+        lines += framed_header_bar_lines(theme)
 
     tooltip = theme.get("fonts", {}).get("tooltip", {})
     if tooltip.get("size"):

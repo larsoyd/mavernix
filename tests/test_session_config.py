@@ -3065,6 +3065,117 @@ class TestCsdFrames(SessionTestCase):
             self.assertIn("border-top-right-radius: 5px;", title)
 
 
+class TestHeaderBarLooks(SessionTestCase):
+    """A header bar under the desktop's own title bar continues it as a tool bar, one that draws its own frame looks like the desktop's title bar."""
+    TITLE_BAR = {
+        "background": {"gradient": ["#ebebeb", "#d2d2d2", "#b4b4b4"], "positions": [0, 0.5, 1]},
+        "background_inactive": {"color": "#fafafa"},
+        "separator": ["#00000066"], "separator_inactive": ["#00000040"],
+        "highlight": ["#ffffff4d"], "highlight_inactive": ["#ffffff4d"],
+        "title_color": "#000000", "title_color_inactive": "#000000a1",
+    }
+    TOOL_BAR = {"fill": ["#d1d1d1", "#b0b0b0"], "bottom_line": "#696969",
+                "fill_inactive": ["#eeeeee", "#e0e0e0"], "bottom_line_inactive": "#a6a6a6"}
+
+    def setUp(self):
+        super().setUp()
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_app_theme
+        finally:
+            del sys.path[:2]
+        self.make = make_app_theme
+
+    def rules(self, theme, version="gtk-3.0"):
+        css, _ = self.make.gtk_css(theme, self.home, version)
+        return {selector.strip(): body for selector, body in re.findall(r"([^{}]+)\{([^}]*)\}", css)}
+
+    def body(self, rules, selector):
+        found = [body for selectors, body in rules.items() if selector in [s.strip() for s in selectors.split(",")]]
+        self.assertEqual(len(found), 1, f"selector={selector!r} rules={len(found)} selectors={list(rules)[-12:]}")
+        return found[0]
+
+    def test_a_framed_programs_bar_takes_the_tool_bar_fill_and_line(self):
+        rules = self.rules({"controls": {"tool_bar": self.TOOL_BAR}})
+        active = self.body(rules, ".mavernix-ssd headerbar.titlebar")
+        self.assertIn("background-image: linear-gradient(to bottom, #d1d1d1, #b0b0b0);", active)
+        self.assertIn("border-bottom: 1px solid #696969;", active)
+        # the stock bar's white top line would cut it off from our title bar above
+        self.assertIn("box-shadow: none;", active)
+        self.assertIn("border-top: none;", active)
+        inactive = self.body(rules, ".mavernix-ssd headerbar.titlebar:backdrop")
+        self.assertIn("background-image: linear-gradient(to bottom, #eeeeee, #e0e0e0);", inactive)
+        self.assertIn("border-bottom: 1px solid #a6a6a6;", inactive)
+
+    def test_only_gtk3_bars_are_framed(self):
+        rules = self.rules({"controls": {"tool_bar": self.TOOL_BAR}}, "gtk-4.0")
+        self.assertFalse([s for s in rules if ".mavernix-ssd" in s], list(rules))
+
+    def test_without_a_tool_bar_the_framed_bar_keeps_the_stock_look(self):
+        rules = self.rules({"controls": {}, "window": {"titlebar": self.TITLE_BAR}})
+        self.assertFalse([s for s in rules if ".mavernix-ssd" in s], list(rules))
+
+    def test_a_bar_with_its_own_frame_takes_the_title_bar_look(self):
+        for version in ("gtk-3.0", "gtk-4.0"):
+            rules = self.rules({"controls": {}, "window": {"titlebar": self.TITLE_BAR}}, version)
+            active = self.body(rules, "window.csd headerbar.titlebar")
+            self.assertIn("background-image: linear-gradient(to bottom, #ebebeb 0%, #d2d2d2 50%, #b4b4b4 100%);", active)
+            self.assertIn("border-bottom: 1px solid rgba(0, 0, 0, 0.4);", active)
+            self.assertIn("box-shadow: inset 0 1px rgba(255, 255, 255, 0.302);", active)
+            self.assertIn("color: #000000;", self.body(rules, "window.csd headerbar.titlebar .title"))
+            inactive = self.body(rules, "window.csd headerbar.titlebar:backdrop")
+            self.assertIn("background-image: linear-gradient(to bottom, #fafafa, #fafafa);", inactive)
+            self.assertIn("border-bottom: 1px solid rgba(0, 0, 0, 0.251);", inactive)
+            self.assertIn("color: rgba(0, 0, 0, 0.631);", self.body(rules, "window.csd headerbar.titlebar:backdrop .title"))
+
+    def test_a_picture_title_bar_leaves_the_stock_bar(self):
+        title_bar = dict(self.TITLE_BAR, background={"image": "bar.png"})
+        rules = self.rules({"controls": {}, "window": {"titlebar": title_bar}})
+        self.assertFalse([s for s in rules if s.startswith("window.csd headerbar")], list(rules))
+
+    def test_a_picture_backdrop_keeps_the_active_look_inactive(self):
+        title_bar = dict(self.TITLE_BAR, background_inactive={"image": "bar.png"})
+        rules = self.rules({"controls": {}, "window": {"titlebar": title_bar}})
+        self.body(rules, "window.csd headerbar.titlebar")
+        self.assertFalse([s for s in rules if s.startswith("window.csd headerbar.titlebar:backdrop")], list(rules))
+
+    def test_a_tool_bar_without_an_inactive_fill_has_no_backdrop_rule(self):
+        rules = self.rules({"controls": {"tool_bar": {"fill": ["#d1d1d1"]}}})
+        self.assertNotIn("border-bottom", self.body(rules, ".mavernix-ssd headerbar.titlebar"))
+        self.assertFalse([s for s in rules if ".mavernix-ssd headerbar.titlebar:backdrop" in s], list(rules))
+
+    def test_a_title_bar_without_lines_or_title_colour_gets_only_its_fill(self):
+        rules = self.rules({"controls": {}, "window": {"titlebar": {"background": {"color": "#405060"}}}})
+        self.assertEqual(self.body(rules, "window.csd headerbar.titlebar").split(),
+                         "background-image: linear-gradient(to bottom, #405060, #405060);".split())
+        self.assertFalse([s for s in rules if s.endswith(".title")], list(rules))
+
+    def test_an_opaque_eight_digit_colour_is_written_as_six(self):
+        title_bar = dict(self.TITLE_BAR, title_color="#102030ff")
+        rules = self.rules({"controls": {}, "window": {"titlebar": title_bar}})
+        self.assertIn("color: #102030;", self.body(rules, "window.csd headerbar.titlebar .title"))
+
+    def test_switching_the_theme_rewrites_both_bars(self):
+        output = self.home / "app-theme"
+        css = output / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "gtk.css"
+        self.run_script("make_app_theme.py", THEMES_DIR / "plain", output)
+        before = css.read_text()
+        self.assertIn("background-image: linear-gradient(to bottom, #e4e4e4, #e4e4e4);",
+                      self.body({s.strip(): b for s, b in re.findall(r"([^{}]+)\{([^}]*)\}", before)},
+                                ".mavernix-ssd headerbar.titlebar"))
+        other = self.home / "other-theme"
+        shutil.copytree(THEMES_DIR / "plain", other)
+        toml_file = other / "theme.toml"
+        toml_file.write_text(toml_file.read_text()
+                             .replace('fill = ["#e4e4e4"]\nbottom_line = "#c0c0c0"', 'fill = ["#304050"]\nbottom_line = "#102030"')
+                             .replace('background          = { color = "#e4e4e4" }', 'background          = { color = "#405060" }'))
+        self.run_script("make_app_theme.py", other, output)
+        after = {s.strip(): b for s, b in re.findall(r"([^{}]+)\{([^}]*)\}", css.read_text())}
+        self.assertIn("linear-gradient(to bottom, #304050, #304050);", self.body(after, ".mavernix-ssd headerbar.titlebar"))
+        self.assertIn("border-bottom: 1px solid #102030;", self.body(after, ".mavernix-ssd headerbar.titlebar"))
+        self.assertIn("linear-gradient(to bottom, #405060, #405060);", self.body(after, "window.csd headerbar.titlebar"))
+
+
 class TestLogGuard(unittest.TestCase):
     """The shell's log keeps repeated lines short, and a shell stuck saying
     one line over and over is ended so keep-running starts it again."""
