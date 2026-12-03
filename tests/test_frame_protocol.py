@@ -1,20 +1,15 @@
 # a client joins and leaves its title bar through mavernix_frame_v1, read from the frame's pixels
 # usage: test_frame_protocol.py FRAME_CLIENT DECORATION_PLUGIN_DIR
-import io
 import os
 import select
-import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from PIL import Image
-
-from wayfire_session import rerun_private, wayfire
+from wayfire_session import JOINED, NORMAL, joined_theme, pixel, rerun_private, wayfire
 
 here = Path(__file__).resolve().parent
-JOINED, NORMAL = (0x30, 0x60, 0xc0), (0xe4, 0xe4, 0xe4)
 failures = []
 
 
@@ -55,10 +50,7 @@ def bar_colour(compositor, title):
         raise AssertionError(f"no mapped window {title}")
     g = view[title]["geometry"]
     x, y = int(g["x"] + g["width"] * .8), int(g["y"] + 12)
-    shot = subprocess.run(["grim", "-g", f"{x},{y} 1x1", "-t", "png", "-"], capture_output=True, timeout=10)
-    if shot.returncode:
-        raise AssertionError(f"grim failed {shot.stderr.decode().strip()}")
-    return Image.open(io.BytesIO(shot.stdout)).convert("RGB").getpixel((0, 0)), (x, y)
+    return pixel(x, y), (x, y)
 
 
 def expect(compositor, title, step, want):
@@ -128,15 +120,7 @@ def scenarios(compositor):
 
 
 def session():
-    theme = Path(os.environ["XDG_RUNTIME_DIR"]) / "theme"
-    shutil.copytree(here.parent / "data/themes/plain", theme)
-    toml = theme / "theme.toml"
-    text = toml.read_text()
-    marker = 'separator_inactive  = ["#d4d4d4"]\n'
-    if marker not in text:
-        raise SystemExit(f"[frame] refused: plain theme has no line {marker.strip()!r}")
-    toml.write_text(text.replace(marker, marker + 'background_joined = { color = "#3060c0" }\n'
-                                 'background_joined_inactive = { color = "#3060c0" }\n'))
+    theme = joined_theme(os.environ["XDG_RUNTIME_DIR"])
     ini = ("[core]\nplugins = ipc ipc-rules stipc themed-decoration\nxwayland = false\n"
            f"preferred_decoration_mode = server\n[themed-decoration]\ntheme = {theme}\n")
     try:

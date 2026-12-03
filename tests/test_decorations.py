@@ -17,16 +17,21 @@ fixture = here / "decor_fixture.py"
 # case, toolkit, windows, framed, last kde request_mode, kde mode event
 EXPECTED = [
     ("plain", "gtk3", ["plain"], True, "2", "2"),
-    ("bar", "gtk3", ["bar"], False, "1", "1"),
-    ("builder", "gtk3", ["builder"], False, "1", "1"),
-    ("dialog", "gtk3", ["dialog"], False, "1", "1"),
+    ("bar", "gtk3", ["bar"], True, "2", "2"),
+    ("builder", "gtk3", ["builder"], True, "2", "2"),
+    ("dialog", "gtk3", ["dialog"], True, "2", "2"),
     ("message", "gtk3", ["message"], False, "1", "1"),
     ("custom", "gtk3", ["custom"], False, "1", "1"),
-    ("two", "gtk3", ["two-a", "two-b"], False, "1", "1"),
-    ("fixed", "gtk3", ["fixed"], False, "1", "1"),
+    ("two", "gtk3", ["two-a", "two-b"], True, "2", "2"),
+    ("fixed", "gtk3", ["fixed"], True, "2", "2"),
     ("undecorated", "gtk3", ["undecorated"], True, "2", "2"),
-    ("hideshow", "gtk3", ["hideshow"], False, "1", "1"),
-    ("replace", "gtk3", ["replace"], False, "1", "1"),
+    ("hideshow", "gtk3", ["hideshow"], True, "2", "2"),
+    ("replace", "gtk3", ["replace"], True, "2", "2"),
+    ("empty", "gtk3", ["empty"], True, "2", "2"),
+    ("keep-env", "gtk3", ["keep-env"], False, "1", "1"),
+    ("keep-entry", "gtk3", ["keep-entry"], False, "1", "1"),
+    ("utility", "gtk3", ["utility"], False, "1", "1"),
+    ("pointer", "gtk3", ["pointer"], False, "1", "1"),
     ("gtk4-plain", "gtk4", ["gtk4-plain"], True, "2", "2"),
     ("gtk4-bar", "gtk4", ["gtk4-bar"], False, None, None),
     ("adw", "gtk4", ["adw"], False, None, None),
@@ -35,11 +40,21 @@ EXPECTED = [
 ]
 
 
+# what the module logs for each gtk3 window, framed or the reason it kept the window's own bar
+DECISIONS = {
+    "plain": "no-titlebar", "undecorated": "undecorated", "message": "titlebar-not-header-bar",
+    "custom": "titlebar-not-header-bar", "keep-env": "opted-out-env", "keep-entry": "opted-out-desktop-entry",
+    "utility": "type-hint", "pointer": "bar-reads-pointer",
+}
+
+
 class Fixture:
     def __init__(self, toolkit, case, folder):
         self.log = Path(folder) / f"{case}.log"
         env = dict(os.environ, WAYLAND_DEBUG="client", GDK_BACKEND="wayland", QT_QPA_PLATFORM="wayland",
                    SDL_VIDEO_DRIVER="wayland", NO_AT_BRIDGE="1")
+        if case == "keep-env":
+            env["MAVERNIX_SSD"] = "0"
         self.process = subprocess.Popen([sys.executable, str(fixture), toolkit, case], env=env,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=self.log.open("w"), text=True, start_new_session=True)
@@ -57,6 +72,10 @@ class Fixture:
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
         return self.answer()
+
+    def decisions(self, title):
+        return re.findall(rf"\[mavernix-ssd\] app=\S+ window={re.escape(title)} type=\S+ result=(\S+) reason=(\S+)",
+                          self.log.read_text())
 
     def modes(self):
         text = self.log.read_text()
@@ -97,6 +116,14 @@ def run_case(compositor, folder, case, toolkit, titles, want_framed, want_reques
             if not ok:
                 failures.append(f"case={case} stage={stage} window={title} framed={framed(view)} "
                                 f"request_mode={request} mode={mode} want={want_framed},{want_request},{want_mode}")
+            if toolkit != "gtk3":
+                continue
+            decided = fixture.decisions(title)
+            want = [("kept", DECISIONS[case])] if case in DECISIONS else [("framed", "none")]
+            print(f"[decor] case={case} stage={stage} window={title} decisions={decided} "
+                  f"{'ok' if decided == want else 'FAIL'}", flush=True)
+            if decided != want:
+                failures.append(f"case={case} stage={stage} window={title} decisions={decided} want={want}")
 
     try:
         check("map")
@@ -121,6 +148,10 @@ def session():
     ini = ("[core]\nplugins = ipc ipc-rules stipc themed-decoration\nxwayland = false\n"
            "preferred_decoration_mode = server\n"
            f"[themed-decoration]\ntheme = {here.parent / 'data/themes/plain'}\n")
+    entries = Path(os.environ["XDG_DATA_HOME"]) / "applications"
+    entries.mkdir(parents=True)
+    (entries / "decor-keep-entry.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Keep\nExec=true\nX-Mavernix-ClientDecorations=keep\n")
     only = os.environ.get("DECOR_CASES", "").split()
     rows = [row for row in EXPECTED if not only or row[0] in only]
     failures = []
