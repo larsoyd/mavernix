@@ -2,7 +2,7 @@
 
 # Wayfire looks for lib<name>.so, so the name must match the plugin's
 # name in metadata/themed-decoration.xml.
-shared_module(
+themed_decoration_plugin = shared_module(
     'themed-decoration',
     ['decoration.cpp', 'deco-subsurface.cpp', 'deco-button.cpp', 'deco-layout.cpp', 'deco-theme.cpp', 'title-text.cpp', 'glyph-raster.cpp', 'theme-file.cpp', 'fill-painter.cpp', 'corner-clip.cpp'],
     include_directories: include_directories('../window-gaps'),
