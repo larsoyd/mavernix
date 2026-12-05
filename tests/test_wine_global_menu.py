@@ -64,7 +64,9 @@ def private_environment(home):
         file.write("pcm.!default { type null }\nctl.!default { type hw card 0 }\n")
     environment = dict(os.environ, KDE_DEBUG="1", WINEPREFIX=os.path.join(home, "prefix"), WINEDEBUG="-all",
                        WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv=d", ALSA_CONFIG_PATH=alsa,
-                       PULSE_SERVER="unix:/nonexistent", XDG_CACHE_HOME=os.path.join(home, "cache"))
+                       PULSE_SERVER="unix:/nonexistent", XDG_CACHE_HOME=os.path.join(home, "cache"),
+                       # the bridge stops with the session it is given, so it gets this run and not the caller's
+                       DESKTOP_SESSION_PID=str(os.getpid()))
     environment.pop("WAYLAND_DISPLAY", None)
     return environment
 
