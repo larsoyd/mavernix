@@ -82,6 +82,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs.
 - Firefox, Thunderbird, GIMP and Steam draw the theme's window buttons. For Steam this is opt in.
 - GTK alerts and tabs are drawn as in Mavericks.
+- Controls in GTK and Qt programs follow Mavericks in every state. The default button pulses, progress bars move, and selections, buttons and boxes turn grey in a window behind. Fields being typed in get the blue focus ring. Steppers, combo boxes, scroll bars, column titles, tree triangles, segmented buttons, tick marks, group boxes and the busy spinner use Mavericks' pictures. On Qt this needs the patched Kvantum build.
 - Tool bar buttons in Qt programs have Mavericks' raised labels and triangle arrows, and fade with their window when another one is in front. This needs the Kvantum build with gradient labels. Settings has a joined back and forward pair and a round search field with a focus ring.
 - Sea Lion title bars have subpixel letters, and the menu bar's last row is softened.
 - Extra icons: LibreOffice, Kdenlive (a film reel), Bandstand (shown with the iTunes icon), text and markdown files, torrents, Nintendo 64 ROMs (shown as cartridges with the game's logo), and some games.

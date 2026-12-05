@@ -73,6 +73,12 @@ KVANTUM_POPUP_ELEMENT = "desktoppopup"
 KVANTUM_TAB_ELEMENT = "desktoptab"
 KVANTUM_TOOL_BUTTON_ELEMENT = "desktoptoolbutton"
 KVANTUM_TOOL_ARROW_ELEMENT = "desktoptoolarrow"
+KVANTUM_SCROLL_TRACK_ELEMENT = "desktopscrolltrack"
+KVANTUM_SCROLL_KNOB_ELEMENT = "desktopscrollknob"
+KVANTUM_HEADER_ELEMENT = "desktopheader"
+KVANTUM_DISCLOSURE_ELEMENT = "desktopdisclosure"
+KVANTUM_GROUP_BOX_ELEMENT = "desktopgroup"
+KVANTUM_COMBO_BUTTON_ELEMENT = "desktopcombobutton"
 
 # kvantum label states to the tool button label's own, each a top and bottom
 # colour, with _inactive for a window behind others
@@ -367,6 +373,236 @@ def add_tool_button_arrows(picture, tool_button, theme_directory):
         size = max(size, *Image.open(theme_directory / art["normal"]).size)
     picture.copy_as(r"arrow-(up|down)-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
     return size
+
+
+def nothing_picture(picture, element, states):
+    """An empty picture under each state's name, so kvantum draws no stock mark there."""
+    for state in states:
+        picture.add(f"{element}-{state}", Image.new("RGBA", (1, 1), (0, 0, 0, 0)), 1, 1)
+
+
+def padded_beside(path, before, after):
+    """The picture at double density with clear columns added left and right, and its logical size."""
+    image = Image.open(double_density(path)).convert("RGBA")
+    width, height = Image.open(path).size
+    density = image.width // width
+    canvas = Image.new("RGBA", (image.width + (before + after) * density, image.height), (0, 0, 0, 0))
+    canvas.paste(image, (before * density, 0))
+    return canvas, (width + before + after, height)
+
+
+def add_ring_picture(picture, name, bands):
+    """A frame of bands around nothing, band i one pixel wide at distance i from the field."""
+    width = len(bands)
+    side = 2 * width + 2
+    image = Image.new("RGBA", (side * 2, side * 2), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    for distance, color in enumerate(bands):
+        inset = (width - 1 - distance) * 2
+        draw.rectangle((inset, inset, side * 2 - 1 - inset, side * 2 - 1 - inset), outline=color, width=2)
+    picture.add_nine_parts_of(name, image, (side, side), [width, width, width, width])
+
+
+def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
+    """The control states and parts kvantum can draw from pictures alone."""
+    general = settings["%General"]
+    button = controls.get("button")
+    if button is not None and "default" in button:
+        # drawn over the button in every state, and with a patched kvantum per state
+        picture.add_nine_parts("button-default", theme_directory / button["default"], button["slice"])
+        looks = {"normal": "default", "focused": "default", "pressed": "default_pressed", "toggled": "default_pressed",
+                 "disabled": "disabled", "normal-inactive": "default_inactive", "focused-inactive": "default_inactive",
+                 "pressed-inactive": "default_pressed", "pulsed": "default_pulsed"}
+        for state, key in looks.items():
+            file_name = button.get(key, button["default"])
+            picture.add_nine_parts(f"button-default-{state}", theme_directory / file_name, button["slice"])
+        settings["PanelButtonCommand"]["focusFrame"] = "false"
+        if "default_pulsed" in button:
+            general["default_button_pulse"] = str(button.get("pulse_ms", 1000))
+
+    for kind in ("checkbox", "radio"):
+        indicator = controls.get(kind)
+        if indicator is None:
+            continue
+        for our_value, kvantum_value in (("off", ""), ("on", "checked-"), ("mixed", "tristate-")):
+            states = indicator.get(our_value)
+            if states is None:
+                continue
+            for kvantum_state, our_state in KVANTUM_INDICATOR_STATES.items():
+                key = "inactive" if our_state == "normal" and "inactive" in states else our_state
+                picture.add_whole(f"{kind}-{kvantum_value}{kvantum_state}-inactive",
+                                  theme_directory / states.get(key, states["normal"]))
+
+    progress_bar = controls.get("progress_bar")
+    if progress_bar is not None:
+        if "fill_inactive" in progress_bar:
+            picture.remove(r"progress-pattern-normal-inactive")
+            picture.add_whole("progress-pattern-normal-inactive", theme_directory / progress_bar["fill_inactive"])
+        # the fill repeats along the bar as on os x instead of stretching
+        fill_width = Image.open(theme_directory / progress_bar["fill"]).size[0]
+        settings["ProgressbarContents"]["interior.x.patternsize"] = str(fill_width)
+        for key, element in (("busy", "progress-busy-normal"), ("busy_inactive", "progress-busy-normal-inactive")):
+            if key in progress_bar:
+                picture.add_whole(element, theme_directory / progress_bar[key])
+        speed = progress_bar.get("fill_speed", 0)
+        general["progressbar_fill_speed"] = str(speed)
+        general["progressbar_busy_speed"] = str(progress_bar.get("busy_speed", speed))
+        general["textless_progressbar"] = str(not progress_bar.get("shows_percentage", True)).lower()
+
+    ring = controls.get("focus_ring")
+    if ring is not None:
+        # bands from the inside out, square like the fields they go round
+        add_ring_picture(picture, "textfocusring-normal", ring)
+        general["text_focus_ring"] = str(len(ring))
+
+    selection = controls.get("text_selection")
+    if selection is not None:
+        colors = settings["GeneralColors"]
+        colors["text.selection.color"] = selection["color"]
+        colors["inactive.text.selection.color"] = selection.get("color_inactive", selection["color"])
+        colors["text.selection.text.color"] = selection["text_color"]
+
+    slider = controls.get("slider")
+    if slider is not None and "thumb_below" in slider:
+        # kvantum draws a ticked knob upright, pointing right, and turns it for a level slider
+        for state, key in (("normal", "thumb_below"), ("focused", "thumb_below"), ("pressed", "thumb_below_pressed"),
+                           ("disabled", "thumb_below_disabled")):
+            path = theme_directory / slider.get(key, slider["thumb_below"])
+            width, height = Image.open(path).size
+            upright = Image.open(double_density(path)).convert("RGBA").transpose(Image.Transpose.TRANSPOSE)
+            picture.add(f"slidercursor-{state}", upright, height, width)
+            picture.add_whole(f"slidercursor-tickless-{state}",
+                              theme_directory / slider.get(key.replace("_below", ""), slider["thumb"]))
+        width, height = Image.open(theme_directory / slider["thumb_below"]).size
+        general["slider_handle_width"] = str(height)
+        general["slider_handle_length"] = str(width)
+        general["tickless_slider_handle_size"] = str(Image.open(theme_directory / slider["thumb"]).size[0])
+        if "ticks" in slider:
+            for state in ("normal", "disabled", "toggled", "normal-inactive", "toggled-inactive"):
+                picture.add_whole(f"slider-tick-{state}", theme_directory / slider["ticks"])
+
+    scroll_bar = controls.get("scroll_bar")
+    if scroll_bar is not None:
+        # kvantum draws upright bars and turns them for level ones
+        track = theme_directory / scroll_bar["track"]
+        width, height = Image.open(track).size
+        for state in ("normal", "focused", "pressed", "toggled", "disabled"):
+            picture.add_nine_parts(f"{KVANTUM_SCROLL_TRACK_ELEMENT}-{state}", track, [0, 0, 0, 0])
+        before, after = scroll_bar["thumb_inset"]
+        knob, logical = padded_beside(theme_directory / scroll_bar["thumb"], before, after)
+        cap = (logical[1] - 1) // 2
+        knob_slice = [cap, 0, cap, 0]
+        for state in ("normal", "focused", "pressed", "toggled", "disabled"):
+            picture.add_nine_parts_of(f"{KVANTUM_SCROLL_KNOB_ELEMENT}-{state}", knob, logical, knob_slice)
+        groove = settings["ScrollbarGroove"]
+        groove["frame"] = "false"
+        groove["interior"] = "true"
+        groove["interior.element"] = KVANTUM_SCROLL_TRACK_ELEMENT
+        knob_section = settings["ScrollbarSlider"]
+        use_stretching_picture(knob_section, KVANTUM_SCROLL_KNOB_ELEMENT, knob_slice)
+        knob_section["interior"] = "true"
+        knob_section["indicator.size"] = "0"
+        general["scroll_width"] = str(width)
+        general["scroll_arrows"] = "false"
+        general["transient_groove"] = "false"
+        general["scrollbar_in_view"] = "false"
+
+    list_header = controls.get("list_header")
+    if list_header is not None:
+        looks = {"normal": "normal", "focused": "normal", "pressed": "pressed", "toggled": "sorted",
+                 "normal-inactive": "normal", "focused-inactive": "normal", "pressed-inactive": "pressed",
+                 "toggled-inactive": "sorted_inactive"}
+        logical = Image.open(theme_directory / list_header["normal"]).size
+        for state, key in looks.items():
+            key = key if key in list_header else "normal"
+            picture.add_nine_parts_of(f"{KVANTUM_HEADER_ELEMENT}-{state}",
+                                      header_cell(theme_directory, list_header, key, True), logical,
+                                      list_header["slice"])
+        section = settings["HeaderSection"]
+        use_stretching_picture(section, KVANTUM_HEADER_ELEMENT, list_header["slice"])
+        section["interior"] = "true"
+        section["text.bold"] = "false"
+        for state in ("normal", "focus", "press", "toggle"):
+            section[f"text.{state}.color"] = controls.get("text_color", "#000000")
+            section[f"text.{state}.inactive.color"] = controls.get("text_color", "#000000")
+        # qt asks for a falling arrow on a rising sort, os x shows a rising one
+        size = 0
+        for our_key, direction in (("up", "down"), ("down", "up"), ("sorted_up", "down"), ("sorted_down", "up")):
+            if our_key not in list_header:
+                continue
+            glyph, box = glyph_of(theme_directory / list_header[our_key])
+            size = max(size, box[2] - box[0], box[3] - box[1])
+            states = ("toggled", "pressed") if our_key.startswith("sorted") else ("normal", "focused", "disabled")
+            for state in states:
+                for ending in ("", "-inactive"):
+                    picture.add(f"{KVANTUM_HEADER_ELEMENT}arrow-{direction}-{state}{ending}", glyph,
+                                box[2] - box[0], box[3] - box[1])
+        if size:
+            section["indicator.element"] = f"{KVANTUM_HEADER_ELEMENT}arrow"
+            section["indicator.size"] = str(size)
+
+    disclosure = controls.get("disclosure")
+    if disclosure is not None:
+        for sign, closed in (("plus", "closed"), ("minus", "open")):
+            for state, key in (("normal", closed), ("focused", closed), ("pressed", f"{closed}_pressed")):
+                path = theme_directory / disclosure.get(key, disclosure[closed])
+                for ending in ("", "-inactive"):
+                    picture.add_whole(f"{KVANTUM_DISCLOSURE_ELEMENT}-{sign}-{state}{ending}", path)
+        section = settings["TreeExpander"]
+        section["indicator.element"] = KVANTUM_DISCLOSURE_ELEMENT
+        section["indicator.size"] = str(Image.open(theme_directory / disclosure["closed"]).size[0])
+
+    group_box = controls.get("group_box")
+    if group_box is not None:
+        for state in ("normal", "normal-inactive"):
+            picture.add_nine_parts(f"{KVANTUM_GROUP_BOX_ELEMENT}-{state}", theme_directory / group_box["picture"],
+                                   group_box["slice"])
+        section = settings["GroupBox"]
+        use_stretching_picture(section, KVANTUM_GROUP_BOX_ELEMENT, group_box["slice"])
+        section["interior"] = "true"
+        section["text.bold"] = "false"
+        general["groupbox_top_label"] = "true"
+
+    combo_box = controls.get("combo_box")
+    if combo_box is not None:
+        # the field beside it has no shadow rows under it, so neither may the button
+        for state, key in (("normal", "button"), ("focused", "button"), ("pressed", "button_pressed"),
+                           ("toggled", "button_pressed"), ("disabled", "button")):
+            path = theme_directory / combo_box.get(key, combo_box["button"])
+            width, height = Image.open(path).size
+            empty = height - Image.open(path).convert("RGBA").getchannel("A").getbbox()[3]
+            image = Image.open(double_density(path)).convert("RGBA")
+            image = image.crop((0, 0, image.width, image.height - empty * image.width // width))
+            top, right, bottom, left = combo_box["slice"]
+            picture.add_nine_parts_of(f"{KVANTUM_COMBO_BUTTON_ELEMENT}-{state}", image, (width, height - empty),
+                                      [top, right, max(1, bottom - empty), left])
+        section = settings["DropDownButton"]
+        use_stretching_picture(section, KVANTUM_COMBO_BUTTON_ELEMENT, combo_box["slice"])
+        section["interior"] = "true"
+        # the picture carries its own arrow
+        nothing_picture(picture, f"{KVANTUM_COMBO_BUTTON_ELEMENT}nomark",
+                        ("down-normal", "down-focused", "down-pressed", "down-toggled", "down-disabled"))
+        section["indicator.element"] = f"{KVANTUM_COMBO_BUTTON_ELEMENT}nomark"
+        section["indicator.size"] = "1"
+        general["combo_as_lineedit"] = "true"
+        general["combo_lineedit_button"] = "true"
+
+    stepper = controls.get("stepper")
+    if stepper is not None:
+        # the halves of one picture, the up one pressed alone and the down one alone
+        width, height = Image.open(theme_directory / stepper["normal"]).size
+        upper = height // 2
+        for button, rows in (("up", (0, upper)), ("down", (upper, height))):
+            for state, key in (("normal", "normal"), ("pressed", f"{button}_pressed"), ("disabled", "disabled")):
+                path = theme_directory / stepper.get(key, stepper["normal"])
+                image = Image.open(double_density(path)).convert("RGBA")
+                density = image.width // width
+                part = image.crop((0, rows[0] * density, image.width, rows[1] * density))
+                picture.add(f"stepper-{button}-{state}", part, width, rows[1] - rows[0])
+        general["spin_stepper_width"] = str(width)
+        general["spin_stepper_height"] = str(height)
+        general["inline_spin_indicators"] = "false"
+        general["vertical_spin_indicators"] = "false"
 
 
 def write_kvantum_theme(theme, theme_directory, output_directory):
@@ -688,8 +924,11 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
         selected = item_picture(selected_item["fill"], selected_item.get("top_line"),
                                 selected_item.get("bottom_line"))
         logical = (ITEM_PICTURE_WIDTH, ITEM_PICTURE_HEIGHT)
-        for state in ("toggled", "pressed"):
-            picture.add_nine_parts_of(f"itemview-{state}", selected, logical, ITEM_PICTURE_EDGES)
+        # kvantum marks a pick "pressed" in the view with the keyboard and "toggled" elsewhere
+        asleep = item_picture([selected_item["unfocused"]]) if "unfocused" in selected_item else selected
+        for state, look in (("pressed", selected), ("toggled", asleep), ("pressed-inactive", asleep),
+                            ("toggled-inactive", asleep)):
+            picture.add_nine_parts_of(f"itemview-{state}", look, logical, ITEM_PICTURE_EDGES)
         if "hover_fill" in selected_item:
             # Without this key an item under the pointer is not marked.
             hovered = item_picture(selected_item["hover_fill"])
@@ -704,8 +943,12 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
         section["frame.left"] = str(left)
         section["frame.expansion"] = "0"
         if "text_color" in selected_item:
-            for state in ("toggle", "press", "toggle.inactive"):
-                section[f"text.{state}.color"] = selected_item["text_color"]
+            asleep_text = selected_item.get("unfocused_text_color", selected_item["text_color"])
+            for state, color in (("press", selected_item["text_color"]), ("toggle", asleep_text),
+                                 ("press.inactive", asleep_text), ("toggle.inactive", asleep_text)):
+                section[f"text.{state}.color"] = color
+
+    add_kvantum_mavericks_parts(picture, settings, controls, theme_directory)
 
     if "checkbox" in controls:
         # Checkboxes and radio buttons are drawn at this size.
@@ -989,11 +1232,63 @@ def focus_ring_lines(controls, version):
         return []
     shadow = ", ".join(f"0 0 0 {width}px {css_color(color)}" for width, color in enumerate(ring, 1))
     if version == "gtk-3.0":
-        fields, focus = ["entry", "spinbutton:not(.vertical)"], ":focus"
+        fields, focus, inner = ["entry", "spinbutton:not(.vertical)"], ":focus", "entry"
     else:
-        fields, focus = ["entry", "spinbutton"], ":focus-within"
+        fields, focus, inner = ["entry", "spinbutton"], ":focus-within", "text"
     selector = ", ".join(f"{field}{focus}:not(:backdrop)" for field in fields)
-    return [f"{', '.join(fields)} {{ outline-style: none; }}", f"{selector} {{ box-shadow: {shadow}; }}", ""]
+    # a spin button's ring goes round its field and leaves the stepper out
+    spin = f"{fields[1]}{focus}:not(:backdrop)"
+    return [f"{', '.join(fields)} {{ outline-style: none; }}", f"{selector} {{ box-shadow: {shadow}; }}",
+            f"{spin} {{ box-shadow: none; }}", f"{spin} > {inner} {{ box-shadow: {shadow}; }}", ""]
+
+
+def stepper_lines(stepper, text_field, version, stepper_size, field_height, field_rule):
+    """A text field with os x's stepper beside it, its two buttons laid over each other as one picture."""
+    width, height = stepper_size
+    upper = height // 2
+    spin = "spinbutton:not(.vertical)"
+    field_margin = (height - field_height) // 2
+    # gtk 4 marks them image buttons and draws the sign as an image inside
+    kind = "" if version == "gtk-3.0" else ".image-button"
+    flat = "" if version == "gtk-3.0" else ":not(.flat)"
+    lines = [f"{steady(spin)}, {steady(spin + ':focus')}, {steady(spin + ':disabled')} {{ background: none; border: none;"
+             " border-radius: 0; box-shadow: none; outline-style: none; padding: 0; min-height: 0; }"]
+    lines += field_rule
+    lines += [f"{spin} > {'entry' if version == 'gtk-3.0' else 'text'} {{"
+              f" margin: {field_margin}px 0 {height - field_height - field_margin}px 0; }}"]
+
+    def half(picture, button):
+        stem = Path(picture).stem
+        return gtk_picture(version, f"{stem}-{'upper' if button == 'up' else 'lower'}.png")
+
+    # gtk 3 keeps a 16 pixel icon in each button, so its buttons overlap a little at the seam
+    least = 16 if version == "gtk-3.0" else 0
+    up_height, down_height = max(upper, least), max(height - upper, least)
+
+    def look(button, picture):
+        states = ("", ":hover", ":backdrop", ":backdrop:hover", ":disabled", ":backdrop:disabled", ":active", ":checked")
+        selector = ", ".join(f"{spin} > button{kind}.{button}{flat}{state}" for state in states)
+        size = upper if button == "up" else height - upper
+        return [f"{selector} {{ background: {half(picture, button)} center {'top' if button == 'up' else 'bottom'}"
+                f" / {width}px {size}px no-repeat; border: none; border-radius: 0; box-shadow: none; outline-style: none;"
+                " padding: 0; color: transparent; -gtk-icon-source: none; }"]
+
+    # the down button sits under the up one, which is pulled back over it
+    lines += [f"{spin} > button{kind}.down{flat} {{ min-width: {width}px; min-height: {down_height}px;"
+              f" margin: {height - down_height}px 0 0 4px; }}",
+              f"{spin} > button{kind}.up{flat} {{ min-width: {width}px; min-height: {up_height}px;"
+              f" margin: 0 0 {height - up_height}px -{width}px; }}"]
+    if version != "gtk-3.0":
+        lines += [f"{spin} > button > image {{ -gtk-icon-size: 1px; min-width: 0; min-height: 0; opacity: 0; }}"]
+    lines += look("down", stepper["normal"]) + look("up", stepper["normal"])
+    for button, key in (("down", "down_pressed"), ("up", "up_pressed")):
+        if key in stepper:
+            selector = f"{spin} > button{kind}.{button}{flat}:active"
+            lines += [f"{selector}, {selector}:hover {{ background-image: {half(stepper[key], button)}; }}"]
+    if "disabled" in stepper:
+        for button in ("down", "up"):
+            lines += [f"spinbutton:disabled > button{kind}.{button}{flat} {{ background-image: {half(stepper['disabled'], button)}; }}"]
+    return lines + [""]
 
 
 def progress_state_lines(progress_bar, version, fill_width):
@@ -1169,32 +1464,56 @@ def write_turned(theme_directory, assets_directory, file_name):
         Image.open(path).transpose(Image.Transpose.TRANSPOSE).save(assets_directory / f"{stem}-vertical{suffix}.png")
 
 
+def header_cell(theme_directory, list_header, key, double):
+    """A header picture with the column divider as its last column, at one density."""
+    source = theme_directory / list_header[key]
+    image = Image.open(double_density(source) if double else source).convert("RGBA")
+    density = image.width // Image.open(source).width
+    divider = theme_directory / list_header["separator"]
+    divider = Image.open(double_density(divider) if double else divider).convert("RGBA")
+    image.paste(divider_column(divider, density).resize((density, image.height), Image.NEAREST),
+                (image.width - density, 0))
+    return image
+
+
 def write_header_cell(theme_directory, assets_directory, list_header):
     """Each header picture with the column divider as its last column."""
     for key in ("normal", "pressed", "sorted", "sorted_inactive"):
-        if key not in list_header:
-            continue
-        source = theme_directory / list_header[key]
-        for suffix in ("", "@2x"):
-            path = double_density(source) if suffix else source
-            image = Image.open(path).convert("RGBA")
-            density = image.width // Image.open(source).width
-            divider = theme_directory / list_header["separator"]
-            divider = Image.open(double_density(divider) if suffix else divider).convert("RGBA")
-            line = divider_column(divider, density).resize((density, image.height), Image.NEAREST)
-            image.paste(line, (image.width - density, 0))
-            image.save(assets_directory / f"{Path(list_header[key]).stem}-cell{suffix}.png")
+        if key in list_header:
+            for double, suffix in ((False, ""), (True, "@2x")):
+                header_cell(theme_directory, list_header, key, double).save(
+                    assets_directory / f"{Path(list_header[key]).stem}-cell{suffix}.png")
+
+
+def glyph_of(path):
+    """The picture cut to what it draws, and that box in logical pixels."""
+    box = Image.open(path).convert("RGBA").getchannel("A").getbbox()
+    image = Image.open(double_density(path)).convert("RGBA")
+    density = image.width // Image.open(path).width
+    return image.crop(tuple(edge * density for edge in box)), box
 
 
 def write_cropped(theme_directory, assets_directory, file_name):
     """A picture cut to what it draws, as NAME-glyph, for arrows drawn as icons."""
     stem = Path(file_name).stem
     box = Image.open(theme_directory / file_name).convert("RGBA").getchannel("A").getbbox()
-    for suffix, density in (("", 1), ("@2x", 2)):
+    for suffix in ("", "@2x"):
         source = theme_directory / file_name
         image = Image.open(double_density(source) if suffix else source).convert("RGBA")
         density = image.width // Image.open(source).width
         image.crop(tuple(edge * density for edge in box)).save(assets_directory / f"{stem}-glyph{suffix}.png")
+
+
+def write_halves(theme_directory, assets_directory, file_name):
+    """A picture cut across its middle, as NAME-upper and NAME-lower."""
+    stem = Path(file_name).stem
+    source = theme_directory / file_name
+    upper = Image.open(source).height // 2
+    for suffix in ("", "@2x"):
+        image = Image.open(double_density(source) if suffix else source).convert("RGBA")
+        cut = upper * image.width // Image.open(source).width
+        image.crop((0, 0, image.width, cut)).save(assets_directory / f"{stem}-upper{suffix}.png")
+        image.crop((0, cut, image.width, image.height)).save(assets_directory / f"{stem}-lower{suffix}.png")
 
 
 def write_made_pictures(controls, theme_directory, assets_directory):
@@ -1207,6 +1526,8 @@ def write_made_pictures(controls, theme_directory, assets_directory):
         write_joined_parts(theme_directory, assets_directory, looks, table["separator"], table["slice"])
     if "spinner" in controls:
         write_spinner(controls["spinner"], assets_directory)
+    for file_name in controls.get("stepper", {}).values():
+        write_halves(theme_directory, assets_directory, file_name)
     if "slider" in controls:
         write_turned(theme_directory, assets_directory, controls["slider"]["track"])
     list_header = controls.get("list_header")
@@ -1301,6 +1622,14 @@ def gtk_css(theme, theme_directory, version):
         lines += stretching_rule("entry.search", search_field["normal"], search_field["slice"], more)
         if "disabled" in search_field:
             lines += stretching_rule("entry.search:disabled", search_field["disabled"], search_field["slice"], more)
+    stepper = controls.get("stepper")
+    if stepper is not None and text_field is not None:
+        lines += stepper_lines(stepper, text_field, version, picture_size(stepper["normal"]),
+                               picture_size(text_field["normal"])[1],
+                               stretching_rule("spinbutton:not(.vertical) > " + ("entry" if version == "gtk-3.0" else "text"),
+                                               text_field["normal"], text_field["slice"],
+                                               field_box(text_field["slice"], picture_size(text_field["normal"])[1],
+                                                         controls)))
     lines += focus_ring_lines(controls, version)
 
     # [controls.tabs] is Kvantum-only: one border image per tab left gaps

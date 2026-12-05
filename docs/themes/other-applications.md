@@ -41,6 +41,13 @@ text_color = "#202020"
 base_color = "#ffffff"         # optional: the background of lists and text areas
 highlight_color = "#3a6ea5"    # optional: what marks a selected item...
 highlight_text_color = "#ffffff"   # ...and the text on it
+text_selection = { color = "#b5d5ff", text_color = "#000000", color_inactive = "#d4d4d4" }
+                               # optional: selected text in fields, apart from selected items;
+                               #   color_inactive is for a window in the background
+focus_ring = ["#79abdc", "#a0c1e2", "#c6d7e7"]
+                               # optional: one-pixel rings round the field being typed in, from its edge
+                               #   outwards; none in a window in the background
+dims_inactive_text = false     # optional: false keeps labels their colour in a window in the background
 
 [controls.tool_bar]            # optional: the bar of buttons under a window's title, drawn from colours
 fill = ["#e8e8e8", "#d8d8d8"]  # one colour, or two running from top to bottom
@@ -55,6 +62,8 @@ top_line = "#5a8cc0"           # optional: one-pixel lines along its top...
 bottom_line = "#2f5c8c"        # ...and bottom
 text_color = "#ffffff"
 hover_fill = ["#00000014"]     # optional: the item under the pointer; no mark without it
+unfocused = "#d4d4d4"          # optional: the selection of a list the keyboard is not in, or in a window behind
+unfocused_text_color = "#000000"   # optional: the text on it
 # Optional: lists that stay marked as selected while their window is in
 # front, even when the keyboard is elsewhere, as a side bar does. They are
 # named by their Qt class, and a Qt that does not know the setting ignores it.
@@ -72,6 +81,10 @@ pressed = "images/controls/button-pressed.png"
 disabled = "images/controls/button-disabled.png"
 default = "images/controls/button-default.png"            # the window's default button
 default_pressed = "images/controls/button-default-pressed.png"
+default_inactive = "images/controls/button-default-inactive.png"   # optional: in a window in the background
+default_pulsed = "images/controls/button-default-pulsed.png"       # optional: the default button fades to this and back...
+pulse_ms = 1000                # ...once in this many milliseconds
+gtk_slice = [5, 20, 5, 20]     # optional: other strips for GTK, whose labels sit differently
 
 [controls.text_field]          # optional: fields you type in, as pictures
 slice = [3, 2, 1, 2]
@@ -107,7 +120,12 @@ text_inset = 12                # optional: where the text starts, from the pictu
 track = "images/controls/progress-track.png"               # the empty bar; its height is the bar's
 track_slice = [1, 1, 2, 1]
 fill = "images/controls/progress-fill.png"                 # shown inside the track's edge strips, over the filled length
-shows_percentage = true                                    # optional: whether the bar may show its number (GTK only; Kvantum has no such setting)
+shows_percentage = true                                    # optional: whether the bar may show its number
+fill_inactive = "images/controls/progress-fill-inactive.png" # optional: the fill in a window in the background
+busy = "images/controls/progress-busy.png"                 # optional: a bar that only says "working", repeated along it...
+busy_inactive = "images/controls/progress-busy-inactive.png" # ...and the same in a window in the background
+fill_speed = 30                                            # optional: pixels a second the fill's pattern moves along
+busy_speed = 30                                            # optional: the same for the busy pattern (fill_speed without it)
 
 [controls.tool_button]         # optional: the buttons of a window's tool bar, as pictures (Qt only so far)
 # Same as [controls.button]: a picture's edge is the control's edge, so cut
@@ -130,19 +148,96 @@ track_slice = [2, 3, 2, 3]
 thumb = "images/controls/slider-thumb.png"                 # the knob, at its own size, centred on the groove
 thumb_pressed = "images/controls/slider-thumb-pressed.png" # optional
 thumb_disabled = "images/controls/slider-thumb-disabled.png"   # optional
+thumb_below = "images/controls/slider-thumb-below.png"     # optional: the pointed knob of a slider with tick marks...
+thumb_below_pressed = "images/controls/slider-thumb-below-pressed.png"   # ...pressed...
+thumb_below_disabled = "images/controls/slider-thumb-below-disabled.png" # ...and disabled
+ticks = "images/controls/slider-ticks.png"                 # optional: one tick mark
 
 [controls.checkbox]            # optional
 size = [18, 18]
 off = { normal = "…", pressed = "…", disabled = "…" }
 on = { normal = "…", pressed = "…", disabled = "…" }
 mixed = { normal = "…" }
+# Each set may add inactive = "…", its look in a window in the background.
 
 [controls.radio]               # optional: the same, with off and on
 size = [18, 18]
 off = { normal = "…", pressed = "…", disabled = "…" }
 on = { normal = "…", pressed = "…", disabled = "…" }
+
+[controls.search_field]        # optional: the round field of a search, as pictures
+slice = [3, 11, 3, 11]
+normal = "images/controls/search-field.png"
+disabled = "images/controls/search-field-disabled.png"     # optional
+
+[controls.scroll_bar]          # optional: bars that stay, a track with a knob in it
+track = "images/controls/scroll-track.png"                 # upright
+thumb = "images/controls/scroll-thumb.png"
+track_horizontal = "images/controls/scroll-track-horizontal.png"   # level
+thumb_horizontal = "images/controls/scroll-thumb-horizontal.png"
+corner = "images/controls/scroll-corner.png"               # optional: where two bars meet
+thumb_inset = [3, 2]           # clear pixels between the knob and the track's inner and outer side
+
+[controls.list_header]         # optional: the titles over the columns of a list
+slice = [1, 1, 1, 1]
+normal = "images/controls/list-header.png"
+pressed = "images/controls/list-header-pressed.png"        # optional, like the next two
+sorted = "images/controls/list-header-sorted.png"          # the column the list is sorted by...
+sorted_inactive = "images/controls/list-header-sorted-inactive.png"   # ...in a window in the background
+separator = "images/controls/list-header-separator.png"    # the line between two titles
+up = "images/controls/list-header-up.png"                  # optional: the sort arrows, plain...
+down = "images/controls/list-header-down.png"
+sorted_up = "images/controls/list-header-sorted-up.png"    # ...and on the sorted column
+sorted_down = "images/controls/list-header-sorted-down.png"
+label_size = 11                # optional: the titles' text size in pixels
+
+[controls.disclosure]          # optional: the triangle that opens a row of a tree
+closed = "images/controls/disclosure-closed.png"
+closed_pressed = "images/controls/disclosure-closed-pressed.png"   # optional
+open = "images/controls/disclosure-open.png"
+open_pressed = "images/controls/disclosure-open-pressed.png"       # optional
+
+[controls.stepper]             # optional: the up and down arrows beside a number field, one picture
+normal = "images/controls/stepper.png"                     # its upper half goes up, its lower half down
+up_pressed = "images/controls/stepper-up-pressed.png"      # optional, like the next two
+down_pressed = "images/controls/stepper-down-pressed.png"
+disabled = "images/controls/stepper-disabled.png"
+
+[controls.segments]            # optional: buttons joined into one control
+slice = [4, 6, 4, 6]
+normal = "images/controls/segment.png"
+pressed = "images/controls/segment-pressed.png"            # optional
+selected = "images/controls/segment-selected.png"
+selected_inactive = "images/controls/segment-selected-inactive.png"   # optional
+separator = "images/controls/segment-separator.png"        # a picture of a segment with the line in its middle column
+
+[controls.combo_box]           # optional: the button beside the field of a box you can type a choice into
+slice = [3, 6, 4, 3]
+button = "images/controls/combo-button.png"
+button_pressed = "images/controls/combo-button-pressed.png"   # optional
+
+[controls.group_box]           # optional: the box round a group of controls, its title above it
+slice = [6, 6, 6, 6]
+picture = "images/controls/group-box.png"
+
+[controls.spinner]             # optional: the turning wheel of a program at work, drawn from colours
+size = 32
+spokes = 12
+radii = [8, 16]                # where each spoke starts and ends
+spoke_width = 2.6
+head = "#191919"               # the leading spoke...
+tail = "#c8c8c8"               # ...fading to this one
+turn_ms = 500                  # one turn, a spoke a step
+
+[controls.level_bar]           # optional: a bar showing how full something is (GTK only), one colour per row
+fill = ["#67a231", "#9cd16e"]
+track = ["#b0b0b0", "#d6d6d6"]
 ```
 
 As everywhere else, pictures can come with an "@2x" version.
+
+On Qt, the default button's pulse, moving progress bars, a bar without its number, text selection colours, the focus ring,
+the separate stepper and combo button, and the sorted column's look need a Kvantum built with Mavernix's patch. A stock Kvantum
+ignores those settings and keeps its own look for them.
 
 These colours also reach KDE's programs. Those take their colours from their own settings rather than from the Qt style, so the translator writes them a colour scheme with the window, list, selection and text colours.

@@ -2593,6 +2593,155 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         # a click makes the window active, so a pressed button keeps its own look
         self.assertNotIn("desktoptoolbutton-pressed-inactive", elements)
 
+    def themed_with_mavericks_controls(self):
+        """The plain theme with a default button, stepper, combo button, scroll bar, list header and field states,
+        each picture one grey so its element can be told by its colour."""
+        from PIL import Image
+
+        theme = self.home / "mavericks"
+        shutil.copytree(THEMES_DIR / "plain", theme)
+        pictures = theme / "images" / "controls"
+        pictures.mkdir(parents=True, exist_ok=True)
+        for name, size, grey in (("button", (48, 22), 230), ("default", (48, 22), 60), ("default-pressed", (48, 22), 40),
+                                 ("default-asleep", (48, 22), 210), ("default-pulsed", (48, 22), 90),
+                                 ("stepper", (19, 27), 150), ("stepper-up", (19, 27), 70), ("stepper-down", (19, 27), 80),
+                                 ("combo", (24, 23), 140), ("thumb", (10, 11), 120), ("track", (15, 15), 245),
+                                 ("thumb-across", (11, 10), 120), ("track-across", (15, 15), 245),
+                                 ("header", (20, 17), 235), ("header-line", (1, 17), 180),
+                                 ("bar", (20, 20), 220), ("fill", (32, 20), 100)):
+            for suffix, density in (("", 1), ("@2x", 2)):
+                image = Image.new("RGBA", (size[0] * density, size[1] * density), (grey, grey, grey, 255))
+                if name == "combo":
+                    # two clear rows of shadow room under the button
+                    image.paste((0, 0, 0, 0), (0, 21 * density, 24 * density, 23 * density))
+                image.save(pictures / f"{name}{suffix}.png")
+        toml = theme / "theme.toml"
+        text = toml.read_text().replace('[controls]\n', '[controls]\ntext_selection = { color = "#b5d5ff", '
+                                        'text_color = "#000000", color_inactive = "#d4d4d4" }\n'
+                                        'focus_ring = ["#79abdc", "#c6d7e7"]\n', 1)
+        text = text.replace('hover_fill = ["#00000014"]\n', 'hover_fill = ["#00000014"]\nunfocused = "#d4d4d4"\n'
+                            'unfocused_text_color = "#000000"\n', 1)
+        toml.write_text(text + """
+[controls.button]
+slice = [3, 6, 4, 6]
+normal = "images/controls/button.png"
+pressed = "images/controls/button.png"
+disabled = "images/controls/button.png"
+default = "images/controls/default.png"
+default_pressed = "images/controls/default-pressed.png"
+default_inactive = "images/controls/default-asleep.png"
+default_pulsed = "images/controls/default-pulsed.png"
+pulse_ms = 1000
+
+[controls.stepper]
+normal = "images/controls/stepper.png"
+up_pressed = "images/controls/stepper-up.png"
+down_pressed = "images/controls/stepper-down.png"
+
+[controls.combo_box]
+slice = [3, 6, 4, 3]
+button = "images/controls/combo.png"
+
+[controls.scroll_bar]
+thumb_inset = [3, 2]
+thumb = "images/controls/thumb.png"
+track = "images/controls/track.png"
+thumb_horizontal = "images/controls/thumb-across.png"
+track_horizontal = "images/controls/track-across.png"
+
+[controls.list_header]
+slice = [0, 1, 1, 0]
+normal = "images/controls/header.png"
+separator = "images/controls/header-line.png"
+
+[controls.progress_bar]
+track = "images/controls/bar.png"
+track_slice = [4, 4, 4, 4]
+fill = "images/controls/fill.png"
+shows_percentage = false
+fill_speed = 30
+""")
+        return theme
+
+    def picture_size(self, element):
+        return float(element.get("width")), float(element.get("height"))
+
+    def test_default_button_has_a_look_per_state_and_pulses(self):
+        elements, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        general = self.kvantum_sections(settings)["%General"]
+        for state, grey in (("normal", 60), ("pressed", 40), ("normal-inactive", 210), ("pulsed", 90)):
+            with self.subTest(state=state):
+                self.assertEqual(self.picture_grey(elements[f"button-default-{state}"]), grey)
+        self.assertEqual(general.get("default_button_pulse"), "1000")
+
+    def test_spin_box_has_a_stepper_beside_its_field(self):
+        elements, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        general = self.kvantum_sections(settings)["%General"]
+        self.assertEqual(self.picture_size(elements["stepper-up-normal"]), (19, 13))
+        self.assertEqual(self.picture_size(elements["stepper-down-normal"]), (19, 14))
+        # each half pressed alone takes its own picture
+        self.assertEqual(self.picture_grey(elements["stepper-up-pressed"]), 70)
+        self.assertEqual(self.picture_grey(elements["stepper-down-pressed"]), 80)
+        self.assertEqual(self.picture_grey(elements["stepper-down-normal"]), 150)
+        self.assertEqual({key: general.get(key) for key in ("spin_stepper_width", "spin_stepper_height",
+                                                            "inline_spin_indicators", "vertical_spin_indicators")},
+                         {"spin_stepper_width": "19", "spin_stepper_height": "27", "inline_spin_indicators": "false",
+                          "vertical_spin_indicators": "false"})
+
+    def test_editable_combo_keeps_its_button_level_with_the_field(self):
+        elements, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        general = self.kvantum_sections(settings)["%General"]
+        self.assertEqual(general.get("combo_as_lineedit"), "true")
+        self.assertEqual(general.get("combo_lineedit_button"), "true")
+        # the clear rows under the picture are cut so the button ends where the field does
+        self.assertEqual(self.picture_size(elements["desktopcombobutton-normal-bottom"])[1], 2)
+        self.assertEqual(self.picture_size(elements["desktopcombobutton-normal"])[1], 21 - 3 - 2)
+
+    def test_scroll_knob_is_upright_with_its_caps_at_the_ends(self):
+        elements, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        parser = self.kvantum_sections(settings)
+        knob = parser["ScrollbarSlider"]
+        self.assertEqual({key: knob.get(key) for key in ("frame.top", "frame.bottom", "frame.left", "frame.right")},
+                         {"frame.top": "5", "frame.bottom": "5", "frame.left": "0", "frame.right": "0"})
+        self.assertEqual(parser["%General"].get("scroll_width"), "15")
+        # the inset is clear columns beside the knob, three before and two after
+        self.assertEqual(self.picture_size(elements["desktopscrollknob-normal-top"]), (15, 5))
+
+    def test_text_fields_get_their_selection_colours_and_ring(self):
+        elements, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        parser = self.kvantum_sections(settings)
+        self.assertEqual({key: parser["GeneralColors"].get(key) for key in (
+            "text.selection.color", "inactive.text.selection.color", "text.selection.text.color")},
+            {"text.selection.color": "#b5d5ff", "inactive.text.selection.color": "#d4d4d4",
+             "text.selection.text.color": "#000000"})
+        self.assertEqual(parser["%General"].get("text_focus_ring"), "2")
+        self.assertEqual(self.picture_size(elements["textfocusring-normal-top"])[1], 2)
+
+    def test_progress_moves_without_a_percentage(self):
+        _, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        general = self.kvantum_sections(settings)["%General"]
+        self.assertEqual({key: general.get(key) for key in ("progressbar_fill_speed", "progressbar_busy_speed",
+                                                            "textless_progressbar")},
+                         {"progressbar_fill_speed": "30", "progressbar_busy_speed": "30",
+                          "textless_progressbar": "true"})
+
+    def test_a_pick_greys_out_of_focus_and_in_a_window_behind(self):
+        elements, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        view = self.kvantum_sections(settings)["ItemView"]
+        self.assertEqual(self.picture_grey(elements["itemview-pressed"]), 0x3a)
+        for state in ("toggled", "pressed-inactive", "toggled-inactive"):
+            with self.subTest(state=state):
+                self.assertEqual(self.picture_grey(elements[f"itemview-{state}"]), 0xd4)
+        self.assertEqual(view.get("text.press.color"), "#ffffff")
+        self.assertEqual(view.get("text.toggle.color"), "#000000")
+
+    def test_header_labels_keep_their_colour_in_a_window_behind(self):
+        _, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        header = self.kvantum_sections(settings)["HeaderSection"]
+        for state in ("normal", "focus", "press", "toggle"):
+            with self.subTest(state=state):
+                self.assertEqual(header.get(f"text.{state}.inactive.color"), "#202020")
+
     def test_tool_bar_arrows_are_the_themes_triangles(self):
         elements, settings = self.kvantum_output(self.themed_with_tool_buttons())
         parser = self.kvantum_sections(settings)
