@@ -764,6 +764,14 @@ CONTROL_PICTURES = {
     "combo-button-pressed": "combobox-clear-pressed-regular-rightsidebutton",
     "group-box": "groupbox-primary",
 }
+# each pop-up picture -> the piece holding its label and rounded left end
+POPUP_LABEL_ENDS = {
+    "popup": "popup-labelend-regular-rightsidebutton",
+    "popup-pressed": "popup-labelend-pressed-regular-rightsidebutton",
+    "popup-disabled": "popup-disabled-labelend-regular-rightsidebutton",
+    "popup-small": "popup-labelend-rightsidebutton-small",
+    "popup-small-pressed": "popup-labelend-pressed-rightsidebutton-small",
+}
 # The push button's picture (48 by 32) has empty rows, 4 above the body and
 # 6 below. The shell's dialogs draw it whole, at its own height.
 CONTROL_BUTTON_SLICE = [12, 20, 8, 20]   # top, right, bottom, left
@@ -1039,12 +1047,33 @@ def copy_control_pictures(artwork_dir, images_dir):
     controls_dir.mkdir(parents=True, exist_ok=True)
     for theme_name, tags in CONTROL_PICTURES.items():
         for folder, suffix in (("artfile-1x", ""), ("artfile-2x", "@2x")):
-            matches = list((artwork_dir / folder).glob(f"*-{tags}.png"))
-            # "pushbutton-clear-regular" must not also match "...-inset-...-regular".
-            matches = [path for path in matches if path.name.split("-", 1)[1] == f"{tags}.png"]
-            if len(matches) != 1:
-                fail(f"expected one picture tagged {tags} in {artwork_dir / folder}, found {len(matches)}")
-            shutil.copyfile(matches[0], controls_dir / f"{theme_name}{suffix}.png")
+            shutil.copyfile(tagged_picture(artwork_dir / folder, tags), controls_dir / f"{theme_name}{suffix}.png")
+    round_popup_ends(artwork_dir, images_dir)
+
+
+def tagged_picture(folder, tags):
+    """The one decoded picture in `folder` named "NUMBER-tags.png"."""
+    matches = list(folder.glob(f"*-{tags}.png"))
+    # "pushbutton-clear-regular" must not also match "...-inset-...-regular".
+    matches = [path for path in matches if path.name.split("-", 1)[1] == f"{tags}.png"]
+    if len(matches) != 1:
+        fail(f"expected one picture tagged {tags} in {folder}, found {len(matches)}")
+    return matches[0]
+
+
+def round_popup_ends(artwork_dir, images_dir):
+    """Gives each pop-up picture the rounded left end of its label end piece.
+
+    The arrows piece is cut square on the left where Mavericks draws the label
+    end, and the two match column for column past the label end's left half.
+    """
+    for theme_name, tags in POPUP_LABEL_ENDS.items():
+        for folder, suffix in (("artfile-1x", ""), ("artfile-2x", "@2x")):
+            path = images_dir / "controls" / f"{theme_name}{suffix}.png"
+            popup = Image.open(path).convert("RGBA")
+            end = Image.open(tagged_picture(artwork_dir / folder, tags)).convert("RGBA")
+            popup.paste(end.crop((0, 0, end.width // 2, end.height)), (0, 0))
+            popup.save(path)
 
 
 # back, forward and search glyphs are black shapes painted top to bottom with an emboss

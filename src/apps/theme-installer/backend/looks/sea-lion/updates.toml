@@ -914,3 +914,10 @@ table = "controls.radio"
 key = "on"
 was = { normal = "images/controls/radio-on.png", pressed = "images/controls/radio-on-pressed.png", disabled = "images/controls/radio-on-disabled.png" }
 now = { normal = "images/controls/radio-on.png", pressed = "images/controls/radio-on-pressed.png", disabled = "images/controls/radio-on-disabled.png", inactive = "images/controls/radio-on-inactive.png" }
+
+[[update]]
+revision = 49
+themes = ["sea-lion"]
+import_brings = [
+    "Pop-up buttons in programs get Mavericks' rounded left end.",
+]

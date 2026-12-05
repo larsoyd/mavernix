@@ -928,6 +928,39 @@ class TestSeaLionUpdates(unittest.TestCase):
                     self.assertEqual(line.getpixel((0, 0)), (grey, grey, grey, 255))
                     self.assertEqual(Image.open(controls / f"{name}@2x.png").size, (2, 40))
 
+    def test_older_light_themes_are_offered_rounded_pop_ups(self):
+        update = self.updates[49]
+        self.assertEqual(update["themes"], ["sea-lion"])
+        self.assertEqual(update["import_brings"], ["Pop-up buttons in programs get Mavericks' rounded left end."])
+
+    def test_a_pop_up_takes_its_rounded_left_end_from_the_label_end_picture(self):
+        from PIL import Image
+
+        popups = sorted(name for name in self.make_theme.CONTROL_PICTURES if name.startswith("popup"))
+        self.assertEqual(sorted(self.make_theme.POPUP_LABEL_ENDS), popups)
+        with tempfile.TemporaryDirectory() as folder:
+            artwork, images = Path(folder) / "art", Path(folder) / "images"
+            controls = images / "controls"
+            for sub, density in (("artfile-1x", 1), ("artfile-2x", 2)):
+                (artwork / sub).mkdir(parents=True)
+                for number, tags in enumerate(set(self.make_theme.CONTROL_PICTURES.values())):
+                    Image.new("RGBA", (29 * density, 25 * density), (0, 0, 200, 255)).save(
+                        artwork / sub / f"{number}-{tags}.png")
+                for number, tags in enumerate(self.make_theme.POPUP_LABEL_ENDS.values()):
+                    end = Image.new("RGBA", (22 * density, 25 * density), (200, 0, 0, 255))
+                    end.save(artwork / sub / f"{900 + number}-{tags}.png")
+                    Image.new("RGBA", (22 * density, 25 * density), (1, 2, 3, 255)).save(
+                        artwork / sub / f"{800 + number}-inset-{tags}.png")
+            self.make_theme.copy_control_pictures(artwork, images)
+            for name in self.make_theme.POPUP_LABEL_ENDS:
+                for suffix, density in (("", 1), ("@2x", 2)):
+                    with self.subTest(name=name, density=density):
+                        made = Image.open(controls / f"{name}{suffix}.png").convert("RGBA")
+                        self.assertEqual(made.size, (29 * density, 25 * density))
+                        half = 11 * density
+                        self.assertEqual(made.getpixel((half - 1, 0)), (200, 0, 0, 255))
+                        self.assertEqual(made.getpixel((half, 24 * density)), (0, 0, 200, 255))
+
     def test_older_light_themes_get_the_imports_tool_bar_buttons(self):
         made = tomllib.loads("[t]\n" + self.make_theme.TOOL_BUTTON_LOOKS)["t"]
         update = self.updates[45]
