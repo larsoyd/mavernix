@@ -1,11 +1,6 @@
 #include "display-pane.hpp"
 
 #include <QCheckBox>
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusPendingCall>
-#include <QDir>
-#include <QFile>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -21,42 +16,10 @@
 
 #include "choices.hpp"
 #include "display-modes.hpp"
+#include "display-brightness.hpp"
 #include "pane-parts.hpp"
 #include "screen-arrangement.hpp"
 #include "screen-layout.hpp"
-
-// The screen's backlight, as the kernel offers it: the first one under
-// /sys/class/backlight. Empty if the screen has none (most desktop screens).
-static QString backlight_name()
-{
-    const QStringList names = QDir(QStringLiteral("/sys/class/backlight")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    return names.isEmpty() ? QString() : names.first();
-}
-
-static int backlight_value(const QString& name, const char* file)
-{
-    QFile reading(QStringLiteral("/sys/class/backlight/%1/%2").arg(name, QLatin1String(file)));
-    return reading.open(QIODevice::ReadOnly) ? reading.readAll().trimmed().toInt() : 0;
-}
-
-// The share of the full brightness, from 0 to 100.
-static int backlight_percent(const QString& name)
-{
-    const int largest = backlight_value(name, "max_brightness");
-    return largest > 0 ? qRound(100.0 * backlight_value(name, "brightness") / largest) : 0;
-}
-
-// Through the login manager, which lets the person at the computer set the
-// backlight without being an administrator.
-static void set_backlight_percent(const QString& name, int percent)
-{
-    const int largest = backlight_value(name, "max_brightness");
-    QDBusMessage setting = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"),
-        QStringLiteral("/org/freedesktop/login1/session/auto"), QStringLiteral("org.freedesktop.login1.Session"),
-        QStringLiteral("SetBrightness"));
-    setting << QStringLiteral("backlight") << name << uint(qRound(largest * percent / 100.0));
-    QDBusConnection::systemBus().asyncCall(setting);
-}
 
 // The scales on offer, from everything drawn largest to most room.
 static const double scale_stops[] = {2.0, 1.75, 1.5, 1.25, 1.0};
@@ -65,12 +28,11 @@ static const int slider_width_px = 260;
 // slider's track) the scale is written. Long enough for a second press of
 // the key to take the first one's place, short enough to feel direct.
 static const int write_delay_ms = 500;
-// While the brightness slider is dragged, how often the screen follows it.
-static const int brightness_step_ms = 50;
 // Screens plugged in, taken out, resized or moved: such news comes in bursts.
 static const int screens_settle_ms = 300;
 
-DisplayPane::DisplayPane(Choices& choices, QWidget* parent) : QWidget(parent), choices(choices)
+DisplayPane::DisplayPane(Choices& choices, QWidget* parent, DisplayBrightness* brightness_control)
+    : QWidget(parent), choices(choices)
 {
     words = choices.configTable(QStringLiteral("settings")).value(QStringLiteral("words")).toMap();
     for (const double stop : scale_stops)
@@ -212,24 +174,43 @@ DisplayPane::DisplayPane(Choices& choices, QWidget* parent) : QWidget(parent), c
         }
     });
     form->addRow(word("display_size", "Size of text and pictures:"), choice);
+    light = brightness_control ? brightness_control : new DisplayBrightness(this);
+    brightness = new QSlider(Qt::Horizontal);
+    brightness->setObjectName(QStringLiteral("displayBrightness"));
+    brightness->setAccessibleName(word("display_brightness", "Brightness:"));
+    brightness->setRange(5, 100);
+    brightness->setSingleStep(1);
+    brightness->setPageStep(10);
+    brightness->setFixedWidth(slider_width_px);
+    brightness_percent = new QLabel;
+    brightness_percent->setObjectName(QStringLiteral("brightnessPercent"));
+    brightness_percent->setMinimumWidth(brightness_percent->fontMetrics().horizontalAdvance(QStringLiteral("100%…")));
+    brightness_percent->setToolTip(word("display_brightness_pending", "An ellipsis means brightness is still being applied."));
+    brightness_percent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    auto* brightness_row = new QWidget;
+    auto* brightness_rows = new QVBoxLayout(brightness_row);
+    brightness_rows->setContentsMargins(0, 0, 0, 0);
+    brightness_rows->setSpacing(4);
+    brightness_rows->addWidget(with_end_words(brightness, word("display_brightness_low", "Dim"),
+        word("display_brightness_high", "Bright"), brightness_percent), 0, Qt::AlignLeft);
+    brightness_note = new QLabel;
+    brightness_note->setObjectName(QStringLiteral("brightnessNote"));
+    brightness_note->setFont(scaled_font(brightness_note->font(), small_words_scale));
+    brightness_note->setEnabled(false);
+    brightness_rows->addWidget(brightness_note);
+    brightness_retry = new QPushButton(word("display_brightness_retry", "Retry"));
+    brightness_retry->setObjectName(QStringLiteral("brightnessRetry"));
+    brightness_rows->addWidget(brightness_retry, 0, Qt::AlignLeft);
+    form->addRow(word("display_brightness", "Brightness:"), brightness_row);
     form->addCheck(main_here);
     form->addCheck(use_here);
-
-    // Brightness, for a screen with a backlight; the brightness keys change it too.
-    backlight = backlight_name();
-    if (!backlight.isEmpty())
-    {
-        brightness = new QSlider(Qt::Horizontal);
-        // Not down to 0, which would leave a black screen and no way to see the slider.
-        brightness->setRange(5, 100);
-        brightness->setMinimumWidth(220);
-        brightness->setValue(backlight_percent(backlight));
-        follow_slider(
-            brightness, brightness_step_ms, [this](int percent) { set_backlight_percent(backlight, percent); });
-        brightness_row = with_end_words(
-            brightness, word("display_brightness_low", "Dim"), word("display_brightness_high", "Bright"));
-        form->addRow(word("display_brightness", "Brightness:"), brightness_row);
-    }
+    connect(light, &DisplayBrightness::changed, this, &DisplayPane::showBrightness);
+    connect(brightness, &QSlider::valueChanged, this, [this](int percent) {
+        brightness_percent->setText(QStringLiteral("%1%…").arg(percent));
+        light->setPercent(percent);
+    });
+    connect(brightness, &QSlider::sliderReleased, light, &DisplayBrightness::flush);
+    connect(brightness_retry, &QPushButton::clicked, this, [this]() { light->select(picked); });
 
     connect(arrangement, &ScreenArrangement::picked, this, &DisplayPane::pick);
     connect(arrangement, &ScreenArrangement::arranged, this,
@@ -260,7 +241,7 @@ DisplayPane::DisplayPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     readScreens();
 
     QList<QWidget*> tab_order = modes->lists();
-    tab_order << automatic << chosen << scale << main_here;
+    tab_order << automatic << chosen << scale << brightness << brightness_retry << main_here << use_here;
     for (int index = 1; index < tab_order.size(); index++)
     {
         setTabOrder(tab_order[index - 1], tab_order[index]);
@@ -356,6 +337,7 @@ void DisplayPane::pick(const QString& name)
     picked = name;
     arrangement->setPicked(name);
     const QScreen* screen = pickedScreen();
+    light->select(name);
     if (screen == nullptr)
     {
         return;
@@ -406,11 +388,6 @@ void DisplayPane::pick(const QString& name)
         main_here->setEnabled(!is_main);
         const QSignalBlocker quiet_use(use_here);
         use_here->setChecked(true);
-    }
-    // The backlight is the built-in panel's.
-    if (brightness_row != nullptr)
-    {
-        form->setRowVisible(brightness_row, QGuiApplication::screens().size() < 2 || is_built_in(name));
     }
 }
 
@@ -495,10 +472,47 @@ void DisplayPane::showLooksLike()
 void DisplayPane::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
-    // The keys may have changed it while the pane was away.
-    if (brightness != nullptr)
+    light->select(picked);
+}
+
+void DisplayPane::showBrightness()
+{
+    const auto state = light->state();
+    brightness->setEnabled(state == DisplayBrightness::Ready);
+    brightness_percent->setEnabled(state == DisplayBrightness::Ready);
+    if (!light->pending() || state != DisplayBrightness::Ready)
     {
         const QSignalBlocker quiet(brightness);
-        brightness->setValue(backlight_percent(backlight));
+        brightness->setValue(qMax(5, light->percent()));
+        brightness_percent->setText(light->percent() < 0 ? QStringLiteral("—")
+            : QStringLiteral("%1%").arg(light->percent()));
     }
+    QString note;
+    switch (state)
+    {
+    case DisplayBrightness::Checking:
+        note = word("display_brightness_checking", "Checking brightness control…");
+        break;
+    case DisplayBrightness::Unsupported:
+        note = word("display_brightness_unsupported", "Use this monitor’s buttons to adjust brightness.");
+        break;
+    case DisplayBrightness::MissingTool:
+        note = word("display_brightness_missing", "Install ddcutil to adjust this monitor’s brightness.");
+        break;
+    case DisplayBrightness::PermissionDenied:
+        note = word("display_brightness_permission", "Brightness access was denied. Check your display permissions.");
+        break;
+    case DisplayBrightness::Unavailable:
+        note = word("display_brightness_failed", "Could not confirm brightness. Check the connection and DDC/CI setting.");
+        break;
+    case DisplayBrightness::Ambiguous:
+        note = word("display_brightness_ambiguous", "Could not identify this monitor safely. Use its brightness buttons.");
+        break;
+    case DisplayBrightness::Ready:
+        break;
+    }
+    brightness_note->setText(in_lines_of(note, brightness_note->fontMetrics(), 310));
+    brightness_note->setVisible(!note.isEmpty());
+    brightness->setAccessibleDescription(note);
+    brightness_retry->setVisible(state != DisplayBrightness::Checking && state != DisplayBrightness::Ready);
 }

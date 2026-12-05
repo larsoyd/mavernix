@@ -28,6 +28,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - F3 and other game keys reach native Wayland games, set by a games list in the config.
 - A window's name and icon come from the desktop entry that started it when its class names none.
 - Login items marked Hide open minimized. Settings has a Hide column for them.
+- Displays has a brightness slider for each supported screen, including external monitors through ddcutil. Monitors without brightness control show an explanation and keep their own controls.
 
 ### Dock and app grid
 

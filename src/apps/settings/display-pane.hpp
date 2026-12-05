@@ -24,10 +24,12 @@
 
 class Choices;
 class DisplayModes;
+class DisplayBrightness;
 class QCheckBox;
 class PaneForm;
 class QLabel;
 class QRadioButton;
+class QPushButton;
 class QScreen;
 class QSlider;
 class QTimer;
@@ -39,7 +41,7 @@ class DisplayPane : public QWidget
     Q_OBJECT
 
   public:
-    DisplayPane(Choices& choices, QWidget* parent = nullptr);
+    DisplayPane(Choices& choices, QWidget* parent = nullptr, DisplayBrightness* brightness_control = nullptr);
 
   protected:
     void showEvent(QShowEvent* event) override;
@@ -52,6 +54,7 @@ class DisplayPane : public QWidget
     // and the window, slider and all, would change size under the pointer.
     void write();
     void showLooksLike();
+    void showBrightness();
     // Where the screens stand; after a change of size the session moves
     // them to touch again (make_wayfire_config.py).
     void writePositions(const QMap<QString, QPoint>& positions);
@@ -88,8 +91,9 @@ class DisplayPane : public QWidget
     // Several key steps in a row make one change of the screen.
     QTimer* write_later;
     QTimer* read_later;
-    // The backlight's name under /sys/class/backlight; the slider is null without one.
-    QString backlight;
-    QSlider* brightness = nullptr;
-    QWidget* brightness_row = nullptr;
+    DisplayBrightness* light;
+    QSlider* brightness;
+    QLabel* brightness_percent;
+    QLabel* brightness_note;
+    QPushButton* brightness_retry;
 };

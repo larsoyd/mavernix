@@ -51,7 +51,8 @@ class PaneForm : public QGridLayout
 void keep_to_pitch(QWidget* box);
 
 // A slider with a small word under each end ("Small" ... "Large").
-QWidget* with_end_words(QSlider* slider, const QString& low, const QString& high);
+// beside, when given, sits on the slider's line, its value for one
+QWidget* with_end_words(QSlider* slider, const QString& low, const QString& high, QWidget* beside = nullptr);
 
 // Calls `apply` with the slider's value as it moves, at most once every
 // `every_ms` and always with where it stops: for a setting that is felt at

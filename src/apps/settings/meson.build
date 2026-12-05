@@ -3,7 +3,7 @@
 
 moc_sources = qt.compile_moc(
     headers: ['settings-window.hpp', 'back-forward.hpp', 'search-field.hpp', 'overview.hpp', 'dock-pane.hpp', 'clipboard-pane.hpp', 'desktop-pane.hpp', 'general-pane.hpp', 'datetime-pane.hpp', 'calendar-pane.hpp', 'sound-pane.hpp',
-        'trackpad-pane.hpp', 'mouse-pane.hpp', 'network-pane.hpp', 'picture-chooser.hpp', 'energy-pane.hpp', 'display-pane.hpp',
+        'trackpad-pane.hpp', 'mouse-pane.hpp', 'network-pane.hpp', 'picture-chooser.hpp', 'energy-pane.hpp', 'display-pane.hpp', 'display-brightness.hpp',
         'desktops-pane.hpp', 'windows-pane.hpp', 'extensions-pane.hpp', 'source-list-delegate.hpp', 'bluetooth-pane.hpp',
         'icons-pane.hpp', 'keyboard-pane.hpp', 'defaults-pane.hpp', 'shortcut-editor.hpp', 'program-shortcut-dialog.hpp',
         'shortcut-recorder.hpp', 'compositor-link.hpp', 'input-sources-pane.hpp', 'icon-chooser.hpp', 'startup-pane.hpp', 'program-picker.hpp', 'login-pane.hpp', 'display-modes.hpp', 'screen-arrangement.hpp'],
@@ -33,6 +33,7 @@ settings_program = executable(
         'picture-chooser.cpp',
         'energy-pane.cpp',
         'display-pane.cpp',
+        'display-brightness.cpp',
         'panel-modes.cpp',
         'desktops-pane.cpp',
         'windows-pane.cpp',
