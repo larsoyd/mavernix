@@ -99,6 +99,7 @@ Recommends:     slurp
 Recommends:     google-noto-color-emoji-fonts
 Recommends:     wl-clipboard
 Recommends:     brightnessctl
+Recommends:     ddcutil
 Recommends:     playerctl
 Recommends:     dex-autostart
 Recommends:     hwdata

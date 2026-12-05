@@ -33,6 +33,7 @@ optdepends=(
   'slurp: pictures of a part of the screen'
   'wl-clipboard: pictures of the screen into the clipboard'
   'brightnessctl: brightness keys'
+  'ddcutil: external monitor brightness in Displays'
   'playerctl: media keys'
   'noto-fonts-emoji: the pictures in the emoji menu'
   'network-manager-applet: asking for a network password NetworkManager needs again, and networks that sign in with a user name or a certificate'
