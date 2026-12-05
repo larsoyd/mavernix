@@ -216,6 +216,7 @@ def check_same(image, other, state, box=None):
 
 
 FIELD = (250, 250, 250, 255)
+WINDOW = (237, 237, 237, 255)
 SELECTION, SELECTION_ASLEEP = (181, 213, 255, 255), (212, 212, 212, 255)
 RING = (255, 0, 255, 255)
 DEFAULT, DEFAULT_PULSED, DEFAULT_ASLEEP = (0, 0, 255, 255), (0, 0, 180, 255), (255, 255, 0, 255)
@@ -223,6 +224,7 @@ CHECK_ASLEEP = (0, 255, 255, 255)
 PICKED, PICKED_ASLEEP = (0, 0, 200, 255), (200, 100, 0, 255)
 THUMB = (128, 0, 128, 255)
 STEP_UP, STEP_DOWN = (0, 160, 0, 255), (160, 80, 0, 255)
+CAP_LEFT, CAP_RIGHT = (0, 128, 128, 255), (128, 128, 0, 255)
 STATES_THEME = (THEME.replace('on = { normal = "images/controls/box.png" }',
                              'on = { normal = "images/controls/box.png", inactive = "images/controls/box-asleep.png" }') + """
 [controls.text_field]
@@ -244,6 +246,14 @@ slice = [4, 6, 4, 6]
 normal = "images/controls/segment.png"
 selected = "images/controls/segment.png"
 separator = "images/controls/divider.png"
+
+[controls.tabs]
+slice = [4, 6, 4, 6]
+normal = "images/controls/tab.png"
+selected = "images/controls/tab.png"
+separator = "images/controls/divider.png"
+pane = "images/controls/pane.png"
+pane_slice = [4, 4, 4, 4]
 
 [controls.spinner]
 size = 32
@@ -286,6 +296,7 @@ def write_states_theme(folder):
         for name, size, colour in (("field", (40, 22), FIELD), ("default", (48, 22), DEFAULT),
                                    ("default-asleep", (48, 22), DEFAULT_ASLEEP),
                                    ("default-pulsed", (48, 22), DEFAULT_PULSED), ("segment", (34, 24), FIELD),
+                                   ("pane", (20, 20), FIELD),
                                    ("scroll-track", (15, 30), FIELD), ("scroll-track-across", (30, 15), FIELD),
                                    ("scroll-thumb", (15, 30), THUMB), ("scroll-thumb-across", (30, 15), THUMB)):
             framed(size, colour, density).save(pictures / f"{name}{suffix}.png")
@@ -296,6 +307,10 @@ def write_states_theme(folder):
         stripes = Image.new("RGBA", (32 * density, 16 * density), FILL)
         ImageDraw.Draw(stripes).rectangle((0, 0, 8 * density - 1, 16 * density - 1), fill=KNOB)
         stripes.save(pictures / f"stripes{suffix}.png")
+        tab = Image.new("RGBA", (34 * density, 24 * density), FIELD)
+        tab.paste(CAP_LEFT, (0, 0, 6 * density, 24 * density))
+        tab.paste(CAP_RIGHT, (28 * density, 0, 34 * density, 24 * density))
+        tab.save(pictures / f"tab{suffix}.png")
         stepper = Image.new("RGBA", (19 * density, 27 * density), STEP_DOWN)
         stepper.paste(STEP_UP, (0, 0, 19 * density, 13 * density))
         stepper.save(pictures / f"stepper{suffix}.png")
@@ -338,7 +353,14 @@ def render_states(version, folder):
     tall = Gtk.Label(label="\n".join("line" for _ in range(40)))
     spin = Gtk.SpinButton.new_with_range(0, 10, 1)
     spin.set_halign(Gtk.Align.START)
-    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin):
+    # programs like wx make every tab row scrollable, which puts hidden arrows beside the tabs
+    books = {}
+    for name, count, scrollable in (("tabs", 3, False), ("tabs-scrolling", 3, True), ("tab-alone", 1, True),
+                                    ("tab-alone-fixed", 1, False)):
+        books[name] = Gtk.Notebook(scrollable=scrollable)
+        for page in range(count):
+            books[name].append_page(Gtk.Label(label="page"), Gtk.Label(label=f"Tab {page}"))
+    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values()):
         add(widget)
     window = Gtk.Window()
     window.set_decorated(False)
@@ -362,7 +384,8 @@ def render_states(version, folder):
     settle(0.5)
     frames = {}
     for name, widget in (("entry", entry), ("push", push), ("check", check), ("switcher", switcher), ("tree", tree),
-                         ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin)):
+                         ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin),
+                         *books.items()):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
             frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
@@ -451,6 +474,18 @@ def check_states(folder):
     expect(spinning and dark > 20, f"spinner moving={spinning} dark_pixels={dark}")
     thumb = shown("active", "scrolled", THUMB)
     expect(thumb > 50, f"scroll bar knob pixels={thumb} want>50")
+    # a row of tabs is one rounded control, caps only at its two outer ends
+    for name in ("tabs", "tabs-scrolling", "tab-alone", "tab-alone-fixed"):
+        row = part("active", name)
+        row = row.crop((0, 0, row.width, 24))
+        lefts, rights = (sorted({x for y in range(row.height) for x in range(row.width)
+                                 if near(row.getpixel((x, y)), colour, 3)}) for colour in (CAP_LEFT, CAP_RIGHT))
+        ends = len(lefts) == 6 and len(rights) == 6 and lefts[-1] < rights[0]
+        expect(ends, f"tab row={name} left_cap_columns={lefts} right_cap_columns={rights} want 6 each, left first")
+        # the pane is the only box, with no frame around the tabs as well
+        beside = [x for x in range(rights[-1] + 1 if rights else 0, row.width)
+                  if not near(row.getpixel((x, 0)), WINDOW, 3)]
+        expect(not beside, f"tab row={name} frame_pixels_beside_tabs={len(beside)} first={beside[:3]} want=0")
     return failures
 
 
