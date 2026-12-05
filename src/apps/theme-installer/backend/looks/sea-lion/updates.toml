@@ -846,13 +846,9 @@ thumb_inset = [3, 2]
 slice = [1, 1, 1, 1]
 normal = "images/controls/list-header.png"
 pressed = "images/controls/list-header-pressed.png"
-sorted = "images/controls/list-header-sorted.png"
-sorted_inactive = "images/controls/list-header-sorted-inactive.png"
 separator = "images/controls/list-header-separator.png"
 up = "images/controls/list-header-up.png"
 down = "images/controls/list-header-down.png"
-sorted_up = "images/controls/list-header-sorted-up.png"
-sorted_down = "images/controls/list-header-sorted-down.png"
 label_size = 11
 
 [update.settings."controls.disclosure"]
