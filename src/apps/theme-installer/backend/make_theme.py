@@ -816,9 +816,6 @@ DIALOG_ICON_SIZE = 64
 # the padlock the password dialog shows, shared art at 128 and 256
 SECURITY_LOCK_ART_ENTRY = 297
 
-# The About window's picture, the logo over the system's name, in the same
-# folder: one file holding it at 428 by 248 and at 214 by 124.
-ABOUT_PICTURE = "MacOSX.tiff"
 ABOUT_PICTURE_SIZE = (214, 124)
 
 
@@ -1323,20 +1320,10 @@ def make_dialog_pictures(root, artwork_dir, images_dir):
     return icons
 
 
-def copy_about_picture(root, images_dir):
-    """Writes the About window's picture at both densities, unchanged."""
-    source = root / DIALOG_PICTURES_DIR / ABOUT_PICTURE
-    if not source.is_file():
-        fail(f"{source} is missing")
-    pictures = Image.open(source)
-    width, height = ABOUT_PICTURE_SIZE
-    wanted = {(width, height): "about.png", (2 * width, 2 * height): "about@2x.png"}
-    for frame in range(getattr(pictures, "n_frames", 1)):
-        pictures.seek(frame)
-        if pictures.size in wanted:
-            pictures.convert("RGBA").save(images_dir / wanted.pop(pictures.size))
-    if wanted:
-        fail(f"{source} does not hold the picture at {sorted(wanted)}")
+def copy_about_picture(images_dir):
+    for suffix in ("", "@2x"):
+        source = Path(__file__).with_name("about") / f"about{suffix}.png"
+        shutil.copyfile(source, images_dir / source.name)
 
 
 def tiff_frame(source, width):
@@ -2354,7 +2341,7 @@ def main():
     make_volume_display_pictures(root, images_dir)
     make_view_options_pictures(root, images_dir)
     dialog_icons = make_dialog_pictures(root, artwork_dir, images_dir)
-    copy_about_picture(root, images_dir)
+    copy_about_picture(images_dir)
     banner_backgrounds = copy_notification_pictures(root, images_dir)
     copy_notification_list_pictures(root, images_dir)
     status_icons["preferences-system-notifications"] = "images/notifications/list-status.png"
