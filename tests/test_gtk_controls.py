@@ -17,6 +17,7 @@ OUTLINE = (20, 20, 20, 255)
 FILL = (0, 200, 0, 255)
 KNOB = (220, 0, 0, 255)
 BOX = (255, 140, 0, 255)
+GROOVE = (120, 120, 120, 255)
 THEME = """
 [controls]
 kvantum_base = "KvFlatLight"
@@ -75,7 +76,7 @@ def write_theme(folder):
         ImageDraw.Draw(track).rectangle((0, 0, 34 * density - 1, 19 * density - 1), outline=OUTLINE, width=density)
         track.save(pictures / f"track{suffix}.png")
         Image.new("RGBA", (32 * density, 16 * density), FILL).save(pictures / f"fill{suffix}.png")
-        Image.new("RGBA", (20 * density, 6 * density), (120, 120, 120, 255)).save(pictures / f"groove{suffix}.png")
+        Image.new("RGBA", (20 * density, 6 * density), GROOVE).save(pictures / f"groove{suffix}.png")
         knob(density).save(pictures / f"knob{suffix}.png")
         Image.new("RGBA", (18 * density, 18 * density), BOX).save(pictures / f"box{suffix}.png")
 
@@ -192,7 +193,11 @@ def count(image, colour):
 
 def check_slider(image, scale):
     drawn, want = count(image, KNOB), count(knob(scale), KNOB)
-    return [] if abs(drawn - want) <= want // 10 else [f"slider knob pixels={drawn} want={want}"]
+    found = [] if abs(drawn - want) <= want // 10 else [f"slider knob pixels={drawn} want={want}"]
+    # the knob is taller than the groove and must not make it thicker
+    column = image.width // 4
+    rows = sum(near(image.getpixel((column, y)), GROOVE, 2) for y in range(image.height))
+    return found + ([] if rows == 6 * scale else [f"slider groove rows={rows} want={6 * scale} x={column}"])
 
 
 def check_box(image, scale):
@@ -208,6 +213,230 @@ def check_same(image, other, state, box=None):
             if not near(image.getpixel((x, y)), other.getpixel((x, y)), 2):
                 return [f"{state} changed the look x={x} y={y} was={image.getpixel((x, y))} now={other.getpixel((x, y))}"]
     return []
+
+
+FIELD = (250, 250, 250, 255)
+SELECTION, SELECTION_ASLEEP = (181, 213, 255, 255), (212, 212, 212, 255)
+RING = (255, 0, 255, 255)
+DEFAULT, DEFAULT_PULSED, DEFAULT_ASLEEP = (0, 0, 255, 255), (0, 0, 180, 255), (255, 255, 0, 255)
+CHECK_ASLEEP = (0, 255, 255, 255)
+PICKED, PICKED_ASLEEP = (0, 0, 200, 255), (200, 100, 0, 255)
+THUMB = (128, 0, 128, 255)
+STATES_THEME = (THEME.replace('on = { normal = "images/controls/box.png" }',
+                             'on = { normal = "images/controls/box.png", inactive = "images/controls/box-asleep.png" }') + """
+[controls.text_field]
+slice = [3, 3, 3, 3]
+normal = "images/controls/field.png"
+
+[controls.scroll_bar]
+track = "images/controls/scroll-track.png"
+thumb = "images/controls/scroll-thumb.png"
+track_horizontal = "images/controls/scroll-track-across.png"
+thumb_horizontal = "images/controls/scroll-thumb-across.png"
+thumb_inset = [3, 2]
+
+[controls.segments]
+slice = [4, 6, 4, 6]
+normal = "images/controls/segment.png"
+selected = "images/controls/segment.png"
+separator = "images/controls/divider.png"
+
+[controls.spinner]
+size = 32
+spokes = 12
+radii = [8, 16]
+spoke_width = 2.6
+head = "#191919"
+tail = "#c8c8c8"
+turn_ms = 500
+
+[controls.selected_item]
+fill = ["#0000c8", "#0000c8"]
+text_color = "#ffffff"
+unfocused = "#c86400"
+
+[fonts]
+interface = { family = "DejaVu Sans", size = 12 }
+""").replace("[controls]\n", '[controls]\ntext_selection = { color = "#b5d5ff", text_color = "#000000", color_inactive = "#d4d4d4" }\n'
+            'focus_ring = ["#ff00ff", "#ff00ff"]\n').replace(
+    'default_pressed = "images/controls/button.png"\n',
+    'default_pressed = "images/controls/button.png"\ndefault = "images/controls/default.png"\n'
+    'default_inactive = "images/controls/default-asleep.png"\ndefault_pulsed = "images/controls/default-pulsed.png"\n'
+    'pulse_ms = 1000\ngtk_slice = [3, 20, 3, 20]\n').replace(
+    'default = "images/controls/button.png"\n', '', 1).replace(
+    'fill = "images/controls/fill.png"\n', 'fill = "images/controls/stripes.png"\nfill_speed = 30\n')
+
+
+def framed(size, colour, density):
+    width, height = size[0] * density, size[1] * density
+    image = Image.new("RGBA", (width, height), colour)
+    ImageDraw.Draw(image).rectangle((0, 0, width - 1, height - 1), outline=OUTLINE, width=density)
+    return image
+
+
+def write_states_theme(folder):
+    write_theme(folder)
+    (folder / "theme.toml").write_text(STATES_THEME)
+    pictures = folder / "images" / "controls"
+    for density, suffix in ((1, ""), (2, "@2x")):
+        for name, size, colour in (("field", (40, 22), FIELD), ("default", (48, 22), DEFAULT),
+                                   ("default-asleep", (48, 22), DEFAULT_ASLEEP),
+                                   ("default-pulsed", (48, 22), DEFAULT_PULSED), ("segment", (34, 24), FIELD),
+                                   ("scroll-track", (15, 30), FIELD), ("scroll-track-across", (30, 15), FIELD),
+                                   ("scroll-thumb", (15, 30), THUMB), ("scroll-thumb-across", (30, 15), THUMB)):
+            framed(size, colour, density).save(pictures / f"{name}{suffix}.png")
+        Image.new("RGBA", (18 * density, 18 * density), CHECK_ASLEEP).save(pictures / f"box-asleep{suffix}.png")
+        divider = Image.new("RGBA", (24 * density, 24 * density), FIELD)
+        ImageDraw.Draw(divider).rectangle((12 * density, 0, 13 * density - 1, 24 * density - 1), fill=OUTLINE)
+        divider.save(pictures / f"divider{suffix}.png")
+        stripes = Image.new("RGBA", (32 * density, 16 * density), FILL)
+        ImageDraw.Draw(stripes).rectangle((0, 0, 8 * density - 1, 16 * density - 1), fill=KNOB)
+        stripes.save(pictures / f"stripes{suffix}.png")
+
+
+def render_states(version, folder):
+    """One window of every control with a look of its own per state, grabbed as the states change."""
+    import json
+    import gi
+    gi.require_version("Gtk", f"{version}.0")
+    from gi.repository import GLib, Gtk
+
+    def settle(seconds):
+        end = GLib.get_monotonic_time() + seconds * 1e6
+        while GLib.get_monotonic_time() < end:
+            GLib.MainContext.default().iteration(False)
+
+    if version == "3":
+        Gtk.init([])
+    column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    add = column.add if version == "3" else column.append
+    entry = Gtk.Entry(text="MMMMMMMM")
+    push = Gtk.Button(label="OK")
+    check = Gtk.CheckButton(label="Check", active=True)
+    stack = Gtk.Stack()
+    for name in ("one", "two", "three"):
+        stack.add_titled(Gtk.Label(label=name), name, name.title())
+    switcher = Gtk.StackSwitcher(stack=stack, halign=Gtk.Align.START)
+    store = Gtk.ListStore(str)
+    for row in range(3):
+        store.append([f"Row {row}"])
+    tree = Gtk.TreeView(model=store, headers_visible=False)
+    tree.append_column(Gtk.TreeViewColumn("Name", Gtk.CellRendererText(), text=0))
+    tree.get_selection().select_path(Gtk.TreePath.new_from_string("1"))
+    bar = Gtk.ProgressBar(fraction=1.0)
+    spinner = Gtk.Spinner(halign=Gtk.Align.START)
+    spinner.start()
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_size_request(200, 80)
+    tall = Gtk.Label(label="\n".join("line" for _ in range(40)))
+    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled):
+        add(widget)
+    window = Gtk.Window()
+    window.set_decorated(False)
+    window.set_default_size(320, -1)
+    for side in ("top", "bottom", "start", "end"):
+        column.set_property(f"margin-{side}", 16)
+    if version == "3":
+        scrolled.add(tall)
+        push.set_can_default(True)
+        window.add(column)
+        window.set_default(push)
+        window.show_all()
+    else:
+        scrolled.set_child(tall)
+        window.set_child(column)
+        window.set_default_widget(push)
+        window.present()
+    settle(0.8)
+    entry.grab_focus()
+    entry.select_region(0, -1)
+    settle(0.5)
+    frames = {}
+    for name, widget in (("entry", entry), ("push", push), ("check", check), ("switcher", switcher), ("tree", tree),
+                         ("bar", bar), ("spinner", spinner), ("scrolled", scrolled)):
+        if version == "3":
+            x, y = widget.translate_coordinates(window, 0, 0)
+            frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
+        else:
+            bounds = widget.compute_bounds(window)[1]
+            frames[name] = [round(bounds.get_x()), round(bounds.get_y()), round(bounds.get_width()),
+                            round(bounds.get_height())]
+    (folder / "frames.json").write_text(json.dumps(frames))
+    width, height = window.get_allocated_width(), window.get_allocated_height()
+
+    def capture(name):
+        environment = {key: value for key, value in os.environ.items() if key != "GDK_SCALE"}
+        grabber = subprocess.Popen([sys.executable, __file__, "--grab", str(width), str(height),
+                                    str(folder / f"{name}.png"), "4", "4"], env=environment)
+        end = GLib.get_monotonic_time() + 20e6
+        while grabber.poll() is None and GLib.get_monotonic_time() < end:
+            GLib.MainContext.default().iteration(False)
+        if grabber.poll() != 0:
+            grabber.kill()
+            sys.exit(f"grab failed name={name} exit={grabber.returncode}")
+
+    capture("active")
+    capture("later")
+    tree.grab_focus()
+    settle(0.3)
+    capture("list")
+    window.set_state_flags(Gtk.StateFlags.BACKDROP, False)
+    settle(0.5)
+    capture("backdrop")
+
+
+def check_states(folder):
+    import json
+    frames = json.loads((folder / "frames.json").read_text())
+    shots = {name: Image.open(folder / f"{name}.png").convert("RGBA") for name in ("active", "later", "list", "backdrop")}
+
+    def part(shot, name, grow=0):
+        x, y, width, height = frames[name]
+        return shots[shot].crop((x - grow, y - grow, x + width + grow, y + height + grow))
+
+    def shown(shot, name, colour, grow=0):
+        return count_near(part(shot, name, grow), colour)
+
+    failures = []
+
+    def expect(ok, line):
+        if not ok:
+            failures.append(line)
+
+    expect(frames["entry"][3] == 22, f"text field height={frames['entry'][3]} want=22")
+    expect(frames["push"][3] == 22, f"button height={frames['push'][3]} want=22")
+    expect(shown("active", "entry", SELECTION) > 40, f"selection pixels={shown('active', 'entry', SELECTION)} want>40")
+    asleep = shown("backdrop", "entry", SELECTION_ASLEEP)
+    expect(asleep > 40, f"selection in an inactive window pixels={asleep} want>40")
+    ring, ring_asleep = shown("active", "entry", RING, 3), shown("backdrop", "entry", RING, 3)
+    expect(ring > 2 * frames["entry"][2], f"focus ring pixels={ring} want>{2 * frames['entry'][2]}")
+    expect(ring_asleep == 0, f"focus ring in an inactive window pixels={ring_asleep} want=0")
+    lit = shown("active", "push", DEFAULT) + shown("active", "push", DEFAULT_PULSED)
+    expect(lit > 100, f"default button pixels={lit} want>100")
+    dim = shown("backdrop", "push", DEFAULT_ASLEEP)
+    expect(dim > 100, f"default button in an inactive window pixels={dim} want>100")
+    box = shown("backdrop", "check", CHECK_ASLEEP)
+    expect(abs(box - 18 * 18) <= 32, f"checked box in an inactive window pixels={box} want={18 * 18}")
+    switcher = part("active", "switcher")
+    across = max(sum(near(switcher.getpixel((x, y)), OUTLINE, 3) for x in range(switcher.width))
+                 for y in range(switcher.height // 2))
+    expect(across >= switcher.width - 4, f"segment top edge pixels={across} want>={switcher.width - 4}")
+    inside = count_near(switcher, FIELD)
+    expect(inside > switcher.width * 10, f"segment picture pixels={inside} want>{switcher.width * 10}")
+    unfocused, focused = shown("active", "tree", PICKED_ASLEEP), shown("list", "tree", PICKED)
+    expect(unfocused > 200, f"pick in a list without focus pixels={unfocused} want>200")
+    expect(focused > 200, f"pick in a focused list pixels={focused} want>200")
+    expect(part("active", "bar").tobytes() != part("later", "bar").tobytes(), "progress fill did not move")
+    spinning = part("active", "spinner").tobytes() != part("later", "spinner").tobytes()
+    dark = sum(sum(pixel[:3]) < 200 for pixel in part("active", "spinner").getdata())
+    expect(spinning and dark > 20, f"spinner moving={spinning} dark_pixels={dark}")
+    thumb = shown("active", "scrolled", THUMB)
+    expect(thumb > 50, f"scroll bar knob pixels={thumb} want>50")
+    return failures
+
+
+def count_near(image, colour):
+    return sum(near(image.getpixel((x, y)), colour, 6) for y in range(image.height) for x in range(image.width))
 
 
 def run(root, display):
@@ -226,7 +455,7 @@ def run(root, display):
                           env=environment, capture_output=True, text=True, timeout=60)
     if made.returncode != 0:
         return [f"make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}"]
-    failures = []
+    failures = run_states(root, environment)
     for version in ("3", "4"):
         for scale in (1, 2):
             folder = root / f"gtk{version}-{scale}x"
@@ -257,6 +486,33 @@ def run(root, display):
     return failures
 
 
+def run_states(root, environment):
+    """The states the theme draws on its own: selection, focus, inactive window, motion."""
+    theme, output = root / "states-theme", root / "states-app-theme"
+    write_states_theme(theme)
+    environment = {**environment, "XDG_DATA_DIRS": f"{output / 'share'}:/usr/share",
+                   "XDG_CONFIG_DIRS": str(output / "xdg")}
+    made = subprocess.run([sys.executable, str(SESSION_SOURCE_DIR / "make_app_theme.py"), str(theme), str(output)],
+                          env=environment, capture_output=True, text=True, timeout=60)
+    if made.returncode != 0:
+        return [f"states make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}"]
+    failures = []
+    for version in ("3", "4"):
+        folder = root / f"states-gtk{version}"
+        folder.mkdir()
+        drawn = subprocess.run([sys.executable, __file__, "--states", version, str(folder)], env=environment,
+                               capture_output=True, text=True, timeout=90)
+        errors = drawn.stderr.count("Theme parsing error")
+        where = f"gtk={version} states"
+        if drawn.returncode != 0 or errors:
+            failures.append(f"{where} render exit={drawn.returncode} parse_errors={errors} {drawn.stderr[-400:]}")
+            continue
+        found = check_states(folder)
+        failures += [f"{where} {line}" for line in found]
+        print(f"[gtk-controls] {where} result={'fail' if found else 'pass'}", flush=True)
+    return failures
+
+
 def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     reader, writer = os.pipe()
@@ -281,7 +537,9 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--render"]:
+    if sys.argv[1:2] == ["--states"]:
+        render_states(sys.argv[2], Path(sys.argv[3]))
+    elif sys.argv[1:2] == ["--render"]:
         render(sys.argv[2], int(sys.argv[3]), Path(sys.argv[4]))
     elif sys.argv[1:2] == ["--grab"]:
         grab(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]), int(sys.argv[6]))
