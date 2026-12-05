@@ -3,6 +3,7 @@
 #   meson test -C build
 
 test_sources = '..' / 'src'
+configure_file(input: 'fixtures/brightness-ddc.py', output: 'brightness-ddc.py', copy: true)
 
 tests = {
     'snap-keys': {
@@ -192,6 +193,25 @@ tests = {
         ],
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native, kguiaddons],
+    },
+    'display-brightness': {
+        'sources': [
+            test_sources / 'apps/settings/display-brightness.cpp',
+            test_sources / 'apps/settings/display-pane.cpp',
+            test_sources / 'apps/settings/display-modes.cpp',
+            test_sources / 'apps/settings/panel-modes.cpp',
+            test_sources / 'apps/settings/pane-parts.cpp',
+            test_sources / 'apps/settings/screen-layout.cpp',
+            test_sources / 'apps/settings/screen-arrangement.cpp',
+            test_sources / 'apps/settings/compositor-call.cpp',
+            test_sources / 'apps/settings/choices.cpp',
+            qt.compile_moc(headers: test_sources / 'apps/settings/display-brightness.hpp', dependencies: qt_widgets),
+            qt.compile_moc(headers: test_sources / 'apps/settings/display-pane.hpp', dependencies: qt_widgets),
+            qt.compile_moc(headers: test_sources / 'apps/settings/display-modes.hpp', dependencies: qt_widgets),
+            qt.compile_moc(headers: test_sources / 'apps/settings/screen-arrangement.hpp', dependencies: qt_widgets),
+        ],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [qt_widgets],
     },
     'screen-layout': {
         'sources': [test_sources / 'apps/settings/screen-layout.cpp'],

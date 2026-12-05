@@ -183,13 +183,28 @@ QSlider* stops_slider(const QList<double>& stops, double current, const std::fun
     return slider;
 }
 
-QWidget* with_end_words(QSlider* slider, const QString& low, const QString& high)
+QWidget* with_end_words(QSlider* slider, const QString& low, const QString& high, QWidget* beside)
 {
     auto* box = new QWidget;
     auto* rows = new QVBoxLayout(box);
     rows->setContentsMargins(0, 0, 0, 0);
     rows->setSpacing(0);
-    rows->addWidget(slider);
+    const int beside_gap = 8;
+    const int beside_width = beside != nullptr ? beside->minimumWidth() + beside_gap : 0;
+    if (beside != nullptr)
+    {
+        auto* line = new QWidget;
+        auto* parts = new QHBoxLayout(line);
+        parts->setContentsMargins(0, 0, 0, 0);
+        parts->setSpacing(beside_gap);
+        parts->addWidget(slider);
+        parts->addWidget(beside);
+        rows->addWidget(line);
+    }
+    else
+    {
+        rows->addWidget(slider);
+    }
 
     auto* words = new QHBoxLayout;
     auto* low_word = new QLabel(low);
@@ -201,12 +216,13 @@ QWidget* with_end_words(QSlider* slider, const QString& low, const QString& high
     words->addWidget(low_word);
     words->addStretch();
     words->addWidget(high_word);
+    words->addSpacing(beside_width);
     rows->addLayout(words);
     // A slider of a fixed width keeps its words at its own ends, not at the
     // ends of a wider column.
     if (slider->minimumWidth() == slider->maximumWidth())
     {
-        box->setFixedWidth(slider->maximumWidth());
+        box->setFixedWidth(slider->maximumWidth() + beside_width);
     }
     return box;
 }

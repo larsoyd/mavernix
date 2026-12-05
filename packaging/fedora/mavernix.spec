@@ -99,6 +99,7 @@ Recommends:     slurp
 Recommends:     google-noto-color-emoji-fonts
 Recommends:     wl-clipboard
 Recommends:     libheif-tools
+Recommends:     ddcutil
 Recommends:     dex-autostart
 Recommends:     hwdata
 Recommends:     xdg-desktop-portal-gtk
