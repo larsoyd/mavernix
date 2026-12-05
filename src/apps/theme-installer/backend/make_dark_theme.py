@@ -617,6 +617,11 @@ class ThemeText:
         lines, number = self.key_index(table, key)
         del lines[number]
 
+    def remove_table(self, table, note):
+        """Takes a whole table out."""
+        self.lines_of(table)
+        self.tables = [entry for entry in self.tables if entry[0] != table]
+
     def table_names(self):
         return [name for name, _ in self.tables]
 
@@ -764,6 +769,28 @@ def change_controls(theme, prokit):
     theme.set("controls.tool_button", "slice", str(TAB_SLICE), note)
     for key in ("normal_inactive", "left_arrow", "right_arrow", "label"):
         theme.remove("controls.tool_button", key, "the light bezel's dark text, triangles and faded form, not ProKit's.")
+    remove_light_control_looks(theme)
+
+
+# Mavericks' own pictures and colours for these, drawn for a light window
+LIGHT_ONLY_CONTROLS = ["search_field", "scroll_bar", "list_header", "disclosure", "stepper", "segments", "combo_box",
+                       "group_box", "spinner", "level_bar"]
+LIGHT_ONLY_KEYS = {"controls": ["text_selection", "focus_ring"],
+                   "controls.button": ["default_inactive", "default_pulsed", "pulse_ms", "gtk_slice"],
+                   "controls.progress_bar": ["fill_inactive", "busy", "busy_inactive"],
+                   "controls.slider": ["thumb_below", "thumb_below_pressed", "thumb_below_disabled", "ticks"],
+                   "controls.selected_item": ["unfocused", "unfocused_text_color"]}
+
+
+def remove_light_control_looks(theme):
+    note = "a light Mavericks look with no ProKit counterpart, the program draws it its own way."
+    for table in LIGHT_ONLY_CONTROLS:
+        theme.remove_table(f"controls.{table}", note)
+    for table, keys in LIGHT_ONLY_KEYS.items():
+        for key in keys:
+            theme.remove(table, key, note)
+    for table, key in (("controls.checkbox", "on"), ("controls.checkbox", "mixed"), ("controls.radio", "on")):
+        theme.substitute(table, key, r', inactive = "[^"]*"', "", note)
 
 
 def change_dialog_and_about(theme):

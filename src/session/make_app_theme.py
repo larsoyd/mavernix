@@ -28,6 +28,7 @@ import base64
 import configparser
 import copy
 import io
+import math
 import re
 import shutil
 import sys
@@ -947,6 +948,275 @@ def side_tab_lines():
     return lines + [""]
 
 
+def text_selection_lines(controls, version):
+    """Selected text in fields and text views, in its own colours, another in a window behind others."""
+    selection = controls.get("text_selection")
+    if selection is None:
+        return []
+    if version == "gtk-3.0":
+        parts, focus = ["entry selection", "spinbutton:not(.vertical) selection", "textview text selection",
+                        ".view text selection", "label selection"], ":focus"
+    else:
+        parts, focus = ["entry > text > selection", "spinbutton > text > selection", "textview > text > selection",
+                        "label > selection", "editablelabel > stack > text > selection"], ":focus-within"
+
+    def rule(states, color):
+        selector = ", ".join(part + state for part in parts for state in states)
+        return f"{selector} {{ background-color: {css_color(color)}; color: {css_color(selection['text_color'])}; }}"
+
+    return [rule(["", focus], selection["color"]),
+            rule([":backdrop", ":backdrop" + focus], selection.get("color_inactive", selection["color"])), ""]
+
+
+def steady_text_lines(controls):
+    """Labels keep their colour in a window behind others, where stock greys them."""
+    if controls.get("dims_inactive_text", True) or "text_color" not in controls:
+        return []
+    return [f".background:backdrop {{ color: {css_color(controls['text_color'])}; }}", ""]
+
+
+def field_box(slice_edges, height, controls):
+    """A text field as tall as its picture, its text inside the picture's own strips."""
+    top, _, bottom, _ = slice_edges
+    return [f"min-height: {height - top - bottom}px;", "padding: 0 2px;",
+            f"color: {css_color(controls.get('text_color', '#000000'))};"]
+
+
+def focus_ring_lines(controls, version):
+    """The glow around the field being typed in, bands from the inside out, none in a window behind others."""
+    ring = controls.get("focus_ring")
+    if ring is None:
+        return []
+    shadow = ", ".join(f"0 0 0 {width}px {css_color(color)}" for width, color in enumerate(ring, 1))
+    if version == "gtk-3.0":
+        fields, focus = ["entry", "spinbutton:not(.vertical)"], ":focus"
+    else:
+        fields, focus = ["entry", "spinbutton"], ":focus-within"
+    selector = ", ".join(f"{field}{focus}:not(:backdrop)" for field in fields)
+    return [f"{', '.join(fields)} {{ outline-style: none; }}", f"{selector} {{ box-shadow: {shadow}; }}", ""]
+
+
+def progress_state_lines(progress_bar, version, fill_width):
+    """The fill in a window behind others, the busy bar, and the fill moving along."""
+    bar = "progressbar.horizontal > trough > progress"
+    lines = []
+    for key, selector in (("fill_inactive", f"{bar}:backdrop"), ("busy", f"{bar}.pulse, {bar}.pulse:hover"),
+                          ("busy_inactive", f"{bar}.pulse:backdrop")):
+        if key in progress_bar:
+            lines += [f"{selector} {{ background-image: {gtk_picture(version, Path(progress_bar[key]).name)}; }}"]
+    speed = progress_bar.get("fill_speed")
+    if speed:
+        lines += ["@keyframes mavernix-progress-fill {",
+                  f"  from {{ background-position: 0 0; }} to {{ background-position: {fill_width}px 0; }}", "}",
+                  f"{bar} {{ animation: mavernix-progress-fill {fill_width / speed:g}s linear infinite; }}"]
+    return lines + [""]
+
+
+def slider_extra_lines(slider, version, stretching_rule, picture_size):
+    """The pointed knob over tick marks, the marks themselves, and the upright groove."""
+    # the stock scale asks 10 pixels across, which stretches a thinner groove
+    lines = ["scale.horizontal { min-height: 0; }", "scale.vertical { min-width: 0; }"]
+    child = " " if version == "gtk-3.0" else " > trough > "
+    ticked = f"scale.horizontal.marks-after:not(.marks-before){child}slider"
+    track_height = picture_size(slider["track"])[1]
+    top, _, bottom, _ = slider["track_slice"]
+    # the pointed knob hangs below the groove, which keeps its own inner height
+    inner = track_height - (track_height - top - bottom)
+    if "thumb_below" in slider:
+        width, height = picture_size(slider["thumb_below"])
+        for key, state in (("thumb_below", ""), ("thumb_below_pressed", ":active"), ("thumb_below_disabled", ":disabled")):
+            if key in slider:
+                lines += [f"{steady(ticked + state)} {{ background: {gtk_picture(version, Path(slider[key]).name)} center"
+                          f" / {width}px {height}px no-repeat; min-width: {width}px; min-height: {height}px;"
+                          f" margin: -{height - track_height}px 0 -{inner}px 0; border: none; box-shadow: none; border-radius: 0; }}"]
+    if "ticks" in slider:
+        width, height = picture_size(slider["ticks"])
+        marks = "scale marks.bottom mark indicator" if version == "gtk-3.0" else "scale > marks.bottom > mark > indicator"
+        lines += [f"{marks} {{ background: {gtk_picture(version, Path(slider['ticks']).name)} center / 100% 100%;"
+                  f" min-width: {width}px; min-height: {height}px; color: transparent; }}"]
+    track_width, track_height = picture_size(slider["track"])
+    top, right, bottom, left = slider["track_slice"]
+    turned = f"{Path(slider['track']).stem}-vertical.png"
+    lines += stretching_rule("scale.vertical trough", turned, [left, bottom, right, top],
+                             [f"min-width: {track_height - top - bottom}px;", "margin: 0;"], (track_height, track_width))
+    lines += [f"{steady('scale.vertical trough > highlight')} {{ background: none; border: none; margin: 0; }}", ""]
+    return lines
+
+
+def default_pulse_lines(button, slice_edges, version, default, middles):
+    """The default button fading to its deeper blue and back while its window is in front."""
+    top, right, bottom, left = slice_edges
+    middles.append((Path(button["default_pulsed"]).name, slice_edges))
+
+    def look(state):
+        name = Path(button[state]).name
+        return (f"border-image: {gtk_picture(version, name)} {top} {right} {bottom} {left} fill"
+                f" / {top}px {right}px {bottom}px {left}px stretch;"
+                f" background-image: {gtk_picture(version, middle_name(name))};")
+
+    resting = ", ".join(f"{part}:not(:backdrop):not(:active):not(:disabled)" for part in default.split(", "))
+    return ["@keyframes mavernix-default-pulse {",
+            f"  from {{ {look('default')} }}", f"  50% {{ {look('default_pulsed')} }}", f"  to {{ {look('default')} }}",
+            "}",
+            f"{resting} {{ animation: mavernix-default-pulse {button.get('pulse_ms', 1000)}ms ease-in-out infinite; }}", ""]
+
+
+def scroll_bar_lines(scroll_bar, stretching_rule, picture_size):
+    """Scroll bars that stay, a track with a knob in it, as with a mouse on OS X."""
+    if scroll_bar is None:
+        return []
+    lines = ["scrollbar, scrollbar:hover, scrollbar:backdrop { background: none; border: none; transition: none; }", ""]
+    for direction, track, thumb, thumb_slice in (("vertical", "track", "thumb", [5, 0, 5, 0]),
+                                                 ("horizontal", "track_horizontal", "thumb_horizontal", [0, 5, 0, 5])):
+        width, height = picture_size(scroll_bar[track])
+        thumb_width, thumb_height = picture_size(scroll_bar[thumb])
+        before, after = scroll_bar["thumb_inset"]
+        if direction == "vertical":
+            size = [f"min-width: {width}px;"]
+            knob = [f"min-width: {thumb_width}px;", f"min-height: {thumb_height - 10}px;",
+                    f"margin: 0 {after}px 0 {before}px;"]
+        else:
+            size = [f"min-height: {height}px;"]
+            knob = [f"min-height: {thumb_height}px;", f"min-width: {thumb_width - 10}px;",
+                    f"margin: {before}px 0 {after}px 0;"]
+        lines += stretching_rule(f"scrollbar.{direction} trough", scroll_bar[track], [0, 0, 0, 0],
+                                 size + ["margin: 0;", "padding: 0;"])
+        lines += stretching_rule(f"scrollbar.{direction} slider", scroll_bar[thumb], thumb_slice, knob)
+    if "corner" in scroll_bar:
+        lines += [f"scrolledwindow junction {{ background: {gtk_picture(None, Path(scroll_bar['corner']).name)} center / 100% 100%; border: none; }}", ""]
+    return lines
+
+
+def joined_part(image, density, edges, line, part):
+    """One button of a joined row: the picture's caps traded for its plain middle where it meets a neighbour,
+    with the dividing line as its last column unless it ends the row."""
+    left, right = edges[3] * density, edges[1] * density
+    width, height = image.size
+    plain = image.crop((left, 0, left + density, height))
+    made = image.copy()
+    if part in ("middle", "last"):
+        made.paste(plain.resize((left, height), Image.NEAREST), (0, 0))
+    if part in ("first", "middle"):
+        made.paste(plain.resize((right, height), Image.NEAREST), (width - right, 0))
+        made.paste(line.resize((density, height), Image.NEAREST), (width - density, 0))
+    return made
+
+
+def divider_column(picture, density):
+    """The darkest column of a divider picture, at one logical pixel."""
+    middle_row = picture.height // 2
+    column = min(range(picture.width), key=lambda x: sum(picture.getpixel((x, middle_row))[:3]))
+    column -= column % density
+    return picture.crop((column, 0, column + density, picture.height))
+
+
+def write_joined_parts(theme_directory, assets_directory, looks, separator, edges):
+    """Writes NAME-join-first, -middle and -last of each picture in `looks`, at both densities."""
+    for file_name in looks:
+        source = theme_directory / file_name
+        stem = Path(file_name).stem
+        for suffix in ("", "@2x"):
+            path = double_density(source) if suffix else source
+            image = Image.open(path).convert("RGBA")
+            density = image.width // Image.open(source).width
+            divider = Image.open(double_density(theme_directory / separator) if suffix else theme_directory / separator)
+            line = divider_column(divider.convert("RGBA"), density).resize((density, image.height), Image.NEAREST)
+            for part in ("first", "middle", "last"):
+                joined_part(image, density, edges, line, part).save(assets_directory / f"{stem}-join-{part}{suffix}.png")
+
+
+def joined_name(file_name, part):
+    return f"{Path(file_name).stem}-join-{part}.png"
+
+
+def write_spinner(spinner, assets_directory):
+    """Draws the spinner's steps side by side in one strip, its darkest spoke a step further round in each."""
+    head, tail = color_tuple(spinner["head"]), color_tuple(spinner["tail"])
+    inner, outer = spinner["radii"]
+    count = spinner["spokes"]
+    for density, suffix in ((1, ""), (2, "@2x")):
+        size = spinner["size"] * density
+        # the first step again at the end, so a step that lands on the strip's end still shows a spinner
+        strip = Image.new("RGBA", (size * (count + 1), size), (0, 0, 0, 0))
+        # drawn four times larger and scaled down, for smooth spokes
+        fine = density * 4
+        for step in range(count):
+            image = Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(image)
+            centre, half = size * 2, spinner["spoke_width"] * fine / 2
+            for spoke in range(count):
+                share = spoke / (count - 1)
+                color = tuple(round(head[part] + (tail[part] - head[part]) * share) for part in range(4))
+                angle = math.radians(-90 + 360 * (step - spoke) / count)
+                ends = [(centre + radius * fine * math.cos(angle), centre + radius * fine * math.sin(angle))
+                        for radius in (inner + spinner["spoke_width"] / 2, outer - spinner["spoke_width"] / 2)]
+                draw.line(ends, fill=color, width=round(spinner["spoke_width"] * fine))
+                for x, y in ends:
+                    draw.ellipse((x - half, y - half, x + half, y + half), fill=color)
+            image = image.resize((size, size), Image.LANCZOS)
+            strip.paste(image, (step * size, 0))
+            if step == 0:
+                strip.paste(image, (count * size, 0))
+        strip.save(assets_directory / f"spinner{suffix}.png")
+
+
+def write_turned(theme_directory, assets_directory, file_name):
+    """The picture turned upright, for vertical controls, as NAME-vertical."""
+    stem = Path(file_name).stem
+    for suffix in ("", "@2x"):
+        source = theme_directory / file_name
+        path = double_density(source) if suffix else source
+        Image.open(path).transpose(Image.Transpose.TRANSPOSE).save(assets_directory / f"{stem}-vertical{suffix}.png")
+
+
+def write_header_cell(theme_directory, assets_directory, list_header):
+    """Each header picture with the column divider as its last column."""
+    for key in ("normal", "pressed", "sorted", "sorted_inactive"):
+        if key not in list_header:
+            continue
+        source = theme_directory / list_header[key]
+        for suffix in ("", "@2x"):
+            path = double_density(source) if suffix else source
+            image = Image.open(path).convert("RGBA")
+            density = image.width // Image.open(source).width
+            divider = theme_directory / list_header["separator"]
+            divider = Image.open(double_density(divider) if suffix else divider).convert("RGBA")
+            line = divider_column(divider, density).resize((density, image.height), Image.NEAREST)
+            image.paste(line, (image.width - density, 0))
+            image.save(assets_directory / f"{Path(list_header[key]).stem}-cell{suffix}.png")
+
+
+def write_cropped(theme_directory, assets_directory, file_name):
+    """A picture cut to what it draws, as NAME-glyph, for arrows drawn as icons."""
+    stem = Path(file_name).stem
+    box = Image.open(theme_directory / file_name).convert("RGBA").getchannel("A").getbbox()
+    for suffix, density in (("", 1), ("@2x", 2)):
+        source = theme_directory / file_name
+        image = Image.open(double_density(source) if suffix else source).convert("RGBA")
+        density = image.width // Image.open(source).width
+        image.crop(tuple(edge * density for edge in box)).save(assets_directory / f"{stem}-glyph{suffix}.png")
+
+
+def write_made_pictures(controls, theme_directory, assets_directory):
+    """Pictures GTK needs that the theme holds only in another form."""
+    for key in ("segments", "tabs"):
+        table = controls.get(key)
+        if table is None or "separator" not in table:
+            continue
+        looks = [table[state] for state in ("normal", "pressed", "selected", "selected_inactive") if state in table]
+        write_joined_parts(theme_directory, assets_directory, looks, table["separator"], table["slice"])
+    if "spinner" in controls:
+        write_spinner(controls["spinner"], assets_directory)
+    if "slider" in controls:
+        write_turned(theme_directory, assets_directory, controls["slider"]["track"])
+    list_header = controls.get("list_header")
+    if list_header is not None:
+        write_header_cell(theme_directory, assets_directory, list_header)
+        for key in ("up", "down", "sorted_up", "sorted_down"):
+            if key in list_header:
+                write_cropped(theme_directory, assets_directory, list_header[key])
+
+
 def gtk_css(theme, theme_directory, version):
     """The CSS for one GTK version; returns (text, middles for cut_middles())."""
     controls = theme["controls"]
@@ -982,7 +1252,10 @@ def gtk_css(theme, theme_directory, version):
             "",
         ]
 
-    def stretching_rule(selector, file_name, slice_edges, more=()):
+    lines += text_selection_lines(controls, version)
+    lines += steady_text_lines(controls)
+
+    def stretching_rule(selector, file_name, slice_edges, more=(), size=None):
         """A rule that draws a node as a picture with fixed edge strips.
 
         GTK 3 ignores border-image's "fill", so the middle is cut out as a
@@ -995,7 +1268,7 @@ def gtk_css(theme, theme_directory, version):
         widths = f"{top}px {right}px {bottom}px {left}px"
         name = Path(file_name).name
         middles.append((name, slice_edges))
-        width, height = Image.open(theme_directory / file_name).size
+        width, height = size or Image.open(theme_directory / file_name).size
         middle_width, middle_height = width - left - right, height - top - bottom
         return [
             f"{steady(selector)} {{",
@@ -1018,9 +1291,17 @@ def gtk_css(theme, theme_directory, version):
 
     text_field = controls.get("text_field")
     if text_field is not None:
-        lines += stretching_rule("entry", text_field["normal"], text_field["slice"])
+        more = field_box(text_field["slice"], picture_size(text_field["normal"])[1], controls)
+        lines += stretching_rule("entry", text_field["normal"], text_field["slice"], more)
         if "disabled" in text_field:
-            lines += stretching_rule("entry:disabled", text_field["disabled"], text_field["slice"])
+            lines += stretching_rule("entry:disabled", text_field["disabled"], text_field["slice"], more)
+    search_field = controls.get("search_field")
+    if search_field is not None:
+        more = field_box(search_field["slice"], picture_size(search_field["normal"])[1], controls)
+        lines += stretching_rule("entry.search", search_field["normal"], search_field["slice"], more)
+        if "disabled" in search_field:
+            lines += stretching_rule("entry.search:disabled", search_field["disabled"], search_field["slice"], more)
+    lines += focus_ring_lines(controls, version)
 
     # [controls.tabs] is Kvantum-only: one border image per tab left gaps
     # and stray edges in GTK, so GTK keeps its stock tabs.
@@ -1034,16 +1315,19 @@ def gtk_css(theme, theme_directory, version):
             more[0] = f"padding: 0 0 0 {max(0, popup_button['text_inset'] - left_strip)}px;"
         # No taller than the text: the arrows in the picture would stretch.
         more.append("min-height: 0;")
-        box = "combobox button.combo"
-        lines += stretching_rule(box, popup_button["normal"], popup_button["slice"], more)
+        boxes = ["combobox button.combo", "dropdown > button"]
+
+        def every(state):
+            return ", ".join(box + state for box in boxes)
+
+        lines += stretching_rule(every(""), popup_button["normal"], popup_button["slice"], more)
         if "pressed" in popup_button:
-            lines += stretching_rule(f"{box}:active, {box}:checked", popup_button["pressed"],
+            lines += stretching_rule(f"{every(':active')}, {every(':checked')}", popup_button["pressed"],
                                      popup_button["slice"], more)
         if "disabled" in popup_button:
-            lines += stretching_rule(f"{box}:disabled", popup_button["disabled"],
-                                     popup_button["slice"], more)
+            lines += stretching_rule(every(":disabled"), popup_button["disabled"], popup_button["slice"], more)
         if popup_button.get("includes_arrows", False):
-            lines += [f"{box} arrow {{ -gtk-icon-source: none; min-width: 0; min-height: 0; }}", ""]
+            lines += [f"{', '.join(box + ' arrow' for box in boxes)} {{ -gtk-icon-source: none; min-width: 0; min-height: 0; }}", ""]
 
     progress_bar = controls.get("progress_bar")
     if progress_bar is not None:
@@ -1069,6 +1353,7 @@ def gtk_css(theme, theme_directory, version):
             "}",
             "",
         ]
+        lines += progress_state_lines(progress_bar, version, fill_width)
 
     slider = controls.get("slider")
     if slider is not None:
@@ -1081,7 +1366,7 @@ def gtk_css(theme, theme_directory, version):
         lines += [f"{steady('scale.horizontal trough > highlight')} {{ background: none; border: none; margin: 0; }}",
                   ""]
 
-        def thumb_rule(selector, key):
+        def thumb_rule(selector, key, margin):
             width, height = picture_size(slider["thumb"])
             name = Path(slider.get(key, slider["thumb"])).name
             return [
@@ -1089,17 +1374,22 @@ def gtk_css(theme, theme_directory, version):
                 f"  background: {gtk_picture(version, name)} center / {width}px {height}px no-repeat;",
                 f"  min-width: {width}px;",
                 f"  min-height: {height}px;",
-                # Centre the knob on the groove.
-                f"  margin: -{(height - track_height) // 2}px;",
+                f"  margin: {margin};",
                 "  border: none;",
                 "  box-shadow: none;",
                 "}",
                 "",
             ]
 
-        lines += thumb_rule("scale trough > slider", "thumb")
-        lines += thumb_rule("scale trough > slider:active", "thumb_pressed")
-        lines += thumb_rule("scale trough > slider:disabled", "thumb_disabled")
+        # the knob is centred on the groove and leaves it only its inner height across
+        width, height = picture_size(slider["thumb"])
+        along = (height - track_height) // 2
+        spare = height - (track_height - top - bottom)
+        near, far = spare // 2, spare - spare // 2
+        for direction, margin in (("horizontal", f"-{near}px -{along}px -{far}px"),
+                                  ("vertical", f"-{along}px -{far}px -{along}px -{near}px")):
+            for state, key in (("", "thumb"), (":active", "thumb_pressed"), (":disabled", "thumb_disabled")):
+                lines += thumb_rule(f"scale.{direction} trough > slider{state}", key, margin)
 
     tool_bar = controls.get("tool_bar")
     if tool_bar is not None:
@@ -1136,12 +1426,25 @@ def gtk_css(theme, theme_directory, version):
         if "text_color" in selected_item:
             lines += [f"  color: {selected_item['text_color']};"]
         lines += ["}", ""]
+        if "unfocused" in selected_item:
+            # a list that is not being typed in, or sits in a window behind others, marks its pick in grey
+            asleep = ("treeview.view:selected:not(:focus), treeview.view:selected:backdrop" if version == "gtk-3.0" else
+                      "listview:not(:focus-within) > row:selected, columnview:not(:focus-within) row:selected,"
+                      " treeview.view:selected:not(:focus), row:selected:backdrop, treeview.view:selected:backdrop")
+            color = selected_item.get("unfocused_text_color", controls.get("text_color", "#000000"))
+            lines += [f"{asleep} {{ background-image: none; background-color: {selected_item['unfocused']};"
+                      f" box-shadow: none; color: {color}; }}", ""]
 
     button = controls.get("button")
     if button is not None:
+        # gtk grows the box by the whole strips around the label, so it gets thinner ones
+        button_slice = button.get("gtk_slice", button["slice"])
+        button_height = picture_size(button["normal"])[1]
+
         def button_rule(selector, state):
-            more = ["padding: 0;", f"color: {controls.get('text_color', '#000000')};"]
-            return stretching_rule(selector, button[state], button["slice"], more)
+            more = ["padding: 0;", f"color: {controls.get('text_color', '#000000')};",
+                    f"min-height: {button_height - button_slice[0] - button_slice[2]}px;"]
+            return stretching_rule(selector, button[state], button_slice, more)
 
         # Only plain text buttons; those inside other controls keep stock.
         lines += button_rule("button.text-button", "normal")
@@ -1152,9 +1455,17 @@ def gtk_css(theme, theme_directory, version):
             "default_pressed")
         # stock paints these red in rules that outrank the plain button's
         warning = "button.text-button.destructive-action"
-        lines += stretching_rule(warning, button["normal"], button["slice"],
-                                 ["padding: 0;", f"color: {controls.get('text_color', '#000000')};", "text-shadow: none;"])
+        lines += stretching_rule(warning, button["normal"], button_slice,
+                                 ["padding: 0;", f"color: {controls.get('text_color', '#000000')};", "text-shadow: none;",
+                                  f"min-height: {button_height - button_slice[0] - button_slice[2]}px;"])
         lines += button_rule(f"{warning}:active", "pressed")
+        default = "button.text-button.suggested-action, button.text-button.default"
+        if "default_inactive" in button:
+            backdrop = ", ".join(f"{part}{state}" for part in default.split(", ")
+                                 for state in (":backdrop", ":backdrop:hover"))
+            lines += button_rule(backdrop, "default_inactive")
+        if "default_pulsed" in button:
+            lines += default_pulse_lines(button, button_slice, version, default, middles)
         # stock joins an alert's buttons into one strip, which cuts the pictures
         alert = "messagedialog.csd .dialog-action-area"
         lines += [f"{alert} {{ margin: 0 12px 12px 12px; }}",
@@ -1185,10 +1496,152 @@ def gtk_css(theme, theme_directory, version):
             if states is None:
                 continue
             lines += indicator_rule(f"{node}{pseudo_class}", states, "normal")
+            if "inactive" in states:
+                lines += [f"{node}{pseudo_class}:backdrop, {node}{pseudo_class}:backdrop:hover {{"
+                          f" -gtk-icon-source: {gtk_picture(version, Path(states['inactive']).name)}; }}"]
             lines += indicator_rule(f"{node}{pseudo_class}:active", states, "pressed")
             lines += indicator_rule(f"{node}{pseudo_class}:disabled", states, "disabled")
         lines.append("")
 
+    lines += scroll_bar_lines(controls.get("scroll_bar"), stretching_rule, picture_size)
+
+    def joined_rules(row, button, table, states, more):
+        """A row of buttons joined into one control, each drawn as its place in the row."""
+        found = []
+        for state, suffix in states:
+            if state not in table:
+                continue
+            places = ((":only-child", None), (":first-child", "first"), (":last-child", "last"),
+                      (":not(:first-child):not(:last-child)", "middle"))
+            for place, part in places:
+                top, right, bottom, left = table["slice"]
+                edges = {None: table["slice"], "first": [top, 1, bottom, left], "last": [top, right, bottom, 1],
+                         "middle": [top, 1, bottom, 1]}[part]
+                name = table[state] if part is None else joined_name(table[state], part)
+                found += stretching_rule(f"{row} > {button}{place}{suffix}", name, edges, more, picture_size(table[state]))
+        return found
+
+    text = css_color(controls.get("text_color", "#000000"))
+    segments = controls.get("segments")
+    if segments is not None:
+        height = picture_size(segments["normal"])[1]
+        top, _, bottom, _ = segments["slice"]
+        more = ["padding: 0 8px;", f"min-height: {height - top - bottom}px;", "min-width: 0;", f"color: {text};",
+                "margin: 0;", "outline-style: none;"]
+        lines += joined_rules("stackswitcher", "button", segments,
+                              (("normal", ""), ("pressed", ":active"), ("selected", ":checked"),
+                               ("selected_inactive", ":checked:backdrop")), more)
+
+    tabs = controls.get("tabs")
+    if tabs is not None and "separator" in tabs:
+        height = picture_size(tabs["normal"])[1]
+        top, _, bottom, _ = tabs["slice"]
+        selected_text = css_color(tabs.get("selected_text_color", controls.get("text_color", "#000000")))
+        more = ["padding: 0 9px;", f"min-height: {height - top - bottom}px;", f"color: {text};", "margin: 0;",
+                "outline-style: none;"]
+        # the tabs sit across the pane's top edge
+        lines += [f"{steady('notebook > header.top')} {{ background: none; border: none; padding: 0; box-shadow: none;"
+                  f" margin-bottom: -{height // 2}px; }}",
+                  f"{steady('notebook > header.top > tabs')} {{ margin: 0; }}", ""]
+        lines += joined_rules("notebook > header.top > tabs", "tab", tabs,
+                              (("normal", ""), ("pressed", ":active"), ("selected", ":checked")), more)
+        lines += [f"{steady('notebook > header.top > tabs > tab:checked')} {{ color: {selected_text}; }}",
+                  f"{steady('notebook > header.top > tabs > tab:checked label')} {{ color: {selected_text}; }}", ""]
+        if "pane" in tabs:
+            lines += stretching_rule("notebook > stack:not(:only-child)", tabs["pane"], tabs["pane_slice"],
+                                     ["background-color: transparent;"])
+
+    list_header = controls.get("list_header")
+    if list_header is not None:
+        button = ("treeview.view header button" if version == "gtk-3.0"
+                  else "columnview.view > header > button, treeview.view > header > button")
+        height = picture_size(list_header["normal"])[1]
+        top, _, bottom, _ = list_header["slice"]
+        more = ["padding: 0 4px;", f"min-height: {height - top - bottom}px;", f"color: {text};",
+                "font-weight: normal;", "border-radius: 0;"]
+        if "label_size" in list_header:
+            more.append(f"font-size: {list_header['label_size']}px;")
+
+        def cell(key):
+            return f"{Path(list_header[key]).stem}-cell.png"
+
+        lines += stretching_rule(button, cell("normal"), list_header["slice"], more, picture_size(list_header["normal"]))
+        if "pressed" in list_header:
+            pressed = ", ".join(part + ":active" for part in button.split(", "))
+            lines += stretching_rule(pressed, cell("pressed"), list_header["slice"], more,
+                                     picture_size(list_header["pressed"]))
+        arrow = "arrow" if version == "gtk-3.0" else "sort-indicator"
+        for key, direction in (("up", "ascending"), ("down", "descending")):
+            if key not in list_header:
+                continue
+            glyph = f"{Path(list_header[key]).stem}-glyph.png"
+            left, top, right, bottom = Image.open(theme_directory / list_header[key]).convert("RGBA").getchannel("A").getbbox()
+            width, height = right - left, bottom - top
+            selector = ", ".join(f"{part} {arrow}.{direction}" for part in button.split(", "))
+            if version == "gtk-3.0" and key == "up":
+                # the program names the arrow's icon itself, so it goes clear and the glyph is drawn behind it
+                lines += [f"{button} image {{ color: transparent; background: {gtk_picture(version, glyph)} center"
+                          f" / {width}px {height}px no-repeat; }}"]
+            elif version != "gtk-3.0":
+                # as an icon gtk 4 stretches it to the row's height
+                lines += [f"{selector} {{ -gtk-icon-source: none; background: {gtk_picture(version, glyph)} center"
+                          f" / {width}px {height}px no-repeat; min-width: {width}px; min-height: {height}px; }}"]
+        lines.append("")
+
+    disclosure = controls.get("disclosure")
+    if disclosure is not None:
+        expanders = ("treeview.view.expander", "expander title > arrow") if version == "gtk-3.0" else \
+            ("treeview.view.expander", "expander-widget > box > title > expander", "treeexpander > expander")
+        for key, state in (("closed", ""), ("closed_pressed", ":active"), ("open", ":checked"),
+                           ("open_pressed", ":checked:active")):
+            if key in disclosure:
+                selector = ", ".join(steady(part + state) for part in expanders)
+                lines += [f"{selector} {{ -gtk-icon-source: {gtk_picture(version, Path(disclosure[key]).name)};"
+                          f" color: transparent; min-width: 13px; min-height: 13px; }}"]
+        lines.append("")
+
+    spinner = controls.get("spinner")
+    if spinner is not None:
+        size, steps = spinner["size"], spinner["spokes"]
+        # the steps are one strip that slides past, gtk animates no picture swaps
+        lines += [f"@keyframes mavernix-spin {{ from {{ background-position: 0 0; }} to {{ background-position: -{size * steps}px 0; }} }}",
+                  f"spinner {{ background: {gtk_picture(version, 'spinner.png')} 0 0 / {size * (steps + 1)}px {size}px no-repeat;"
+                  f" -gtk-icon-source: none; min-width: {size}px; min-height: {size}px; color: transparent; opacity: 0; }}",
+                  "spinner:checked { opacity: 1; }",
+                  f"spinner:checked {{ animation: mavernix-spin {spinner['turn_ms']}ms steps({steps}) infinite; }}", ""]
+
+    level_bar = controls.get("level_bar")
+    if level_bar is not None:
+        def bands(colors):
+            count = len(colors)
+            stops = ", ".join(f"{css_color(color)} {100 * row / count:g}%, {css_color(color)} {100 * (row + 1) / count:g}%"
+                              for row, color in enumerate(colors))
+            return f"linear-gradient(to bottom, {stops})"
+
+        trough = "levelbar trough" if version == "gtk-3.0" else "levelbar > trough"
+        lines += [f"{steady(trough)} {{ background-image: {bands(level_bar['track'])}; border: none; padding: 0;"
+                  f" min-height: {len(level_bar['track'])}px; border-radius: 0; box-shadow: none; }}",
+                  f"{steady(trough + ' block')} {{ border: none; border-radius: 0; min-height: {len(level_bar['fill'])}px; box-shadow: none; }}",
+                  f"{steady(trough + ' block.empty')}, {steady(trough + ' block.full')} {{ background: none; }}",
+                  f"{steady(trough + ' block:not(.empty)')}, {steady(trough + ' block.high')}, {steady(trough + ' block.low')}"
+                  f" {{ background-image: {bands(level_bar['fill'])}; background-color: transparent; }}", ""]
+
+    group_box = controls.get("group_box")
+    if group_box is not None:
+        lines += stretching_rule("frame > border", group_box["picture"], group_box["slice"], ["background-color: transparent;"])
+
+    slider = controls.get("slider")
+    if slider is not None:
+        lines += slider_extra_lines(slider, version, stretching_rule, picture_size)
+
+    combo_box = controls.get("combo_box")
+    if combo_box is not None:
+        box = "combobox entry.combo + button.combo" if version == "gtk-3.0" else "combobox > box > entry.combo + button.combo"
+        more = ["padding: 0;", "min-height: 0;", "min-width: 0;", f"color: {text};"]
+        lines += stretching_rule(box, combo_box["button"], combo_box["slice"], more)
+        if "button_pressed" in combo_box:
+            lines += stretching_rule(f"{box}:active, {box}:checked", combo_box["button_pressed"], combo_box["slice"], more)
+        lines += [f"{box} arrow {{ -gtk-icon-source: none; min-width: {picture_size(combo_box['button'])[0] - combo_box['slice'][1] - combo_box['slice'][3]}px; }}", ""]
     lines += gtk_window_buttons(theme, version)
     return "\n".join(lines) + "\n", middles
 
@@ -1460,7 +1913,7 @@ def write_gtk_settings(theme, output_directory):
         lines.append(f"gtk-icon-theme-name={icon_theme}")
     interface = wanted_interface_values(theme, {})
     for key, setting in (("font-name", "gtk-font-name"), ("cursor-theme", "gtk-cursor-theme-name"),
-                         ("cursor-size", "gtk-cursor-theme-size")):
+                         ("cursor-size", "gtk-cursor-theme-size"), ("overlay-scrolling", "gtk-overlay-scrolling")):
         if key in interface:
             lines.append(f"{setting}={interface[key]}")
     if theme["controls"].get("dark", False):
@@ -1486,9 +1939,37 @@ def write_gtk_themes(theme, theme_directory, output_directory):
                 shutil.copyfile(picture, assets_directory / picture.name)
 
         copy_gtk_window_buttons(theme, theme_directory, assets_directory)
+        write_made_pictures(theme["controls"], theme_directory, assets_directory)
         text, middles = gtk_css(theme, theme_directory, version)
         (gtk_directory / "gtk.css").write_text(text)
         cut_middles(assets_directory, middles)
+
+
+# what each control needs before it is drawn at all
+NEEDED_PICTURES = {"search_field": ["normal"], "scroll_bar": ["track", "thumb", "track_horizontal", "thumb_horizontal"],
+                   "list_header": ["normal", "separator"], "disclosure": ["closed", "open"], "stepper": ["normal"],
+                   "segments": ["normal", "separator"], "combo_box": ["button"], "group_box": ["picture"]}
+
+
+def without_missing_pictures(value, theme_directory, where):
+    """The value with every picture the theme names but lacks left out, each said once."""
+    if isinstance(value, dict):
+        kept = {key: without_missing_pictures(item, theme_directory, f"{where}.{key}") for key, item in value.items()}
+        return {key: item for key, item in kept.items() if item is not None}
+    if isinstance(value, str) and value.endswith(".png") and not (theme_directory / value).is_file():
+        print(f"[app-theme] missing_picture key={where} path={value}", file=sys.stderr)
+        return None
+    return value
+
+
+def usable_controls(controls, theme_directory):
+    """The controls table with missing pictures left out, and controls that lost one they need."""
+    controls = without_missing_pictures(controls, theme_directory, "controls")
+    for name, keys in NEEDED_PICTURES.items():
+        if name in controls and not all(key in controls[name] for key in keys):
+            print(f"[app-theme] control_left_stock control={name} needs={','.join(keys)}", file=sys.stderr)
+            del controls[name]
+    return controls
 
 
 def main():
@@ -1509,6 +1990,7 @@ def main():
     if "controls" not in theme:
         print(f"{theme_file} has no [controls] table; applications keep their own look")
         return
+    theme["controls"] = usable_controls(theme["controls"], arguments.theme)
 
     # Start clean, so nothing from an earlier theme lingers.
     if arguments.output.exists():

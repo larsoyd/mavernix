@@ -70,6 +70,9 @@ def wanted_interface_values(theme, config):
         values["color-scheme"] = DARK_SCHEME if controls.get("dark", False) else LIGHT_SCHEME
         if config.get("gtk", {}).get("use_theme", True):
             values["gtk-theme"] = "DesktopTheme"
+        # a theme with scroll bars of its own keeps them shown
+        if "scroll_bar" in controls:
+            values["overlay-scrolling"] = "false"
     icon_theme = theme.get("icons", {}).get("theme")
     if icon_theme:
         values["icon-theme"] = icon_theme
@@ -89,7 +92,7 @@ def wanted_interface_values(theme, config):
 
 # Keys a theme may leave out that must not keep the last desktop's value:
 # the session's database outlives a switch.
-RESET_WHEN_UNSET = ["cursor-theme", "cursor-size", "gtk-theme"]
+RESET_WHEN_UNSET = ["cursor-theme", "cursor-size", "gtk-theme", "overlay-scrolling"]
 POINTER_KEYS = ["cursor-theme", "cursor-size"]
 
 
@@ -101,6 +104,8 @@ def write_xsettings(settings, path):
     values = {name: interface[key] for key, name in names.items() if key in interface}
     if "cursor-size" in interface:
         values["Gtk/CursorThemeSize"] = int(interface["cursor-size"])
+    if "overlay-scrolling" in interface:
+        values["Gtk/OverlayScrolling"] = 0
     layout = button_layout(settings["config"])
     if layout is not None:
         values["Gtk/DecorationLayout"] = layout

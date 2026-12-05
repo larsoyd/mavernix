@@ -722,6 +722,51 @@ CONTROL_PICTURES = {
     "utility-close": "titlebarcontrols-active-close-colorsryg-utilwin-variant1",
     "utility-close-hover": "titlebarcontrols-close-colorsryg-rollover-utilwin-variant1",
     "utility-close-pressed": "titlebarcontrols-close-colorsryg-pressed-utilwin-variant1",
+    # in a window behind others checked boxes, the default button and the progress fill lose their colour
+    "checkbox-on-inactive": "checkbox-clear-inactive-onchecked-regular",
+    "checkbox-mixed-inactive": "checkbox-clear-inactive-mixed-regular",
+    "radio-on-inactive": "radiobutton-clear-inactive-on-regular",
+    "button-default-inactive": "pushbutton-clear-inactive-regular",
+    "button-default-pulsed": "pushbutton-blue-pulsed-regular",
+    "progress-fill-inactive": "progressindicator-blue-determinate-horizontal-inactivefill-regular",
+    "progress-busy": "progressindicator-activefill-blue-horizontal-indeterminate-regular",
+    "progress-busy-inactive": "progressindicator-blue-horizontal-inactivefill-indeterminate-regular",
+    "slider-thumb-below": "sliders-active-clear-regular-south-thumb",
+    "slider-thumb-below-pressed": "sliders-clear-pressed-regular-south-thumb",
+    "slider-thumb-below-disabled": "sliders-clear-disabled-regular-south-thumb",
+    "slider-ticks": "sliders-horizontal-regular-ticks",
+    "search-field": "textfieldround-active-regular",
+    "search-field-disabled": "textfieldround-disabled-regular",
+    "scroll-track": "scrollbars-compatibility-regular-track-vertical",
+    "scroll-thumb": "scrollbars-compatibility-regular-thumb-vertical",
+    "scroll-track-horizontal": "scrollbars-compatibility-horizontal-regular-track",
+    "scroll-thumb-horizontal": "scrollbars-compatibility-horizontal-regular-thumb",
+    "scroll-corner": "scrollbars-compatibility-regular-trackcorner",
+    "list-header": "listheader-clear-regular",
+    "list-header-pressed": "listheader-clear-pressed-regular",
+    "list-header-sorted": "listheader-blue-regular",
+    "list-header-sorted-inactive": "listheader-clear-inactive-regular",
+    "list-header-separator": "listheader-clear-regular-separator",
+    "list-header-up": "listheader-arrow-clear-regular-selectup",
+    "list-header-down": "listheader-arrow-clear-regular-selectdown",
+    "list-header-sorted-up": "listheader-arrow-blue-regular-selectup",
+    "list-header-sorted-down": "listheader-arrow-blue-regular-selectdown",
+    "disclosure-closed": "disclosuretriangle-close",
+    "disclosure-closed-pressed": "disclosuretriangle-close-pressed",
+    "disclosure-open": "disclosuretriangle-open",
+    "disclosure-open-pressed": "disclosuretriangle-open-pressed",
+    "stepper": "littlearrows-clear-regular-vertical",
+    "stepper-up-pressed": "littlearrows-clear-pressedtop-regular-vertical",
+    "stepper-down-pressed": "littlearrows-clear-pressedbottom-regular-vertical",
+    "stepper-disabled": "littlearrows-clear-disabled-regular-vertical",
+    "segment": "segment-clear-regular",
+    "segment-pressed": "segment-clear-pressed-regular",
+    "segment-selected": "segment-blue-regular",
+    "segment-selected-inactive": "segment-clear-on-regular",
+    "segment-separator": "segment-clear-regular-separator",
+    "combo-button": "combobox-clear-regular-rightsidebutton",
+    "combo-button-pressed": "combobox-clear-pressed-regular-rightsidebutton",
+    "group-box": "groupbox-primary",
 }
 # The push button's picture (48 by 32) has empty rows, 4 above the body and
 # 6 below. The shell's dialogs draw it whole, at its own height.
@@ -731,11 +776,20 @@ CONTROL_BUTTON_SLICE = [12, 20, 8, 20]   # top, right, bottom, left
 # are the rounded corners alone. Otherwise the button stands too high.
 CONTROL_BUTTON_BOX_SLICE = [5, 20, 5, 20]
 CONTROL_BUTTON_BOX_PICTURES = ["button", "button-pressed", "button-disabled", "button-default",
-                               "button-default-pressed"]
+                               "button-default-pressed", "button-default-inactive", "button-default-pulsed"]
 # The small push button: drawn at its own height, it stretches sideways
 # only, between end caps of 17 (the art file's columns).
 ABOUT_BUTTON_SLICE = [0, 17, 0, 17]
 CONTROL_INDICATOR_SIZE = [18, 18]        # checkbox and radio pictures
+# the button's corners end 3 rows in, so gtk keeps a 16 row label at the picture's 22
+CONTROL_BUTTON_GTK_SLICE = [3, 20, 3, 20]
+CONTROL_SEARCH_FIELD_SLICE = [3, 11, 3, 11]
+# the knob stands 3 in from the track's line and 2 from its far side
+CONTROL_SCROLL_THUMB_INSET = [3, 2]
+CONTROL_LIST_HEADER_SLICE = [1, 1, 1, 1]
+CONTROL_SEGMENT_SLICE = [4, 6, 4, 6]
+CONTROL_COMBO_BUTTON_SLICE = [3, 6, 4, 3]
+CONTROL_GROUP_BOX_SLICE = [6, 6, 6, 6]
 # The slices below (top, right, bottom, left) keep borders, rounded corners
 # and shadow room at their size; the pop-up's right slice keeps its arrows.
 CONTROL_TEXT_FIELD_SLICE = [3, 2, 1, 2]
@@ -2142,6 +2196,9 @@ text_color = "#000000"
 base_color = "#ffffff"
 highlight_color = "#5199db"
 highlight_text_color = "#ffffff"
+text_selection = {{ color = "#b5d5ff", text_color = "#000000", color_inactive = "#d4d4d4" }}
+focus_ring = ["#79abdc", "#a0c1e2", "#c6d7e7"]
+dims_inactive_text = false
 
 [controls.tool_bar]
 fill = ["#d1d1d1", "#b0b0b0"]
@@ -2154,6 +2211,8 @@ fill = ["#73b8ea", "#3984d2"]
 top_line = "#5ea3df"
 bottom_line = "#3577c2"
 text_color = "#ffffff"
+unfocused = "#d4d4d4"
+unfocused_text_color = "#000000"
 {SOURCE_LISTS_LINE}
 [controls.button]
 slice = {CONTROL_BUTTON_BOX_SLICE}
@@ -2162,17 +2221,21 @@ pressed = "images/controls/button-pressed-box.png"
 disabled = "images/controls/button-disabled-box.png"
 default = "images/controls/button-default-box.png"
 default_pressed = "images/controls/button-default-pressed-box.png"
+default_inactive = "images/controls/button-default-inactive-box.png"
+default_pulsed = "images/controls/button-default-pulsed-box.png"
+pulse_ms = 1000
+gtk_slice = {CONTROL_BUTTON_GTK_SLICE}
 
 [controls.checkbox]
 size = {CONTROL_INDICATOR_SIZE}
 off = {{ normal = "images/controls/checkbox-off.png", pressed = "images/controls/checkbox-off-pressed.png", disabled = "images/controls/checkbox-off-disabled.png" }}
-on = {{ normal = "images/controls/checkbox-on.png", pressed = "images/controls/checkbox-on-pressed.png", disabled = "images/controls/checkbox-on-disabled.png" }}
-mixed = {{ normal = "images/controls/checkbox-mixed.png" }}
+on = {{ normal = "images/controls/checkbox-on.png", pressed = "images/controls/checkbox-on-pressed.png", disabled = "images/controls/checkbox-on-disabled.png", inactive = "images/controls/checkbox-on-inactive.png" }}
+mixed = {{ normal = "images/controls/checkbox-mixed.png", inactive = "images/controls/checkbox-mixed-inactive.png" }}
 
 [controls.radio]
 size = {CONTROL_INDICATOR_SIZE}
 off = {{ normal = "images/controls/radio-off.png", pressed = "images/controls/radio-off-pressed.png", disabled = "images/controls/radio-off-disabled.png" }}
-on = {{ normal = "images/controls/radio-on.png", pressed = "images/controls/radio-on-pressed.png", disabled = "images/controls/radio-on-disabled.png" }}
+on = {{ normal = "images/controls/radio-on.png", pressed = "images/controls/radio-on-pressed.png", disabled = "images/controls/radio-on-disabled.png", inactive = "images/controls/radio-on-inactive.png" }}
 
 [controls.text_field]
 slice = {CONTROL_TEXT_FIELD_SLICE}
@@ -2184,6 +2247,10 @@ track = "images/controls/progress-track.png"
 track_slice = {CONTROL_PROGRESS_TRACK_SLICE}
 fill = "images/controls/progress-fill.png"
 shows_percentage = false
+fill_inactive = "images/controls/progress-fill-inactive.png"
+busy = "images/controls/progress-busy.png"
+busy_inactive = "images/controls/progress-busy-inactive.png"
+fill_speed = 30
 
 [controls.tabs]
 slice = {CONTROL_TAB_SLICE}
@@ -2228,6 +2295,80 @@ track_slice = {CONTROL_SLIDER_TRACK_SLICE}
 thumb = "images/controls/slider-thumb.png"
 thumb_pressed = "images/controls/slider-thumb-pressed.png"
 thumb_disabled = "images/controls/slider-thumb-disabled.png"
+thumb_below = "images/controls/slider-thumb-below.png"
+thumb_below_pressed = "images/controls/slider-thumb-below-pressed.png"
+thumb_below_disabled = "images/controls/slider-thumb-below-disabled.png"
+ticks = "images/controls/slider-ticks.png"
+
+[controls.search_field]
+slice = {CONTROL_SEARCH_FIELD_SLICE}
+normal = "images/controls/search-field.png"
+disabled = "images/controls/search-field-disabled.png"
+
+[controls.scroll_bar]
+track = "images/controls/scroll-track.png"
+thumb = "images/controls/scroll-thumb.png"
+track_horizontal = "images/controls/scroll-track-horizontal.png"
+thumb_horizontal = "images/controls/scroll-thumb-horizontal.png"
+corner = "images/controls/scroll-corner.png"
+thumb_inset = {CONTROL_SCROLL_THUMB_INSET}
+
+[controls.list_header]
+slice = {CONTROL_LIST_HEADER_SLICE}
+normal = "images/controls/list-header.png"
+pressed = "images/controls/list-header-pressed.png"
+sorted = "images/controls/list-header-sorted.png"
+sorted_inactive = "images/controls/list-header-sorted-inactive.png"
+separator = "images/controls/list-header-separator.png"
+up = "images/controls/list-header-up.png"
+down = "images/controls/list-header-down.png"
+sorted_up = "images/controls/list-header-sorted-up.png"
+sorted_down = "images/controls/list-header-sorted-down.png"
+label_size = 11
+
+[controls.disclosure]
+closed = "images/controls/disclosure-closed.png"
+closed_pressed = "images/controls/disclosure-closed-pressed.png"
+open = "images/controls/disclosure-open.png"
+open_pressed = "images/controls/disclosure-open-pressed.png"
+
+[controls.stepper]
+normal = "images/controls/stepper.png"
+up_pressed = "images/controls/stepper-up-pressed.png"
+down_pressed = "images/controls/stepper-down-pressed.png"
+disabled = "images/controls/stepper-disabled.png"
+
+[controls.segments]
+slice = {CONTROL_SEGMENT_SLICE}
+normal = "images/controls/segment.png"
+pressed = "images/controls/segment-pressed.png"
+selected = "images/controls/segment-selected.png"
+selected_inactive = "images/controls/segment-selected-inactive.png"
+separator = "images/controls/segment-separator.png"
+
+[controls.combo_box]
+slice = {CONTROL_COMBO_BUTTON_SLICE}
+button = "images/controls/combo-button.png"
+button_pressed = "images/controls/combo-button-pressed.png"
+
+[controls.group_box]
+slice = {CONTROL_GROUP_BOX_SLICE}
+picture = "images/controls/group-box.png"
+
+# twelve spokes from the darkest to the faintest stepping clockwise, measured on 10.9.5
+[controls.spinner]
+size = 32
+spokes = 12
+radii = [8, 16]
+spoke_width = 2.6
+head = "#191919"
+tail = "#c8c8c8"
+turn_ms = 500
+
+[controls.level_bar]
+# a column of the capacity bar on 10.9.5, one colour per row
+fill = ["#67a231", "#9cd16e", "#bfe59e", "#c8eaab", "#caedac", "#b8e58f", "#abdf7c", "#90d156", "#7ec73d", "#78c335", "#77c233", "#7fc83d", "#85cd45", "#93d657", "#9fe066", "#a3e46a", "#a4e669", "#92d358"]
+track = ["#b0b0b0", "#d6d6d6", "#e5e5e5", "#e8e8e8", "#ebebeb", "#e5e5e5", "#e1e1e1", "#d8d8d8", "#d1d1d1", "#cfcfcf", "#cfcfcf", "#d3d3d3", "#d7d6d7", "#dddddd", "#e4e4e4", "#e7e7e7", "#e9e9e9", "#d6d6d6"]
 
 [animation.minimize]
 kind = "genie"
