@@ -222,6 +222,7 @@ DEFAULT, DEFAULT_PULSED, DEFAULT_ASLEEP = (0, 0, 255, 255), (0, 0, 180, 255), (2
 CHECK_ASLEEP = (0, 255, 255, 255)
 PICKED, PICKED_ASLEEP = (0, 0, 200, 255), (200, 100, 0, 255)
 THUMB = (128, 0, 128, 255)
+STEP_UP, STEP_DOWN = (0, 160, 0, 255), (160, 80, 0, 255)
 STATES_THEME = (THEME.replace('on = { normal = "images/controls/box.png" }',
                              'on = { normal = "images/controls/box.png", inactive = "images/controls/box-asleep.png" }') + """
 [controls.text_field]
@@ -234,6 +235,9 @@ thumb = "images/controls/scroll-thumb.png"
 track_horizontal = "images/controls/scroll-track-across.png"
 thumb_horizontal = "images/controls/scroll-thumb-across.png"
 thumb_inset = [3, 2]
+
+[controls.stepper]
+normal = "images/controls/stepper.png"
 
 [controls.segments]
 slice = [4, 6, 4, 6]
@@ -292,6 +296,9 @@ def write_states_theme(folder):
         stripes = Image.new("RGBA", (32 * density, 16 * density), FILL)
         ImageDraw.Draw(stripes).rectangle((0, 0, 8 * density - 1, 16 * density - 1), fill=KNOB)
         stripes.save(pictures / f"stripes{suffix}.png")
+        stepper = Image.new("RGBA", (19 * density, 27 * density), STEP_DOWN)
+        stepper.paste(STEP_UP, (0, 0, 19 * density, 13 * density))
+        stepper.save(pictures / f"stepper{suffix}.png")
 
 
 def render_states(version, folder):
@@ -329,7 +336,9 @@ def render_states(version, folder):
     scrolled = Gtk.ScrolledWindow()
     scrolled.set_size_request(200, 80)
     tall = Gtk.Label(label="\n".join("line" for _ in range(40)))
-    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled):
+    spin = Gtk.SpinButton.new_with_range(0, 10, 1)
+    spin.set_halign(Gtk.Align.START)
+    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin):
         add(widget)
     window = Gtk.Window()
     window.set_decorated(False)
@@ -353,7 +362,7 @@ def render_states(version, folder):
     settle(0.5)
     frames = {}
     for name, widget in (("entry", entry), ("push", push), ("check", check), ("switcher", switcher), ("tree", tree),
-                         ("bar", bar), ("spinner", spinner), ("scrolled", scrolled)):
+                         ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin)):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
             frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
@@ -404,6 +413,16 @@ def check_states(folder):
             failures.append(line)
 
     expect(frames["entry"][3] == 22, f"text field height={frames['entry'][3]} want=22")
+    expect(frames["spin"][3] == 27, f"spin button height={frames['spin'][3]} want=27")
+    # the stepper is one picture, its two halves meeting once with no row drawn twice
+    stepper = part("later", "spin")
+    column = stepper.width - 10
+    rows = [stepper.getpixel((column, y)) for y in range(stepper.height)]
+    ups = [y for y, pixel in enumerate(rows) if near(pixel, STEP_UP)]
+    downs = [y for y, pixel in enumerate(rows) if near(pixel, STEP_DOWN)]
+    expect(len(ups) == 13 and len(downs) == 14 and ups and downs and ups[-1] + 1 == downs[0],
+           f"stepper rows up={len(ups)} down={len(downs)} want=13,14 x={column}"
+           f" first_down={downs[:1]} last_up={ups[-1:]}")
     expect(frames["push"][3] == 22, f"button height={frames['push'][3]} want=22")
     expect(shown("active", "entry", SELECTION) > 40, f"selection pixels={shown('active', 'entry', SELECTION)} want>40")
     asleep = shown("backdrop", "entry", SELECTION_ASLEEP)
