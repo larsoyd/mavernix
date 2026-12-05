@@ -744,13 +744,9 @@ CONTROL_PICTURES = {
     "scroll-corner": "scrollbars-compatibility-regular-trackcorner",
     "list-header": "listheader-clear-regular",
     "list-header-pressed": "listheader-clear-pressed-regular",
-    "list-header-sorted": "listheader-blue-regular",
-    "list-header-sorted-inactive": "listheader-clear-inactive-regular",
     "list-header-separator": "listheader-clear-regular-separator",
     "list-header-up": "listheader-arrow-clear-regular-selectup",
     "list-header-down": "listheader-arrow-clear-regular-selectdown",
-    "list-header-sorted-up": "listheader-arrow-blue-regular-selectup",
-    "list-header-sorted-down": "listheader-arrow-blue-regular-selectdown",
     "disclosure-closed": "disclosuretriangle-close",
     "disclosure-closed-pressed": "disclosuretriangle-close-pressed",
     "disclosure-open": "disclosuretriangle-open",
@@ -2317,13 +2313,9 @@ thumb_inset = {CONTROL_SCROLL_THUMB_INSET}
 slice = {CONTROL_LIST_HEADER_SLICE}
 normal = "images/controls/list-header.png"
 pressed = "images/controls/list-header-pressed.png"
-sorted = "images/controls/list-header-sorted.png"
-sorted_inactive = "images/controls/list-header-sorted-inactive.png"
 separator = "images/controls/list-header-separator.png"
 up = "images/controls/list-header-up.png"
 down = "images/controls/list-header-down.png"
-sorted_up = "images/controls/list-header-sorted-up.png"
-sorted_down = "images/controls/list-header-sorted-down.png"
 label_size = 11
 
 [controls.disclosure]

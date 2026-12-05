@@ -509,9 +509,10 @@ def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
 
     list_header = controls.get("list_header")
     if list_header is not None:
-        looks = {"normal": "normal", "focused": "normal", "pressed": "pressed", "toggled": "sorted",
+        # finder draws the column it sorts by like the others
+        looks = {"normal": "normal", "focused": "normal", "pressed": "pressed", "toggled": "normal",
                  "normal-inactive": "normal", "focused-inactive": "normal", "pressed-inactive": "pressed",
-                 "toggled-inactive": "sorted_inactive"}
+                 "toggled-inactive": "normal"}
         logical = Image.open(theme_directory / list_header["normal"]).size
         for state, key in looks.items():
             key = key if key in list_header else "normal"
@@ -527,13 +528,12 @@ def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
             section[f"text.{state}.inactive.color"] = controls.get("text_color", "#000000")
         # qt asks for a falling arrow on a rising sort, os x shows a rising one
         size = 0
-        for our_key, direction in (("up", "down"), ("down", "up"), ("sorted_up", "down"), ("sorted_down", "up")):
+        for our_key, direction in (("up", "down"), ("down", "up")):
             if our_key not in list_header:
                 continue
             glyph, box = glyph_of(theme_directory / list_header[our_key])
             size = max(size, box[2] - box[0], box[3] - box[1])
-            states = ("toggled", "pressed") if our_key.startswith("sorted") else ("normal", "focused", "disabled")
-            for state in states:
+            for state in ("normal", "focused", "pressed", "toggled", "disabled"):
                 for ending in ("", "-inactive"):
                     picture.add(f"{KVANTUM_HEADER_ELEMENT}arrow-{direction}-{state}{ending}", glyph,
                                 box[2] - box[0], box[3] - box[1])
@@ -1478,7 +1478,7 @@ def header_cell(theme_directory, list_header, key, double):
 
 def write_header_cell(theme_directory, assets_directory, list_header):
     """Each header picture with the column divider as its last column."""
-    for key in ("normal", "pressed", "sorted", "sorted_inactive"):
+    for key in ("normal", "pressed"):
         if key in list_header:
             for double, suffix in ((False, ""), (True, "@2x")):
                 header_cell(theme_directory, list_header, key, double).save(
@@ -1533,7 +1533,7 @@ def write_made_pictures(controls, theme_directory, assets_directory):
     list_header = controls.get("list_header")
     if list_header is not None:
         write_header_cell(theme_directory, assets_directory, list_header)
-        for key in ("up", "down", "sorted_up", "sorted_down"):
+        for key in ("up", "down"):
             if key in list_header:
                 write_cropped(theme_directory, assets_directory, list_header[key])
 

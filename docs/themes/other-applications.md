@@ -181,14 +181,10 @@ thumb_inset = [3, 2]           # clear pixels between the knob and the track's i
 [controls.list_header]         # optional: the titles over the columns of a list
 slice = [1, 1, 1, 1]
 normal = "images/controls/list-header.png"
-pressed = "images/controls/list-header-pressed.png"        # optional, like the next two
-sorted = "images/controls/list-header-sorted.png"          # the column the list is sorted by...
-sorted_inactive = "images/controls/list-header-sorted-inactive.png"   # ...in a window in the background
+pressed = "images/controls/list-header-pressed.png"        # optional
 separator = "images/controls/list-header-separator.png"    # the line between two titles
-up = "images/controls/list-header-up.png"                  # optional: the sort arrows, plain...
+up = "images/controls/list-header-up.png"                  # optional: the sort arrows
 down = "images/controls/list-header-down.png"
-sorted_up = "images/controls/list-header-sorted-up.png"    # ...and on the sorted column
-sorted_down = "images/controls/list-header-sorted-down.png"
 label_size = 11                # optional: the titles' text size in pixels
 
 [controls.disclosure]          # optional: the triangle that opens a row of a tree
@@ -237,7 +233,7 @@ track = ["#b0b0b0", "#d6d6d6"]
 As everywhere else, pictures can come with an "@2x" version.
 
 On Qt, the default button's pulse, moving progress bars, a bar without its number, text selection colours, the focus ring,
-the separate stepper and combo button, and the sorted column's look need a Kvantum built with Mavernix's patch. A stock Kvantum
+and the separate stepper and combo button need a Kvantum built with Mavernix's patch. A stock Kvantum
 ignores those settings and keeps its own look for them.
 
 These colours also reach KDE's programs. Those take their colours from their own settings rather than from the Qt style, so the translator writes them a colour scheme with the window, list, selection and text colours.

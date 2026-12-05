@@ -2735,6 +2735,36 @@ fill_speed = 30
         self.assertEqual(view.get("text.press.color"), "#ffffff")
         self.assertEqual(view.get("text.toggle.color"), "#000000")
 
+    def test_a_sorted_column_keeps_the_plain_header_and_arrows(self):
+        from PIL import Image
+
+        theme = self.themed_with_mavericks_controls()
+        pictures = theme / "images" / "controls"
+        for name, size, grey in (("header-sorted", (20, 17), 50), ("header-sorted-asleep", (20, 17), 55),
+                                 ("arrow-up", (7, 6), 110), ("arrow-down", (7, 6), 111),
+                                 ("arrow-sorted-up", (7, 6), 30), ("arrow-sorted-down", (7, 6), 31)):
+            for suffix, density in (("", 1), ("@2x", 2)):
+                Image.new("RGBA", (size[0] * density, size[1] * density), (grey, grey, grey, 255)).save(
+                    pictures / f"{name}{suffix}.png")
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace('separator = "images/controls/header-line.png"\n',
+                                                 'separator = "images/controls/header-line.png"\n'
+                                                 'sorted = "images/controls/header-sorted.png"\n'
+                                                 'sorted_inactive = "images/controls/header-sorted-asleep.png"\n'
+                                                 'up = "images/controls/arrow-up.png"\n'
+                                                 'down = "images/controls/arrow-down.png"\n'
+                                                 'sorted_up = "images/controls/arrow-sorted-up.png"\n'
+                                                 'sorted_down = "images/controls/arrow-sorted-down.png"\n', 1))
+        elements, _ = self.kvantum_output(theme)
+        # finder draws the column it sorts by like the others, with the plain arrow
+        for state in ("toggled", "toggled-inactive", "pressed"):
+            with self.subTest(state=state):
+                self.assertEqual(self.picture_grey(elements[f"desktopheader-{state}"]), 235)
+        for direction, grey in (("down", 110), ("up", 111)):
+            for state in ("normal", "pressed", "toggled", "toggled-inactive"):
+                with self.subTest(direction=direction, state=state):
+                    self.assertEqual(self.picture_grey(elements[f"desktopheaderarrow-{direction}-{state}"]), grey)
+
     def test_header_labels_keep_their_colour_in_a_window_behind(self):
         _, settings = self.kvantum_output(self.themed_with_mavericks_controls())
         header = self.kvantum_sections(settings)["HeaderSection"]
