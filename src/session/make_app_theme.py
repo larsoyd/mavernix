@@ -1834,20 +1834,31 @@ def gtk_css(theme, theme_directory, version):
 
     lines += scroll_bar_lines(controls.get("scroll_bar"), stretching_rule, picture_size)
 
-    def joined_rules(row, button, table, states, more):
-        """A row of buttons joined into one control, each drawn as its place in the row."""
+    def joined_rules(row, button, table, states, more, arrows=False):
+        """A row of buttons joined into one control, each drawn as its place in the row.
+
+        With `arrows` the row may hold a scroll arrow at each end, and the buttons beside them are its ends.
+        A lone button is first and last as well, so its rule comes after theirs.
+        """
+        inner = ":not(:first-child):not(:last-child)"
+        places = [("middle", [f"{button}{inner}"]), ("first", [f"{button}:first-child"]),
+                  ("last", [f"{button}:last-child"]), (None, [f"{button}:only-child"])]
+        if arrows:
+            # gtk 3 keeps one place test per node, so the leading arrow's class outweighs the middle rule
+            places[1][1].append(f"arrow + {button}{inner}")
+            places[2][1].append(f"arrow.down ~ {button}:nth-last-child(2)")
+            places[3][1].append(f"arrow.down + {button}:nth-last-child(2)")
         found = []
         for state, suffix in states:
             if state not in table:
                 continue
-            places = ((":only-child", None), (":first-child", "first"), (":last-child", "last"),
-                      (":not(:first-child):not(:last-child)", "middle"))
-            for place, part in places:
+            for part, selectors in places:
                 top, right, bottom, left = table["slice"]
                 edges = {None: table["slice"], "first": [top, 1, bottom, left], "last": [top, right, bottom, 1],
                          "middle": [top, 1, bottom, 1]}[part]
                 name = table[state] if part is None else joined_name(table[state], part)
-                found += stretching_rule(f"{row} > {button}{place}{suffix}", name, edges, more, picture_size(table[state]))
+                selector = ", ".join(f"{row} > {each}{suffix}" for each in selectors)
+                found += stretching_rule(selector, name, edges, more, picture_size(table[state]))
         return found
 
     text = css_color(controls.get("text_color", "#000000"))
@@ -1873,12 +1884,14 @@ def gtk_css(theme, theme_directory, version):
                   f" margin-bottom: -{height // 2}px; }}",
                   f"{steady('notebook > header.top > tabs')} {{ margin: 0; }}", ""]
         lines += joined_rules("notebook > header.top > tabs", "tab", tabs,
-                              (("normal", ""), ("pressed", ":active"), ("selected", ":checked")), more)
+                              (("normal", ""), ("pressed", ":active"), ("selected", ":checked")), more, arrows=True)
         lines += [f"{steady('notebook > header.top > tabs > tab:checked')} {{ color: {selected_text}; }}",
                   f"{steady('notebook > header.top > tabs > tab:checked label')} {{ color: {selected_text}; }}", ""]
         if "pane" in tabs:
             lines += stretching_rule("notebook > stack:not(:only-child)", tabs["pane"], tabs["pane_slice"],
                                      ["background-color: transparent;"])
+            # the pane is the box, stock draws another around the tabs too
+            lines += [f"{steady('notebook.frame')} {{ border: none; }}", ""]
 
     list_header = controls.get("list_header")
     if list_header is not None:

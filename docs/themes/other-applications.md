@@ -91,7 +91,7 @@ slice = [3, 2, 1, 2]
 normal = "images/controls/text-field.png"
 disabled = "images/controls/text-field-disabled.png"       # optional
 
-[controls.tabs]                # optional: tabs and the pane they switch, as pictures (Qt only so far)
+[controls.tabs]                # optional: tabs and the pane they switch, as pictures (GTK only for top tabs with a separator)
 slice = [5, 6, 6, 6]
 normal = "images/controls/tab.png"
 pressed = "images/controls/tab-pressed.png"                # optional, like the next three
