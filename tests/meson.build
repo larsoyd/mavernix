@@ -520,6 +520,13 @@ test(
     env: {'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session'},
 )
 test(
+    'gtk-controls',
+    python,
+    args: [files('test_gtk_controls.py')],
+    env: {'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session'},
+    timeout: 300,
+)
+test(
     'settings-fit',
     python,
     args: [files('test_settings_fit.py')],
