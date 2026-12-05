@@ -4045,6 +4045,10 @@ class TestGtkDialogButtons(SessionTestCase):
         finally:
             del sys.path[:2]
         self.make = make_app_theme
+        from PIL import Image
+        self.home.mkdir(parents=True, exist_ok=True)
+        for state in ("normal", "pressed", "disabled", "default", "default_pressed"):
+            Image.new("RGBA", (48, 22), "white").save(self.home / self.BUTTON[state])
 
     def rules(self, controls):
         css, _ = self.make.gtk_css({"controls": controls}, self.home, "gtk-3.0")

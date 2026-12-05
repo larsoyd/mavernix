@@ -749,8 +749,21 @@ def middle_name(file_name):
     return f"{stem}-middle.{extension}"
 
 
+def padded(image, border):
+    """`image` with its outermost rows and columns repeated `border` more times."""
+    for _ in range(2):
+        width, height = image.size
+        wide = Image.new(image.mode, (width + 2 * border, height))
+        wide.paste(image.crop((0, 0, 1, height)).resize((border, height), Image.NEAREST), (0, 0))
+        wide.paste(image, (border, 0))
+        wide.paste(image.crop((width - 1, 0, width, height)).resize((border, height), Image.NEAREST),
+                   (width + border, 0))
+        image = wide.transpose(Image.Transpose.TRANSPOSE)
+    return image
+
+
 def cut_middles(assets_directory, middles):
-    """Cuts the middle out of stretching pictures, at both densities.
+    """Cuts the middle out of stretching pictures, at both densities, one edge pixel wider all round.
 
     `middles` is a list of (file name, [top, right, bottom, left]).
     """
@@ -764,7 +777,16 @@ def cut_middles(assets_directory, middles):
             box = (left * density, top * density,
                    image.width - right * density, image.height - bottom * density)
             middle_stem = middle_name(file_name).rpartition(".")[0]
-            image.crop(box).save(assets_directory / f"{middle_stem}{suffix}.{extension}")
+            padded(image.crop(box), density).save(assets_directory / f"{middle_stem}{suffix}.{extension}")
+
+
+def steady(selector):
+    """The selector also under the pointer and in an inactive window, states the theme draws no picture for.
+
+    Every rule gets the same extra states, so ours keep their order among themselves.
+    """
+    return ", ".join(part + state for part in selector.split(", ")
+                     for state in ("", ":hover", ":backdrop", ":backdrop:hover"))
 
 
 def button_look(fill, picture, width, height):
@@ -946,7 +968,7 @@ def gtk_css(theme, theme_directory, version):
 
     if "window_color" in controls:
         lines += [
-            f"window, dialog, .background {{ background-color: {controls['window_color']}; }}",
+            f"{steady('window, dialog, .background')} {{ background-color: {controls['window_color']}; }}",
             "",
         ]
 
@@ -964,17 +986,21 @@ def gtk_css(theme, theme_directory, version):
         """A rule that draws a node as a picture with fixed edge strips.
 
         GTK 3 ignores border-image's "fill", so the middle is cut out as a
-        picture of its own and stretched as the background.
+        picture of its own and stretched as the background. GTK 3 fades the
+        outer half pixel of a stretched picture, so the middle carries a
+        spare pixel all round that the clip cuts off.
         """
         top, right, bottom, left = slice_edges
         edges = f"{top} {right} {bottom} {left}"
         widths = f"{top}px {right}px {bottom}px {left}px"
         name = Path(file_name).name
         middles.append((name, slice_edges))
+        width, height = Image.open(theme_directory / file_name).size
+        middle_width, middle_height = width - left - right, height - top - bottom
         return [
-            f"{selector} {{",
-            f"  background: {gtk_picture(version, middle_name(name))} no-repeat;",
-            "  background-size: 100% 100%;",
+            f"{steady(selector)} {{",
+            f"  background: {gtk_picture(version, middle_name(name))} center"
+            f" / {100 * (middle_width + 2) / middle_width:g}% {100 * (middle_height + 2) / middle_height:g}% no-repeat;",
             "  background-origin: padding-box;",
             "  background-clip: padding-box;",
             "  box-shadow: none;",
@@ -1025,13 +1051,14 @@ def gtk_css(theme, theme_directory, version):
         fill_width, fill_height = picture_size(progress_bar["fill"])
         top, right, bottom, left = progress_bar["track_slice"]
         # Horizontal bars only: the pictures are not turned for upright ones.
-        lines += stretching_rule("progressbar.horizontal trough", progress_bar["track"],
+        # stock names the full node path, and a shorter selector loses to it in GTK 4
+        lines += stretching_rule("progressbar.horizontal > trough", progress_bar["track"],
                                  progress_bar["track_slice"],
                                  [f"min-height: {track_height - top - bottom}px;", "padding: 0;"])
         if not progress_bar.get("shows_percentage", True):
             lines += ["progressbar text { opacity: 0; }", ""]
         lines += [
-            "progressbar.horizontal progress {",
+            f"{steady('progressbar.horizontal > trough > progress')} {{",
             f"  background: {gtk_picture(version, Path(progress_bar['fill']).name)} repeat-x;",
             f"  background-size: {fill_width}px {fill_height}px;",
             f"  min-height: {fill_height}px;",
@@ -1047,16 +1074,18 @@ def gtk_css(theme, theme_directory, version):
     if slider is not None:
         track_height = picture_size(slider["track"])[1]
         top, right, bottom, left = slider["track_slice"]
+        # GTK 3 puts a contents node between the scale and its trough
         lines += stretching_rule("scale.horizontal trough", slider["track"], slider["track_slice"],
                                  [f"min-height: {track_height - top - bottom}px;", "margin: 0;"])
         # The part of the groove before the knob has no look of its own.
-        lines += ["scale.horizontal highlight { background: none; border: none; }", ""]
+        lines += [f"{steady('scale.horizontal trough > highlight')} {{ background: none; border: none; margin: 0; }}",
+                  ""]
 
         def thumb_rule(selector, key):
             width, height = picture_size(slider["thumb"])
             name = Path(slider.get(key, slider["thumb"])).name
             return [
-                f"{selector} {{",
+                f"{steady(selector)} {{",
                 f"  background: {gtk_picture(version, name)} center / {width}px {height}px no-repeat;",
                 f"  min-width: {width}px;",
                 f"  min-height: {height}px;",
@@ -1068,9 +1097,9 @@ def gtk_css(theme, theme_directory, version):
                 "",
             ]
 
-        lines += thumb_rule("scale slider", "thumb")
-        lines += thumb_rule("scale slider:active", "thumb_pressed")
-        lines += thumb_rule("scale slider:disabled", "thumb_disabled")
+        lines += thumb_rule("scale trough > slider", "thumb")
+        lines += thumb_rule("scale trough > slider:active", "thumb_pressed")
+        lines += thumb_rule("scale trough > slider:disabled", "thumb_disabled")
 
     tool_bar = controls.get("tool_bar")
     if tool_bar is not None:
@@ -1123,7 +1152,7 @@ def gtk_css(theme, theme_directory, version):
             "default_pressed")
         # stock paints these red in rules that outrank the plain button's
         warning = "button.text-button.destructive-action"
-        lines += stretching_rule(f"{warning}, {warning}:hover, {warning}:backdrop", button["normal"], button["slice"],
+        lines += stretching_rule(warning, button["normal"], button["slice"],
                                  ["padding: 0;", f"color: {controls.get('text_color', '#000000')};", "text-shadow: none;"])
         lines += button_rule(f"{warning}:active", "pressed")
         # stock joins an alert's buttons into one strip, which cuts the pictures
@@ -1144,7 +1173,7 @@ def gtk_css(theme, theme_directory, version):
         def indicator_rule(selector, states, state):
             name = Path(states.get(state, states["normal"])).name
             return [
-                f"{selector} {{",
+                f"{steady(selector)} {{",
                 "  background: none; border: none; box-shadow: none;",
                 f"  min-width: {width}px; min-height: {height}px;",
                 f"  -gtk-icon-source: {gtk_picture(version, name)};",
