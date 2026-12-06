@@ -85,6 +85,55 @@ class TestIconFit : public QObject
         expect_centred(fit, box, 128);
     }
 
+    // a body with a thin arm off one side, like a logo with a handle
+    static QRect lopsided(QImage& image, int arm_left)
+    {
+        solid(image, QRect(70, 40, 40, 40));
+        solid(image, QRect(arm_left, 58, 70 - arm_left, 4));
+        return QRect(arm_left, 40, 110 - arm_left, 40);
+    }
+
+    static double weight_x(const QImage& image)
+    {
+        double sum = 0;
+        qint64 count = 0;
+        for (int y = 0; y < image.height(); y++)
+        {
+            for (int x = 0; x < image.width(); x++)
+            {
+                if (qAlpha(image.pixel(x, y)) >= 128)
+                {
+                    sum += x + 0.5;
+                    count++;
+                }
+            }
+        }
+        return sum / count;
+    }
+
+    void lopsided_art_centres_its_weight()
+    {
+        QImage image = canvas(128);
+        const QRect box = lopsided(image, 40);
+        const IconFit fit = fit_icon(image, 128);
+        expect_near(fit.corner.x() + weight_x(image) * fit.scale, 64, "weight x");
+        expect_near(placed(fit, box).center().y(), 63, "centre y");
+    }
+
+    void lopsided_wide_art_stays_on_its_square()
+    {
+        QImage image = canvas(128);
+        const QRect box = lopsided(image, 0);
+        const IconFit fit = fit_icon(image, 128);
+        const QRectF at = placed(fit, box);
+        if (at.left() < -0.01 || at.right() > 128.01)
+        {
+            QFAIL(qPrintable(QStringLiteral("art left=%1 right=%2 square=128").arg(at.left()).arg(at.right())));
+        }
+        expect_near(at.left(), 0, "arm on the edge");
+        expect_near(fit.corner.x() + weight_x(image) * fit.scale, 64, "weight x");
+    }
+
     void longest_side_decides()
     {
         QImage image = canvas(128);
