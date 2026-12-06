@@ -21,6 +21,7 @@ IconFit fit_icon(const QImage& drawn, int side)
     const QImage image = drawn.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QRect art;
     qint64 covered = 0;
+    double sum_x = 0;
     for (int y = 0; y < image.height(); y++)
     {
         const QRgb* row = reinterpret_cast<const QRgb*>(image.constScanLine(y));
@@ -30,6 +31,7 @@ IconFit fit_icon(const QImage& drawn, int side)
             {
                 art |= QRect(x, y, 1, 1);
                 covered++;
+                sum_x += x + 0.5;
             }
         }
     }
@@ -44,8 +46,11 @@ IconFit fit_icon(const QImage& drawn, int side)
     {
         scale *= std::sqrt(most_cover / cover);
     }
+    // the light under a tile marks its middle, so the art's weight goes there and not its box
+    const double weight_x = sum_x / covered;
+    const double reach = qMax(weight_x - art.x(), art.x() + art.width() - weight_x);
+    scale = qMin(scale, side / 2.0 / reach);
     scale = qMin(scale, qMin(most_growth, most_drawn_side / side));
-    const double middle_x = art.x() + art.width() / 2.0;
     const double middle_y = art.y() + art.height() / 2.0;
-    return {scale, QPointF(side / 2.0 - middle_x * scale, side * middle_height - middle_y * scale)};
+    return {scale, QPointF(side / 2.0 - weight_x * scale, side * middle_height - middle_y * scale)};
 }
