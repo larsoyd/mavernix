@@ -38,7 +38,7 @@ class IconCache(unittest.TestCase):
         self.runtime.mkdir(mode=0o700)
         self.environment = {key: value for key, value in os.environ.items() if key != "WAYLAND_DISPLAY"}
         self.environment.update({"HOME": str(root), "XDG_DATA_HOME": str(self.data),
-                                 "XDG_RUNTIME_DIR": str(self.runtime)})
+                                 "XDG_CONFIG_HOME": str(root / "config"), "XDG_RUNTIME_DIR": str(self.runtime)})
         for size in ("16x16", "48x48"):
             self.icon(size, "almanac")
         self.entry("almanac.desktop", "Icon=almanac\n")
@@ -177,6 +177,27 @@ class IconCache(unittest.TestCase):
         self.assertEqual(untouched.read_text(), untouched_text)
         self.assertEqual([path.name for path in self.applications.rglob(".*")], [])
         self.assert_cache_in_use()
+
+    def test_desktop_launchers_follow_too(self):
+        self.icon("48x48", WINE_NAME)
+        config = Path(self.folder.name) / "config"
+        config.mkdir()
+        (config / "user-dirs.dirs").write_text('# written by xdg-user-dirs-update\nXDG_DESKTOP_DIR="$HOME/Skrivebord"\n')
+        launcher = Path(self.folder.name) / "Skrivebord" / "FL Cloud Plugins.desktop"
+        launcher.parent.mkdir()
+        launcher.write_text(f"[Desktop Entry]\nType=Application\nIcon={WINE_NAME}\n")
+        result = self.keep("once")
+        self.assertIn("renamed=1 entries=1", result.stderr)
+        self.assertIn("Icon=2315_FL-Cloud-Plugins.0\n", launcher.read_text())
+
+    def test_desktop_folder_without_user_dirs_is_the_home_desktop(self):
+        self.icon("48x48", WINE_NAME)
+        launcher = Path(self.folder.name) / "Desktop" / "FL Cloud Plugins.desktop"
+        launcher.parent.mkdir()
+        launcher.write_text(f"[Desktop Entry]\nType=Application\nIcon={WINE_NAME}\n")
+        result = self.keep("once")
+        self.assertIn("renamed=1 entries=1", result.stderr)
+        self.assertIn("Icon=2315_FL-Cloud-Plugins.0\n", launcher.read_text())
 
     def test_stale_cache_rebuilt_current_left_alone(self):
         self.build_cache_now()
