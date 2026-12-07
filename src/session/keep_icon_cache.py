@@ -84,10 +84,31 @@ def rename_uncacheable(folder):
     return renamed
 
 
-def point_entries(applications, renamed):
+def desktop_folder():
+    """XDG_DESKTOP_DIR from user-dirs.dirs, read as xdg-user-dirs writes it."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    try:
+        lines = (config / "user-dirs.dirs").read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        lines = []
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == "XDG_DESKTOP_DIR":
+            value = value.strip().strip('"').replace("$HOME", str(Path.home()))
+            return Path.home() / value
+    return Path.home() / "Desktop"
+
+
+def entries():
+    """The user's desktop entries, Wine's included, and the launchers on the desktop."""
+    yield from (data_home() / "applications").rglob("*.desktop")
+    yield from desktop_folder().glob("*.desktop")
+
+
+def point_entries(renamed):
     """Desktop entries whose Icon= named a renamed icon, now naming the new one."""
     changed = []
-    for entry in applications.rglob("*.desktop"):
+    for entry in entries():
         try:
             with open(entry, newline="") as file:
                 lines = file.read().splitlines(keepends=True)
@@ -140,16 +161,16 @@ def keep(folder, renames):
         return True
     started = time.monotonic()
     renamed = rename_uncacheable(folder) if renames else {}
-    entries = point_entries(data_home() / "applications", renamed) if renamed else []
+    pointed = point_entries(renamed) if renamed else []
     problem = rebuild(folder)
     took_ms = round((time.monotonic() - started) * 1000)
     for old, new in sorted(renamed.items()):
         say(f"renamed old={old!r} new={new!r}")
     if problem is not None:
-        say(f"action=failed folder={folder} renamed={len(renamed)} entries={len(entries)} ms={took_ms} "
+        say(f"action=failed folder={folder} renamed={len(renamed)} entries={len(pointed)} ms={took_ms} "
             f"reason={problem!r}")
         return False
-    say(f"action=rebuilt folder={folder} renamed={len(renamed)} entries={len(entries)} ms={took_ms}")
+    say(f"action=rebuilt folder={folder} renamed={len(renamed)} entries={len(pointed)} ms={took_ms}")
     return True
 
 
