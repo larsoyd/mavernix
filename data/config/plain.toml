@@ -391,6 +391,13 @@ kde_file_dialog = true
 # stylesheets and patches it again after Steam updates.
 window_buttons = false
 
+[nvidia]
+# On NVIDIA, keep the compositor and Xwayland from collecting GPU job timings
+# the driver never reads back, which grow by gigabytes over days. Programs
+# keep the driver's default. False gives both the default back from the next
+# login.
+stop_compositor_job_timing = true
+
 [games]
 # Windows that get the function keys among the shortcuts, such as F3, even
 # when not full screen, by app id. X11 programs and Steam and Lutris games

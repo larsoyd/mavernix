@@ -2930,6 +2930,86 @@ wait $shell || true
         self.link_settings(environment={"DESKTOP_NESTED": "1"})
         self.assertFalse((self.home / ".config" / "qt6ct" / "qt6ct.conf").exists())
 
+    def link_driver_profile(self, nvidia=True, **options):
+        version = self.home / "nvidia-version"
+        self.home.mkdir(parents=True, exist_ok=True)
+        if nvidia:
+            version.write_text("NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  620.73.04  Release Build\n")
+        setup = (f"session_dir={shlex.quote(str(SESSION_SOURCE_DIR))}\n"
+                 f"nvidia_version_file={shlex.quote(str(version))}\nlink_driver_profile")
+        (self.home / "state").mkdir(parents=True, exist_ok=True)
+        return self.session_functions("link_driver_profile", setup=setup, **options)
+
+    def driver_profile_link(self):
+        return self.home / ".nv" / "nvidia-application-profiles-rc.d" / "mavernix-compositor"
+
+    def test_the_driver_profile_link_points_at_the_sessions_profile(self):
+        done = self.link_driver_profile()
+        link = self.driver_profile_link()
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(link.resolve(), (SESSION_SOURCE_DIR / "nvidia" / "compositor-profile").resolve())
+        self.assertIn("[driver_profile] state=on nvidia=620.73.04", done.stderr)
+
+    def test_without_the_nvidia_driver_there_is_no_driver_profile(self):
+        done = self.link_driver_profile(nvidia=False)
+        self.assertFalse((self.home / ".nv").exists())
+        self.assertIn("[driver_profile] state=off reason=no_nvidia", done.stderr)
+
+    def test_turning_the_setting_off_takes_the_driver_profile_away_at_the_next_login(self):
+        self.link_driver_profile()
+        done = self.link_driver_profile(qt_theme="no")
+        self.assertFalse(self.driver_profile_link().is_symlink())
+        self.assertFalse(self.driver_profile_link().exists())
+        self.assertIn("[driver_profile] state=off reason=setting", done.stderr)
+
+    def test_moving_to_another_gpu_takes_the_driver_profile_away(self):
+        self.link_driver_profile()
+        (self.home / "nvidia-version").unlink()
+        self.link_driver_profile(nvidia=False)
+        self.assertFalse(self.driver_profile_link().is_symlink())
+
+    def test_turning_the_setting_off_leaves_a_driver_profile_link_of_the_users_own(self):
+        own = self.driver_profile_link()
+        own.parent.mkdir(parents=True)
+        mine = self.home / "mine"
+        mine.write_text("{}")
+        own.symlink_to(mine)
+        self.link_driver_profile(qt_theme="no")
+        self.assertEqual(own.resolve(), mine.resolve())
+
+    def test_the_shipped_config_turns_the_driver_profile_on(self):
+        with open(CONFIG_DIR / "plain.toml", "rb") as f:
+            self.assertIs(tomllib.load(f)["nvidia"]["stop_compositor_job_timing"], True)
+        source = (SESSION_SOURCE_DIR / "configure-desktop").read_text()
+        self.assertIn("config_flag nvidia stop_compositor_job_timing yes", source)
+
+    def test_the_driver_profile_turns_off_gpu_job_logging_for_the_compositor_and_xwayland_alone(self):
+        profile = json.loads((SESSION_SOURCE_DIR / "nvidia" / "compositor-profile").read_text())
+        names = {rule["profile"] for rule in profile["rules"]}
+        self.assertEqual(sorted((rule["pattern"]["feature"], rule["pattern"]["matches"]) for rule in profile["rules"]),
+                         [("procname", "Xwayland"), ("procname", "wayfire")])
+        self.assertEqual({p["name"] for p in profile["profiles"]}, names)
+        for p in profile["profiles"]:
+            self.assertEqual(p["settings"], [{"key": "GL4718a5", "value": 0}])
+
+    def test_a_driver_profile_of_the_users_own_stays_and_is_named(self):
+        own = self.driver_profile_link()
+        own.parent.mkdir(parents=True)
+        own.write_text("mine")
+        done = self.link_driver_profile()
+        self.assertEqual(own.read_text(), "mine")
+        self.assertFalse(own.is_symlink())
+        self.assertIn(str(own), done.stderr)
+
+    def test_a_nested_desktop_leaves_the_users_driver_profiles_alone(self):
+        self.link_driver_profile(environment={"DESKTOP_NESTED": "1"})
+        self.assertFalse((self.home / ".nv").exists())
+
+    def test_login_links_the_driver_profile_before_the_compositor_starts(self):
+        source = (SESSION_SOURCE_DIR / "configure-desktop").read_text()
+        everything = re.search(r"^configure_everything\(\) \{.*?^\}", source, re.M | re.S).group(0)
+        self.assertIn("link_driver_profile", everything)
+
     def linked_mozilla_profile(self, **options):
         self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
         profile = self.home / ".config/thunderbird/abc"

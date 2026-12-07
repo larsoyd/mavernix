@@ -1,0 +1,9 @@
+{
+    "rules": [
+        { "pattern": { "feature": "procname", "matches": "wayfire" }, "profile": "mavernix-compositor" },
+        { "pattern": { "feature": "procname", "matches": "Xwayland" }, "profile": "mavernix-compositor" }
+    ],
+    "profiles": [
+        { "name": "mavernix-compositor", "settings": [ { "key": "GL4718a5", "value": 0 } ] }
+    ]
+}
