@@ -37,6 +37,8 @@ kwindowsystem = dependency('KF6WindowSystem')
 qt_quick = dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick'])
 qt_widgets = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'DBus', 'Network'])
 qt_test = dependency('qt6', modules: ['Core', 'Gui', 'Test'])
+# loaded at run time so ddcutil stays optional for users
+ddcutil_headers = dependency('ddcutil', version: '>=2.1.0').partial_dependency(compile_args: true, includes: true)
 
 subdir('src/shell')
 subdir('src/compositor')
