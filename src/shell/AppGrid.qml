@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
+import "AppGridGroups.js" as AppGridGroups
 import "AppGridLayout.js" as AppGridLayout
 import "ApplicationMatch.js" as ApplicationMatch
 import "ApplicationName.js" as ApplicationName
@@ -66,7 +67,7 @@ PanelWindow {
     signal dragGivenUp()
     property var draggedEntry: null
     readonly property int draggedPage:
-        draggedEntry !== null ? Math.floor(applications.indexOf(draggedEntry) / perPage) : -1
+        draggedEntry !== null ? Math.floor(items.indexOf(draggedEntry) / perPage) : -1
 
     function toggle() {
         if (open) {
@@ -74,6 +75,7 @@ PanelWindow {
         } else {
             searchField.text = ""
             jumpToPage(0)
+            shutFolder()
             open = true
         }
     }
@@ -192,6 +194,15 @@ PanelWindow {
         return list.map(found => found.entry)
     }
 
+    // what the pages hold: the programs, or with [app_grid] categories on and
+    // nothing searched for, the loose ones then a folder per category
+    readonly property bool inFolders: grid.choices?.value("app_grid", "categories") === true
+                                      && searchField.text.trim() === ""
+    readonly property var items: inFolders
+        ? AppGridGroups.arranged(applications, words.folders ?? AppGridGroups.standardFolders, Math.max(1, rows - 1) * columns,
+                                 words.more_title ?? "%1 (Other)")
+        : applications
+
     // icons and the spaces between them follow the screen's size
     // and keep clear of the dock when it stands on this screen
     FontMetrics {
@@ -209,7 +220,7 @@ PanelWindow {
     readonly property int columns: looks.columns ?? 6
     readonly property int rows: fit.rows
     readonly property int perPage: columns * rows
-    readonly property int pageCount: Math.max(1, Math.ceil(applications.length / perPage))
+    readonly property int pageCount: Math.max(1, Math.ceil(items.length / perPage))
     onPageCountChanged: jumpToPage(Math.min(page, pageCount - 1))
 
     // --- Which page is shown --------------------------------------------------
@@ -248,6 +259,83 @@ PanelWindow {
     // go two pages.
     function turnPage(by) {
         slideToPage((slide.running ? slide.to : page) + by)
+    }
+
+    // --- An open folder ----------------------------------------------------------
+
+    // kept by key since a rescan makes new entries and so new folders
+
+    property string openKey: ""
+    readonly property int openIndex: openKey === "" ? -1 : items.findIndex(item => item.folder && item.key === openKey)
+    readonly property var openFolder: openIndex >= 0 ? items[openIndex] : null
+    readonly property int folderPage: Math.floor(openIndex / perPage)
+    readonly property int folderRow: Math.floor((openIndex % perPage) / columns)
+    readonly property int folderColumn: openIndex % columns
+    readonly property var folderPlace: openFolder === null ? null
+        : AppGridLayout.folderBand(fit.gridTop, fit.rowPitch, rows, folderRow,
+                                   Math.ceil(openFolder.entries.length / columns))
+    // 0 shut to 1 open, and while closing the band is emptied first
+    property real folderOpening: 0
+    property bool folderClosing: false
+    readonly property real fadedOpacity: looks.folder?.faded_opacity ?? 0.2
+
+    // { kind: "none" | "slide", duration_ms }, 0.25 s as Launchpad's when the theme says nothing
+    readonly property var folderMotion: (theme.animation ?? ({})).app_grid_folder ?? ({ kind: "slide" })
+    NumberAnimation {
+        id: folderSlide
+        target: grid
+        property: "folderOpening"
+        duration: grid.folderMotion.kind === "none" ? 0 : (grid.folderMotion.duration_ms ?? 250)
+        easing.type: Easing.InOutQuad
+        onFinished: {
+            if (grid.folderClosing) {
+                grid.shutFolder()
+            }
+        }
+    }
+
+    function openFolderAt(key) {
+        folderSlide.stop()
+        folderClosing = false
+        openKey = key
+        folderSlide.to = 1
+        folderSlide.start()
+    }
+
+    function closeFolder() {
+        if (openKey === "" || folderClosing) {
+            return
+        }
+        folderSlide.stop()
+        folderClosing = true
+        folderSlide.to = 0
+        folderSlide.start()
+    }
+
+    function shutFolder() {
+        folderSlide.stop()
+        folderClosing = false
+        folderOpening = 0
+        openKey = ""
+    }
+    // gone with the setting, a search or the last of its programs, and shut
+    // after the change, as shutting it inside would feed openIndex back to itself
+    onOpenFolderChanged: {
+        if (openFolder === null && openKey !== "") {
+            Qt.callLater(() => {
+                if (grid.openFolder === null) {
+                    grid.shutFolder()
+                }
+            })
+        }
+    }
+
+    // how far a row of a page moves while a folder is open on it
+    function rowMove(pageIndex, row) {
+        if (folderPlace === null || pageIndex !== folderPage) {
+            return 0
+        }
+        return Math.round((row <= folderRow ? -folderPlace.shift : folderPlace.lower) * folderOpening)
     }
 
     // --- Pulling the strip by hand ---------------------------------------------
@@ -440,129 +528,56 @@ PanelWindow {
                         asynchronous: distance >= 0.5
                         visible: distance < 1
 
+                        // cut at the page's foot, which rows pushed down by a folder go past
                         sourceComponent: Item {
+                            height: grid.fit.gridTop + grid.rows * grid.fit.rowPitch
+                            width: parent?.width ?? 0
+                            clip: grid.openFolder !== null
+
                             Repeater {
-                                model: grid.applications.slice(page.index * grid.perPage,
-                                                               (page.index + 1) * grid.perPage)
+                                model: grid.items.slice(page.index * grid.perPage, (page.index + 1) * grid.perPage)
 
                                 Item {
-                                    id: cell
+                                    id: slot
 
                                     required property var modelData
                                     required property int index
 
                                     readonly property int column: index % grid.columns
                                     readonly property int row: Math.floor(index / grid.columns)
-                                    readonly property real iconSize: grid.fit.iconSize
-                                    // from the icon's top to its name's baseline
-                                    readonly property real labelBaseline: iconSize + grid.labelGap
+                                    readonly property bool isFolder: modelData.folder === true
+                                    readonly property bool isOpen: isFolder && modelData.key === grid.openKey
 
                                     width: grid.fit.columnPitch
                                     height: grid.fit.rowPitch
                                     x: grid.fit.side + column * width
-                                    y: grid.fit.firstIconTop + row * height
-
-                                    Image {
-                                        id: icon
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: cell.iconSize
-                                        height: cell.iconSize
-                                        sourceSize: Qt.size(width, height)
-                                        // Off the main thread: there is one for every program.
-                                        // (Not Quickshell's stand-ins; see FolderGridCell.)
-                                        asynchronous: !source.toString().startsWith("image://icon/")
-                                        source: grid.iconFor(cell.modelData)
-                                        opacity: press.dragging ? 0.3 : (press.pressed ? 0.6 : 1)
-
-                                        // Counted in grid.iconsWaiting while on the page shown.
-                                        readonly property bool waiting: page.distance < 0.5 && status === Image.Loading
-                                        onWaitingChanged: grid.iconsWaiting += waiting ? 1 : -1
-                                        Component.onCompleted: {
-                                            if (waiting) {
-                                                grid.iconsWaiting += 1
-                                            }
-                                        }
-                                        Component.onDestruction: {
-                                            if (waiting) {
-                                                grid.iconsWaiting -= 1
-                                            }
-                                        }
+                                    y: grid.fit.firstIconTop + row * height + grid.rowMove(page.index, row)
+                                    // Launchpad fades the rest to grey as well as down
+                                    readonly property bool faded: grid.openFolder !== null && !isOpen
+                                    opacity: faded ? 1 - (1 - grid.fadedOpacity) * grid.folderOpening : 1
+                                    layer.enabled: faded
+                                    layer.effect: MultiEffect {
+                                        saturation: -grid.folderOpening
                                     }
 
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: parent.width - 8
-                                        horizontalAlignment: Text.AlignHCenter
-                                        elide: Text.ElideRight
-                                        // Placed by its baseline.
-                                        y: cell.labelBaseline - baselineOffset
-                                        text: ApplicationName.of(cell.modelData, grid.choices)
-                                        color: ThemeValues.color(grid.looks.label_color ?? "#ffffff")
-                                        font.family: grid.theme.fonts.app_grid_label.family
-                                        font.pixelSize: grid.theme.fonts.app_grid_label.size
-                                        font.bold: grid.theme.fonts.app_grid_label.bold ?? false
-                                        style: grid.looks.label_shadow_color !== undefined ? Text.Raised : Text.Normal
-                                        styleColor: ThemeValues.color(grid.looks.label_shadow_color ?? "#00000000")
+                                    Loader {
+                                        sourceComponent: slot.isFolder ? folderTile : programCell
                                     }
-
-                                    MouseArea {
-                                        id: press
-                                        // The icon and its name, not the whole cell: between
-                                        // icons a press means "close".
-                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: cell.iconSize + 24
-                                        height: cell.labelBaseline + 6
-
-                                        readonly property real dragStartDistance: 8
-                                        property real pressedX: 0
-                                        property real pressedY: 0
-                                        readonly property bool dragging: grid.draggedEntry === cell.modelData
-                                        // The press that ended a drag is not a click.
-                                        property bool wasDragged: false
-
-                                        onPressed: mouse => {
-                                            pressedX = mouse.x
-                                            pressedY = mouse.y
-                                            wasDragged = false
-                                            if (mouse.button === Qt.RightButton) {
-                                                const point = mapToItem(null, mouse.x, mouse.y)
-                                                grid.openMenu(cell.modelData, point.x, point.y)
-                                            }
+                                    Component {
+                                        id: programCell
+                                        AppGridCell {
+                                            appGrid: grid
+                                            entry: slot.modelData
+                                            counted: page.distance < 0.5
                                         }
-                                        onPositionChanged: mouse => {
-                                            if (!pressed) {
-                                                return
-                                            }
-                                            if (!dragging
-                                            && Math.hypot(mouse.x - pressedX, mouse.y - pressedY) < dragStartDistance) {
-                                                return
-                                            }
-                                            grid.draggedEntry = cell.modelData
-                                            wasDragged = true
-                                            // The grid's window covers the screen, so a
-                                            // place in it is a place on the screen.
-                                            const point = mapToItem(null, mouse.x, mouse.y)
-                                            grid.dragMoved(cell.modelData, icon.source, point.x, point.y)
-                                        }
-                                        onReleased: {
-                                            if (dragging) {
-                                                grid.draggedEntry = null
-                                                grid.dragEnded()
-                                            }
-                                        }
-                                        onCanceled: {
-                                            if (dragging) {
-                                                grid.draggedEntry = null
-                                                grid.dragGivenUp()
-                                            }
-                                        }
-                                        onClicked: mouse => {
-                                            if (wasDragged || mouse.button === Qt.RightButton) {
-                                                return
-                                            }
-                                            StartProgram.start(Quickshell, cell.modelData, null)
-                                            grid.close()
+                                    }
+                                    Component {
+                                        id: folderTile
+                                        AppGridFolderTile {
+                                            appGrid: grid
+                                            folder: slot.modelData
+                                            labelOpacity: slot.isOpen ? 0 : 1
+                                            onClicked: grid.openFolderAt(slot.modelData.key)
                                         }
                                     }
                                 }
@@ -570,6 +585,25 @@ PanelWindow {
                         }
                     }
                 }
+            }
+
+            // with a folder open a press or a turn outside its band only closes the folder
+            MouseArea {
+                anchors.fill: parent
+                visible: grid.openFolder !== null
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onPressed: grid.closeFolder()
+                onWheel: wheel => wheel.accepted = true
+            }
+
+            AppGridFolder {
+                anchors.fill: parent
+                appGrid: grid
+                folder: grid.openFolder ?? ({ title: "", entries: [] })
+                place: grid.folderPlace ?? ({ top: 0, height: 0, shift: 0, lower: 0, titleRoom: 0 })
+                opening: grid.openFolder !== null ? grid.folderOpening : 0
+                arrowX: grid.fit.side + (grid.folderColumn + 0.5) * grid.fit.columnPitch
+                contentShown: !grid.folderClosing
             }
 
             // --- The search field ---------------------------------------------
@@ -609,7 +643,9 @@ PanelWindow {
                     // The field has the keyboard for as long as the grid is
                     // up, so the grid's own keys are handled here.
                     Keys.onEscapePressed: {
-                        if (text !== "") {
+                        if (grid.openFolder !== null) {
+                            grid.closeFolder()
+                        } else if (text !== "") {
                             text = ""
                         } else {
                             grid.close()
@@ -623,8 +659,8 @@ PanelWindow {
                         }
                     }
                     Keys.onPressed: event => {
-                        // With text typed, the arrow keys move in the text.
-                        if (text !== "") {
+                        // typed text takes the arrow keys and an open folder holds the page
+                        if (text !== "" || grid.openFolder !== null) {
                             return
                         }
                         if (event.key === Qt.Key_Left) {
@@ -646,7 +682,7 @@ PanelWindow {
             // --- The page dots --------------------------------------------------
 
             Row {
-                visible: grid.pageCount > 1
+                visible: grid.pageCount > 1 && grid.openFolder === null
                 readonly property real dotSize: grid.dotLooks.size ?? 8
                 spacing: (grid.dotLooks.pitch ?? 16) - dotSize
                 x: Math.round((content.width - width) / 2)

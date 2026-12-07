@@ -28,6 +28,8 @@ QtObject {
     property bool shortcutsOffered: false
     // The user has given the dock a size of their own.
     property bool resizedByUser: false
+    // the app grid gathers programs into folders by category
+    property bool appGridCategories: false
     // Folders the dock's own menu offers to add ([{ label, kept }], see
     // Dock.qml, addableFolders); one already kept is greyed.
     property var addableFolders: []
@@ -48,6 +50,7 @@ QtObject {
     readonly property int clipboardSettingsId: 13
     readonly property int shortcutId: 14
     readonly property int hidingId: 15
+    readonly property int appGridCategoriesId: 16
     readonly property int positionBaseId: 700
     readonly property int minimizeIntoIconId: 20
     // Ranges of ids, kept in ascending order: the dock tests them from the
@@ -105,7 +108,12 @@ QtObject {
         if (place.custom?.folder !== undefined || dockFolders.isProgramFolder(place.custom)) {
             return forFolder(place.custom)
         }
-        return forProgram(place, tile)
+        const items = forProgram(place, tile)
+        if (place.custom?.shell === "app_grid") {
+            items.push(separator(), ticked(appGridCategoriesId, words.app_grid_categories ?? "Show categories as folders",
+                                           appGridCategories))
+        }
+        return items
     }
 
     // The dock's own menu, from a separator.

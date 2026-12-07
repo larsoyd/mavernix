@@ -294,6 +294,10 @@ kind = "slide"
 duration_ms = 300
 curve = "ease-out"
 
+[animation.app_grid_folder]   # overlays.md: "slide" or "none"
+kind = "slide"
+duration_ms = 250
+
 [animation.dock_folder]       # dock.md: "grow", "fade" or "none"
 kind = "grow"
 duration_ms = 200

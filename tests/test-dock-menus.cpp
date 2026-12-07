@@ -56,12 +56,26 @@ class TestDockMenus : public QObject
                           "  property DockMenus menus: DockMenus {\n"
                           "    config: ({ settings_command: [\"settings\"] })\n"
                           "    words: ({})\n"
-                          "    dockFolders: QtObject {}\n"
+                          "    dockFolders: QtObject {\n"
+                          "      function isClipboard(place) { return false }\n"
+                          "      function isProgramFolder(place) { return false }\n"
+                          "    }\n"
                           "  }\n"
                           "  function dockMenu(side, hides) {\n"
                           "    menus.side = side\n"
                           "    menus.hidesItself = hides\n"
                           "    return menus.forDock()\n"
+                          "  }\n"
+                          "  function gridMenu(folders) {\n"
+                          "    menus.appGridCategories = folders\n"
+                          "    const place = { isSeparator: false, isTrash: false, window: null,\n"
+                          "                    custom: { shell: \"app_grid\" }, listedAs: \"mavernix-app-grid\", kept: true }\n"
+                          "    return menus.forPlace(place, { windows: [], running: false, entry: null })\n"
+                          "  }\n"
+                          "  function programMenu() {\n"
+                          "    const place = { isSeparator: false, isTrash: false, window: null,\n"
+                          "                    custom: undefined, listedAs: \"foot\", kept: true }\n"
+                          "    return menus.forPlace(place, { windows: [], running: false, entry: null })\n"
                           "  }\n"
                           "}\n",
             QUrl());
@@ -94,6 +108,38 @@ class TestDockMenus : public QObject
                 QCOMPARE(item.value(QStringLiteral("id")).toInt(), id("positionBaseId") + number);
             }
         }
+    }
+
+    QVariantList gridMenu(bool folders)
+    {
+        QVariant result;
+        const bool called = QMetaObject::invokeMethod(
+            probe.get(), "gridMenu", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, folders));
+        return called ? result.toList() : QVariantList{};
+    }
+
+    // the tile keeps a program's menu and adds the switch that the Dock pane has too
+    void theAppGridsTileSwitchesItsFolders()
+    {
+        QCOMPARE(labels(gridMenu(false)), QStringList({QStringLiteral("Remove from dock"), QStringLiteral("-"),
+                                              QStringLiteral("Open"), QStringLiteral("-"),
+                                              QStringLiteral("Show categories as folders")}));
+        for (const bool folders : {false, true}) {
+            const QVariantMap item = labelled(gridMenu(folders), QStringLiteral("Show categories as folders"));
+            QCOMPARE(item.value(QStringLiteral("checkable")).toBool(), true);
+            QCOMPARE(item.value(QStringLiteral("checked")).toBool(), folders);
+            QCOMPARE(item.value(QStringLiteral("id")).toInt(), id("appGridCategoriesId"));
+        }
+    }
+
+    void anotherProgramsTileHasNoSuchSwitch()
+    {
+        QVERIFY(!gridMenu(true).isEmpty());
+        QVariant other;
+        const bool called = QMetaObject::invokeMethod(probe.get(), "programMenu", Q_RETURN_ARG(QVariant, other));
+        QVERIFY(called);
+        QVERIFY(labelled(other.toList(), QStringLiteral("Show categories as folders")).isEmpty());
+        QCOMPARE(labels(other.toList()).last(), QStringLiteral("Open"));
     }
 };
 

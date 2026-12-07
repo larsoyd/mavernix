@@ -921,3 +921,21 @@ themes = ["sea-lion"]
 import_brings = [
     "Pop-up buttons in programs get Mavericks' rounded left end.",
 ]
+
+# Folders in the app grid. Until a new import they draw a tile and band of their own.
+[[update]]
+revision = 50
+import_brings = [
+    "Folders in the app grid get Launchpad's folder tile and the edges and arrow of its open folder.",
+]
+
+[update.settings."app_grid.folder"]
+arrow_height = 21
+fill = "#00000040"
+line = "#ffffff59"
+title_size = 18
+faded_opacity = 0.2
+
+[update.settings."animation.app_grid_folder"]
+kind = "slide"
+duration_ms = 250
