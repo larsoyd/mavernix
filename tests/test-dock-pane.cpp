@@ -69,9 +69,8 @@ class TestDockPane : public QObject
 
     QCheckBox missing_check;
 
-    QCheckBox* outermost(QWidget& pane)
+    QCheckBox* check(QWidget& pane, const QString& words)
     {
-        const QString words = QStringLiteral("Put a side dock on the outermost display");
         for (QCheckBox* found : pane.findChildren<QCheckBox*>())
         {
             if (found->text() == words)
@@ -79,8 +78,18 @@ class TestDockPane : public QObject
                 return found;
             }
         }
-        QTest::qFail("no check reads the outermost display words", __FILE__, __LINE__);
+        QTest::qFail(qPrintable(QStringLiteral("no check reads \"%1\"").arg(words)), __FILE__, __LINE__);
         return &missing_check;
+    }
+
+    QCheckBox* outermost(QWidget& pane)
+    {
+        return check(pane, QStringLiteral("Put a side dock on the outermost display"));
+    }
+
+    QCheckBox* gridFolders(QWidget& pane)
+    {
+        return check(pane, QStringLiteral("Show categories as folders in the app grid"));
     }
 
     QSlider missing_slider;
@@ -220,6 +229,32 @@ class TestDockPane : public QObject
         QVERIFY2(reset.contains(QStringLiteral("dock.position")), qPrintable(reset.join(' ')));
         QVERIFY2(reset.contains(QStringLiteral("dock.side_screen")), qPrintable(reset.join(' ')));
         QVERIFY2(reset.contains(QStringLiteral("dock.side_icon_shadow")), qPrintable(reset.join(' ')));
+        QVERIFY2(reset.contains(QStringLiteral("app_grid.categories")), qPrintable(reset.join(' ')));
+    }
+
+    void theAppGridFoldersAreOffAtFirstAndTheCheckWritesThem()
+    {
+        start();
+        Choices choices;
+        DockPane pane(choices);
+        QCOMPARE(gridFolders(pane)->isChecked(), false);
+        gridFolders(pane)->click();
+        QCOMPARE(choices.value(QStringLiteral("app_grid"), QStringLiteral("categories")).toBool(), true);
+        gridFolders(pane)->click();
+        QCOMPARE(choices.value(QStringLiteral("app_grid"), QStringLiteral("categories")).toBool(), false);
+    }
+
+    // the app grid's dock tile switches them too, while this window is open
+    void theFoldersCheckFollowsTheFile()
+    {
+        start();
+        Choices choices;
+        DockPane pane(choices);
+        Choices other;
+        other.set(QStringLiteral("app_grid"), QStringLiteral("categories"), true);
+        QTRY_VERIFY_WITH_TIMEOUT(gridFolders(pane)->isChecked(), 3000);
+        other.set(QStringLiteral("app_grid"), QStringLiteral("categories"), false);
+        QTRY_VERIFY_WITH_TIMEOUT(!gridFolders(pane)->isChecked(), 3000);
     }
 };
 

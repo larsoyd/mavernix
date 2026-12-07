@@ -35,5 +35,6 @@ class DockPane : public QWidget
     QList<QRadioButton*> position_buttons;
     QCheckBox* side_outermost = nullptr;
     QWidget* side_shadow_row = nullptr;
+    QCheckBox* grid_folders = nullptr;
     QFileSystemWatcher* watcher = nullptr;
 };

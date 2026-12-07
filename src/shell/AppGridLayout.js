@@ -56,7 +56,23 @@ function fitted(screenWidth, height, dockRoom, nameHeight, columns, rows, larges
         columnPitch: columnPitch,
         rowPitch: shown.rowPitch,
         iconSize: iconSize,
+        gridTop: shown.top,
         firstIconTop: shown.top + shown.rowPitch - (padding + nameHeight + nameGap + iconSize),
         dotsAboveBottom: shown.dotsAboveBottom
     }
+}
+
+// an open folder's band starts this far into its folder's row and leaves this
+// much above its own first row for the title
+const bandOverlap = 20
+const bandTitleRoom = 30
+
+// the band under a folder on folderRow, shift lifts it and the rows above onto the page
+// and lower is how far the rows below go down
+function folderBand(gridTop, rowPitch, rows, folderRow, bandRows) {
+    const height = bandTitleRoom + bandRows * rowPitch
+    const below = gridTop + (folderRow + 1) * rowPitch - bandOverlap
+    const shift = Math.max(0, below + height - (gridTop + rows * rowPitch))
+    return { top: below - shift, height: height, shift: shift, lower: height - bandOverlap - shift,
+             titleRoom: bandTitleRoom }
 }

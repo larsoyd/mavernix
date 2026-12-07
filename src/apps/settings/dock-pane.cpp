@@ -116,6 +116,12 @@ DockPane::DockPane(Choices& choices, QWidget* parent) : QWidget(parent), choices
         [this](bool on) { this->choices.set(QStringLiteral("dock"), QStringLiteral("click_minimizes"), on); });
     form->addRow(QString(), click_minimizes);
 
+    grid_folders = new QCheckBox(word("app_grid_categories", "Show categories as folders in the app grid"));
+    grid_folders->setChecked(choices.value(QStringLiteral("app_grid"), QStringLiteral("categories")).toBool());
+    connect(grid_folders, &QCheckBox::toggled, this,
+        [this](bool on) { this->choices.set(QStringLiteral("app_grid"), QStringLiteral("categories"), on); });
+    form->addCheck(grid_folders);
+
     // Effects the original didn't have, or had otherwise; all off at first.
     // The compositor follows at once (the shell restarts for them).
     auto* reflections = new QCheckBox(word("dock_window_reflections", "Reflect windows in the Dock's glass"));
@@ -218,6 +224,8 @@ void DockPane::showCurrent()
         magnified_size->setValue(chosen_largest.toInt());
     }
     hides->setChecked(choices.current(QStringLiteral("dock"), QStringLiteral("autohide")).toBool());
+    const QSignalBlocker grid_folders_blocker(grid_folders);
+    grid_folders->setChecked(choices.current(QStringLiteral("app_grid"), QStringLiteral("categories")).toBool());
 }
 
 int DockPane::currentIconSize() const

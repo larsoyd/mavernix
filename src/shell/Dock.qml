@@ -1999,6 +1999,7 @@ PanelWindow {
         shortcutsOffered: DesktopShortcut.offered(dock.settings, dock.choices)
         addableFolders: dock.addableFolders
         resizedByUser: (dock.choices.changed.dock ?? ({})).icon_size !== undefined
+        appGridCategories: dock.choices.value("app_grid", "categories") === true
     }
 
     function openMenu(index) {
@@ -2112,6 +2113,8 @@ PanelWindow {
             choices.set("dock", "magnification", !magnificationWanted)
         } else if (id === menus.hidingId) {
             choices.set("dock", "autohide", !hidesItself)
+        } else if (id === menus.appGridCategoriesId) {
+            choices.set("app_grid", "categories", !menus.appGridCategories)
         } else if (id === menus.originalSizeId) {
             // Left out of the user's file, the size is the desktop's again.
             choices.set("dock", "icon_size", undefined)

@@ -253,6 +253,25 @@ color = "#ffffff"              # the current page's dot
 other_color = "#ffffff50"
 ```
 
+With categories shown as folders (Settings, Dock, or the grid's tile in the dock), a folder opens as a band across the screen under its row, with an arrow up to the folder. The rows above move up as far as the band needs, the rest fade, and `[animation.app_grid_folder]` sets how long that takes (`kind` "slide" or "none", `duration_ms`). Every key is optional. Without the pictures, the tile and the band's edges are drawn.
+
+```toml
+[app_grid.folder]
+tile = "images/folder.png"           # behind the folder's first nine icons
+top_edge = "images/band-top.png"     # tiled across the band's top, its light line on row top_line_row
+bottom_edge = "images/band-bottom.png"
+arrow = "images/band-arrow.png"      # centred on the folder, its line on row top_line_row as well
+top_line_row = 22
+bottom_line_row = 29
+arrow_height = 21                    # the arrow's fill reaches this far above the band
+fill = "#00000040"                   # the band, over the grid's backdrop
+line = "#ffffff59"                   # the drawn edges, without pictures
+tile_fill = "#00000050"              # the drawn tile, without a picture
+tile_rim = "#ffffffb0"
+title_size = 18                      # the folder's name over its programs, bold
+faded_opacity = 0.2                  # the other icons while a folder is open
+```
+
 The dock tile that opens the grid asks for the icon the config names for it. A theme can give its own picture for an icon name on tiles like that:
 
 ```toml

@@ -893,6 +893,10 @@ BANNER_SLICE = [0, 22, 0, 22]
 APP_GRID_PICTURES = {
     "search-background": "ectl_search_background.png",
     "search-icon": "ectl_search_loupe.png",
+    "folder": "ecsb_group.png",
+    "folder-top-edge": "ecsb_border_top.png",
+    "folder-bottom-edge": "ecsb_border_bottom.png",
+    "folder-arrow": "ecsb_arrow_top.png",
 }
 # The search field stretches sideways between round ends 13 wide.
 APP_GRID_SEARCH_SLICE = [0, 13, 0, 13]
@@ -1886,6 +1890,19 @@ pitch = 15
 color = "#ffffff"
 other_color = "#ffffff30"
 
+[app_grid.folder]
+tile = "images/app_grid/folder.png"
+top_edge = "images/app_grid/folder-top-edge.png"
+bottom_edge = "images/app_grid/folder-bottom-edge.png"
+arrow = "images/app_grid/folder-arrow.png"
+top_line_row = 22
+bottom_line_row = 29
+arrow_height = 21
+fill = "#00000040"
+line = "#ffffff59"
+title_size = 18
+faded_opacity = 0.2
+
 [window_overview]
 drawn_by = "shell"
 backdrop = {{ gradient = ["#46464e", "#37373d"] }}
@@ -2445,6 +2462,10 @@ close_duration_ms = 160
 kind = "slide"
 duration_ms = 490
 curve = "ease-out"
+
+[animation.app_grid_folder]
+kind = "slide"
+duration_ms = 250
 
 [animation.banner]
 arrive = {{ kind = "drop", duration_ms = 400, curve = "ease-out" }}

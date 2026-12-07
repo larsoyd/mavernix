@@ -447,6 +447,15 @@ hide_label = "Hide from the App Grid"
 # Desktop entry IDs the grid leaves out, such as "htop"; Settings, App
 # Icons shows them again.
 # hidden = []
+# Programs gathered into a folder per category, as Launchpad made a folder of
+# each folder in Applications. A program goes to the first of its categories
+# a folder lists, and one alone in its folder stays out of it.
+categories = false
+# The folders, in place of the shell's own Development, Education, Games,
+# Graphics, Internet, Office, Sound & Video, System and Utilities, e.g.
+# folders = [{ title = "Games", categories = ["Game"] }, { title = "Tools", categories = ["Utility", "System"] }]
+# A folder too full for the screen goes on in folders named so.
+more_title = "%1 (Other)"
 
 [notifications]
 clear_all_label = "Clear All"
@@ -548,6 +557,8 @@ more_in_file_manager = "%1 more"
 # The folder of all programs: its name when dragged in, and its last entry.
 programs_folder = "Programs"
 open_app_grid = "Open app grid"
+# the app grid tile's switch for [app_grid] categories
+app_grid_categories = "Show categories as folders"
 # The clipboard history as a stack in the dock ({ clipboard = true }).
 clipboard = "Clipboard"
 clipboard_empty = "No Copied Items"
@@ -884,6 +895,7 @@ dock_position_bottom = "Bottom"
 dock_position_right = "Right"
 dock_side_outermost = "Put a side dock on the outermost display"
 dock_click_minimizes = "Click the front program's icon to minimize its window"
+app_grid_categories = "Show categories as folders in the app grid"
 dock_window_reflections = "Reflect windows in the Dock's glass"
 dock_reflection_strength = "Reflections:"
 dock_reflection_faint = "Faint"

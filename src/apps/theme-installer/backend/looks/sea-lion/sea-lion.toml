@@ -187,6 +187,7 @@ view_as = "View content as"
 view_fan = "Fan"
 programs_folder = "Applications"
 open_app_grid = "Open App Grid"
+app_grid_categories = "Show Categories as Folders"
 
 [desktop_files.words]
 new_folder_name = "untitled folder"

@@ -262,6 +262,10 @@ To put a program on the desktop, right-click it in the dock or the app grid and 
 
 To take an application out of the app grid, right-click it there and choose Hide from the App Grid, or untick Show in the app grid in Settings, App Icons & Names. That's also where you bring it back. The search and the dock's Programs folder still list it. It's saved as `[app_grid] hidden = ["htop", ...]`, by desktop entry ID.
 
+The app grid can gather programs into a folder per category, the way Launchpad made a folder of each folder in Applications. Tick Show categories as folders in Settings, Dock, or right-click the grid's tile in the dock. Programs no folder takes come first, then the folders by name. A click opens a folder under its row, and Esc or a click outside closes it.
+
+A program goes to the first of its categories a folder lists, a folder of one program leaves it loose, and a full folder goes on in one named like "Utilities (Other)". It's saved as `[app_grid] categories = true`. `folders = [{ title = "Games", categories = ["Game"] }, ...]` replaces the folders, and `more_title = "%1 (Other)"` names the overflow.
+
 ## The icon theme
 
 Every theme brings an icon theme (its `[icons]` table, see [other applications](themes/other-applications.md#icons)). Settings, General, picks other ones from those installed, for example Papirus or Breeze: one for programs, and one for the dock, the menu bar and the rest of the desktop's own parts (the app grid, the program switcher, the search). So Dolphin can show Papirus while the dock keeps Sea Lion's icons. The lists mark the one you picked in Plasma (`~/.config/kdeglobals`) or GNOME (dconf), if it's installed, so you can find yours again. Each is saved by the icon theme's folder name:
