@@ -3,7 +3,7 @@
 #   meson test -C build
 
 test_sources = '..' / 'src'
-configure_file(input: 'fixtures/brightness-ddc.py', output: 'brightness-ddc.py', copy: true)
+fake_ddcutil = shared_module('fake-ddcutil', 'fixtures/fake-ddcutil.c', dependencies: ddcutil_headers)
 
 tests = {
     'snap-keys': {
@@ -211,7 +211,9 @@ tests = {
             qt.compile_moc(headers: test_sources / 'apps/settings/screen-arrangement.hpp', dependencies: qt_widgets),
         ],
         'include': test_sources / 'apps/settings',
-        'dependencies': [qt_widgets],
+        'dependencies': [qt_widgets, ddcutil_headers],
+        'env': {'FAKE_DDCUTIL': fake_ddcutil.full_path()},
+        'depends': [fake_ddcutil],
     },
     'screen-layout': {
         'sources': [test_sources / 'apps/settings/screen-layout.cpp'],
@@ -400,7 +402,8 @@ foreach name, test_parts : tests
         # The shipped themes, for the theme file's test.
         cpp_args: ['-DTHEMES_DIR="' + (meson.project_source_root() / 'data' / 'themes') + '"'],
     )
-    test(name, executable_file, env: {'QT_QPA_PLATFORM': 'offscreen'} + test_parts.get('env', {}))
+    test(name, executable_file, env: {'QT_QPA_PLATFORM': 'offscreen'} + test_parts.get('env', {}),
+        depends: test_parts.get('depends', []), timeout: test_parts.get('timeout', 30))
 endforeach
 
 quick_style_test = executable(
