@@ -641,6 +641,13 @@ test(
 )
 
 test(
+    'office-preview',
+    python,
+    args: [files('test_office_preview.py')],
+    timeout: 60,
+)
+
+test(
     'file-action',
     python,
     args: [files('test_file_action.py')],

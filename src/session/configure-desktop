@@ -449,6 +449,10 @@ enable_rom_previews() {
         "${XDG_STATE_HOME:-$HOME/.local/state}/mavernix/n64-previews-added"; then
         echo "configure-desktop: could not add the cartridge previews to Dolphin (message above); ROMs keep their plain icon." >&2
     fi
+    if ! python3 "$session_dir/office_preview.py" enable-in-dolphin "${XDG_CONFIG_HOME:-$HOME/.config}/dolphinrc" \
+        "${XDG_STATE_HOME:-$HOME/.local/state}/mavernix/office-previews-added"; then
+        echo "configure-desktop: could not add the office previews to Dolphin (message above); documents keep their plain icon." >&2
+    fi
 }
 
 # GIMP's stylesheet hides the GTK theme's window buttons, so it gets them from its own.
