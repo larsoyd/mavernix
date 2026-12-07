@@ -68,7 +68,7 @@ settings_parts = static_library(
         'compositor-call.cpp',
         moc_sources,
     ],
-    dependencies: [qt_widgets, dependency('qt6', modules: ['Concurrent']), gio],
+    dependencies: [qt_widgets, dependency('qt6', modules: ['Concurrent']), gio, ddcutil_headers],
 )
 settings_parts_dep = declare_dependency(
     link_with: settings_parts,

@@ -33,6 +33,7 @@ BuildRequires:  pkgconfig(dbusmenu-gtk3-0.4)
 BuildRequires:  pkgconfig(dbusmenu-glib-0.4)
 BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  pkgconfig(xkbcommon)
+BuildRequires:  pkgconfig(ddcutil)
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  wayland-devel
 BuildRequires:  python3-gobject
@@ -99,7 +100,7 @@ Recommends:     slurp
 Recommends:     google-noto-color-emoji-fonts
 Recommends:     wl-clipboard
 Recommends:     brightnessctl
-Recommends:     ddcutil
+Recommends:     libddcutil
 Recommends:     playerctl
 Recommends:     dex-autostart
 Recommends:     hwdata

@@ -209,8 +209,7 @@ DisplayPane::DisplayPane(Choices& choices, QWidget* parent, DisplayBrightness* b
         brightness_percent->setText(QStringLiteral("%1%…").arg(percent));
         light->setPercent(percent);
     });
-    connect(brightness, &QSlider::sliderReleased, light, &DisplayBrightness::flush);
-    connect(brightness_retry, &QPushButton::clicked, this, [this]() { light->select(picked); });
+    connect(brightness_retry, &QPushButton::clicked, light, &DisplayBrightness::retry);
 
     connect(arrangement, &ScreenArrangement::picked, this, &DisplayPane::pick);
     connect(arrangement, &ScreenArrangement::arranged, this,

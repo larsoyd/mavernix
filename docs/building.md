@@ -45,6 +45,7 @@ Fedora 44 and 45 have an older Wayfire and Quickshell than Mavernix needs, so `p
 | 7-Zip, cpio, bzip2 and lbzip2, libicns, FFmpeg, Poppler, bubblewrap | | `7zip` `cpio` `bzip2` `lbzip2` `libicns` `ffmpeg` `poppler` `bubblewrap` | the Theme Installer: reading the installer, converting icons, sounds and drawings, and its sandbox |
 | libdbusmenu-glib | 18.10.20180917 | `libdbusmenu-glib` | handing REAPER's and Wine programs' menus to the menu bar |
 | MinGW-w64 GCC | 16.2.0 | `mingw-w64-gcc` | building the small Windows part that reads a Wine program's menu bar from inside Wine |
+| ddcutil headers | 3.0.2 (2.1 is the oldest that can work) | `ddcutil` | building the brightness slider for external monitors. Settings loads the library only if it is installed. |
 | Meson, Ninja, a C++17 compiler, GLM, Vulkan headers, Qt Shader Tools | Meson 1.12.1, Qt 6.12.0 | `base-devel` `meson` `ninja` `glm` `vulkan-headers` `qt6-shadertools` | building (Wayfire's own headers need GLM and the Vulkan headers, and the dock's shader is compiled with `qsb`) |
 
 On Arch, you can grab all of it at once:
@@ -53,7 +54,7 @@ On Arch, you can grab all of it at once:
 # to build
 sudo pacman -S --needed base-devel meson ninja wayfire glm vulkan-headers qt6-shadertools tomlplusplus \
     qt6-base qt6-declarative qt6-multimedia qt6-wayland librsvg glib2 kguiaddons kio \
-    libdbusmenu-glib mingw-w64-gcc
+    libdbusmenu-glib mingw-w64-gcc ddcutil
 
 # to run
 sudo pacman -S --needed quickshell python python-pillow qt6-svg kvantum qt6ct \
@@ -68,6 +69,7 @@ These are optional. If one isn't installed, the desktop just does without it:
 |---|---|
 | `grim`, `slurp`, `wl-clipboard` | screenshots |
 | `brightnessctl`, `playerctl` | a laptop's brightness and media keys |
+| `ddcutil` | external monitors' brightness in Displays |
 | `network-manager-applet` | asking for a network password NetworkManager needs again, and networks that sign in with a user name or a certificate |
 | `dex` | starting the programs in `~/.config/autostart` |
 | `hwdata` | the graphics card's name in About This Computer |

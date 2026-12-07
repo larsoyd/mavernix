@@ -1,5 +1,7 @@
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QLabel>
@@ -31,27 +33,36 @@ class TestDisplayBrightness : public QObject
             return {};
         return input.readAll();
     }
-    QByteArray monitor(const QString& name, int bus, char id)
+    QByteArray monitor(const QString& name, int bus, char id, int dispno = 1)
     {
         const QString base = "class/drm/" + name;
         QDir().mkpath(file(base));
         put(base + "/status", "connected\n");
-        QByteArray edid(128, id);
+        const QByteArray edid(128, id);
         put(base + "/edid", edid);
         put("value-" + QString::number(bus), "100");
-        QByteArray report = "Display 1\n  I2C bus: /dev/i2c-" + QByteArray::number(bus)
-            + "\n  DRM connector: " + name.toUtf8() + "\n  EDID hex dump:\n";
-        for (int offset = 0; offset < 128; offset += 16)
-            report += "    +" + QByteArray::number(offset, 16).rightJustified(4, '0') + "   "
-                + edid.mid(offset, 16).toHex(' ') + "   ................\n";
-        return report;
+        return QByteArray::number(bus) + ' ' + QByteArray::number(dispno) + ' ' + name.toUtf8() + ' ' + edid.toHex() + '\n';
     }
-    DisplayBrightness::Options options() const { return {root.path(), file("ddc"), 500}; }
+    int count(const QByteArray& call) { return get("calls").count("\n" + call) + get("calls").startsWith(call); }
+    QList<qint64> times(const QByteArray& call)
+    {
+        QList<qint64> found;
+        for (const auto& line : get("calls").split('\n'))
+            if (line.startsWith(call))
+                found.append(line.mid(line.indexOf('@') + 1).toLongLong());
+        return found;
+    }
+    DisplayBrightness::Options options() const { return {root.path(), qEnvironmentVariable("FAKE_DDCUTIL"), 500}; }
 
   private slots:
+    void initTestCase()
+    {
+        QVERIFY2(QFileInfo(qEnvironmentVariable("FAKE_DDCUTIL")).isFile(), "FAKE_DDCUTIL names no built library");
+        QVERIFY(root.isValid());
+        qputenv("FAKE_DDCUTIL_ROOT", root.path().toUtf8());
+    }
     void init()
     {
-        QVERIFY(root.isValid());
         for (const auto& entry : QDir(root.path()).entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries))
         {
             if (entry.isDir())
@@ -59,25 +70,12 @@ class TestDisplayBrightness : public QObject
             else
                 QVERIFY(QFile::remove(entry.filePath()));
         }
-        QVERIFY(QFile::copy(QFINDTESTDATA("brightness-ddc.py"), file("ddc")));
-        QVERIFY(QFile::setPermissions(file("ddc"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         put("detection", monitor("card0-DP-1", 7, 'a') + monitor("card0-DP-2", 8, 'b'));
     }
-    void missingTool()
+    void missingLibrary()
     {
-        QTemporaryDir root;
-        QVERIFY(root.isValid());
-        const QString connector = root.path() + "/class/drm/card0-DP-1";
-        QVERIFY(QDir().mkpath(connector));
-        QFile status(connector + "/status");
-        QVERIFY(status.open(QIODevice::WriteOnly));
-        status.write("connected\n");
-        status.close();
-        QFile edid(connector + "/edid");
-        QVERIFY(edid.open(QIODevice::WriteOnly));
-        edid.write(QByteArray(128, 'a'));
-        edid.close();
-        DisplayBrightness brightness({root.path(), root.path() + "/missing", 100});
+        monitor("card0-DP-1", 7, 'a');
+        DisplayBrightness brightness({root.path(), root.path() + "/missing.so", 100});
         brightness.select("DP-1");
         QTRY_COMPARE_WITH_TIMEOUT(brightness.state(), DisplayBrightness::MissingTool, 1000);
         QCOMPARE(brightness.percent(), -1);
@@ -90,15 +88,71 @@ class TestDisplayBrightness : public QObject
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         QCOMPARE(brightness.percent(), 50);
         brightness.setPercent(75);
-        brightness.flush();
+        QVERIFY(brightness.pending());
         QTRY_VERIFY(!brightness.pending());
+        QCOMPARE(brightness.state(), DisplayBrightness::Ready);
         QCOMPARE(brightness.percent(), 75);
         QCOMPARE(get("value-8"), QByteArray("150"));
         QCOMPARE(get("value-7"), QByteArray("100"));
         brightness.setPercent(0);
-        brightness.flush();
         QTRY_VERIFY(!brightness.pending());
         QCOMPARE(brightness.percent(), 5);
+        QCOMPARE(get("value-8"), QByteArray("10"));
+    }
+
+    void detectsOnceAndReadsAhead()
+    {
+        DisplayBrightness brightness(options());
+        brightness.select("DP-1");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QTRY_COMPARE(count("get 8"), 1);
+        put("value-8", "60");
+        brightness.select("DP-2");
+        QCOMPARE(brightness.state(), DisplayBrightness::Ready);
+        QCOMPARE(brightness.percent(), 50);
+        QTRY_COMPARE(brightness.percent(), 30);
+        brightness.select("DP-1");
+        QCOMPARE(brightness.state(), DisplayBrightness::Ready);
+        QCOMPARE(count("list"), 1);
+        QCOMPARE(count("redetect"), 0);
+    }
+
+    void dragWritesSpacedWithoutReadback()
+    {
+        DisplayBrightness brightness(options());
+        brightness.select("DP-1");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QTRY_COMPARE(count("get 8"), 1);
+        const int reads = count("get 7");
+        QElapsedTimer drag;
+        drag.start();
+        for (int percent = 51; percent <= 90; ++percent)
+        {
+            brightness.setPercent(percent);
+            QTest::qWait(30);
+        }
+        const qint64 dragged = drag.elapsed();
+        QCOMPARE(count("get 7"), reads);
+        QTRY_VERIFY_WITH_TIMEOUT(!brightness.pending(), 3000);
+        QCOMPARE(get("value-7"), QByteArray("180"));
+        QCOMPARE(count("get 7"), reads + 1);
+        const auto sets = times("set 7");
+        QVERIFY2(sets.size() >= 2 && sets.size() <= dragged / 400 + 2, qPrintable(QString::number(sets.size())));
+        for (int i = 1; i < sets.size(); ++i)
+            QVERIFY2(sets[i] - sets[i - 1] >= 400, qPrintable(QString("gap=%1").arg(sets[i] - sets[i - 1])));
+    }
+
+    void firstWriteIsPrompt()
+    {
+        DisplayBrightness brightness(options());
+        brightness.select("DP-1");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QTRY_COMPARE(count("get 8"), 1);
+        QElapsedTimer touched;
+        touched.start();
+        brightness.setPercent(70);
+        QTRY_COMPARE_WITH_TIMEOUT(count("set 7"), 1, 1000);
+        QVERIFY2(touched.elapsed() < 250, qPrintable(QString::number(touched.elapsed())));
     }
 
     void latestDragValue()
@@ -108,14 +162,12 @@ class TestDisplayBrightness : public QObject
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         brightness.setPercent(60);
-        brightness.flush();
-        QTRY_VERIFY(get("calls").contains("setvcp"));
+        QTRY_COMPARE(count("set 7"), 1);
         for (int i = 61; i <= 80; ++i)
             brightness.setPercent(i);
-        brightness.flush();
         QTRY_VERIFY(!brightness.pending());
         QCOMPARE(brightness.percent(), 80);
-        QCOMPARE(get("calls").count("setvcp"), 2);
+        QCOMPARE(count("set 7"), 2);
     }
 
     void switchDuringWrite()
@@ -125,15 +177,33 @@ class TestDisplayBrightness : public QObject
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         brightness.setPercent(60);
-        brightness.flush();
-        QTRY_VERIFY(get("calls").contains("setvcp"));
+        QTRY_COMPARE(count("set 7"), 1);
         brightness.setPercent(80);
         brightness.select("DP-2");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QTRY_VERIFY(!brightness.pending());
+        QTest::qWait(700);
+        QCOMPARE(brightness.state(), DisplayBrightness::Ready);
         QCOMPARE(brightness.percent(), 50);
         QCOMPARE(get("value-7"), QByteArray("120"));
         QCOMPARE(get("value-8"), QByteArray("100"));
-        QCOMPARE(get("calls").count("setvcp"), 1);
+        QCOMPARE(count("set "), 1);
+    }
+
+    void returnShowsLastWrite()
+    {
+        DisplayBrightness brightness(options());
+        brightness.select("DP-1");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QTRY_COMPARE(count("get 8"), 1);
+        brightness.setPercent(75);
+        QTRY_COMPARE(count("set 7"), 1);
+        QTRY_COMPARE(brightness.percent(), 75);
+        QVERIFY(brightness.pending());
+        brightness.select("DP-2");
+        brightness.select("DP-1");
+        QCOMPARE(brightness.state(), DisplayBrightness::Ready);
+        QCOMPARE(brightness.percent(), 75);
     }
 
     void failures_data()
@@ -155,10 +225,38 @@ class TestDisplayBrightness : public QObject
         brightness.select("DP-1");
         QTRY_COMPARE_WITH_TIMEOUT(int(brightness.state()), state, 1500);
         QCOMPARE(brightness.percent(), -1);
-        QVERIFY(!get("calls").contains("setvcp"));
+        QCOMPARE(count("set "), 0);
         put("mode", "");
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+    }
+
+    void retryDetectsAgain()
+    {
+        put("mode", "permission");
+        DisplayBrightness brightness(options());
+        brightness.select("DP-1");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::PermissionDenied);
+        put("mode", "");
+        brightness.retry();
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QCOMPARE(count("redetect"), 1);
+    }
+
+    void pluggedInAfterDetection()
+    {
+        put("detection", monitor("card0-DP-1", 7, 'a'));
+        const QByteArray later = monitor("card0-DP-2", 8, 'b');
+        DisplayBrightness brightness(options());
+        brightness.select("DP-1");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        put("detection", monitor("card0-DP-1", 7, 'a') + later);
+        brightness.select("DP-2");
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
+        QCOMPARE(count("redetect"), 1);
+        brightness.select("DP-1");
+        brightness.select("DP-2");
+        QCOMPARE(count("redetect"), 1);
     }
 
     void refusesChangedIdentity()
@@ -168,9 +266,8 @@ class TestDisplayBrightness : public QObject
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         put("class/drm/card0-DP-1/edid", QByteArray(128, 'x'));
         brightness.setPercent(70);
-        brightness.flush();
-        QCOMPARE(brightness.state(), DisplayBrightness::Unavailable);
-        QVERIFY(!get("calls").contains("setvcp"));
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Unavailable);
+        QCOMPARE(count("set "), 0);
     }
 
     void ambiguousMonitors()
@@ -179,7 +276,7 @@ class TestDisplayBrightness : public QObject
         DisplayBrightness brightness(options());
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ambiguous);
-        QVERIFY(!get("calls").contains("setvcp"));
+        QCOMPARE(count("set "), 0);
     }
 
     void identicalEdidsWithConnectorBus()
@@ -191,7 +288,6 @@ class TestDisplayBrightness : public QObject
         brightness.select("DP-2");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         brightness.setPercent(65);
-        brightness.flush();
         QTRY_VERIFY(!brightness.pending());
         QCOMPARE(get("value-8"), QByteArray("130"));
         QCOMPARE(get("value-7"), QByteArray("100"));
@@ -199,33 +295,33 @@ class TestDisplayBrightness : public QObject
 
     void invalidDisplay()
     {
-        QByteArray report = monitor("card0-DP-1", 7, 'a');
-        report.replace("Display 1", "Invalid display");
-        put("detection", report);
+        put("detection", monitor("card0-DP-1", 7, 'a', -1));
         DisplayBrightness brightness(options());
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Unsupported);
-        QVERIFY(!get("calls").contains("getvcp"));
+        QCOMPARE(count("get "), 0);
     }
 
-    void missingEdidInDetection()
+    void unknownEdid()
     {
-        put("detection", "Display 1\n I2C bus: /dev/i2c-7\n");
+        monitor("card0-DP-1", 7, 'a');
+        put("detection", "7 1 card0-DP-1 " + QByteArray(128, 'z').toHex() + '\n');
         DisplayBrightness brightness(options());
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Unsupported);
+        QCOMPARE(count("list"), 1);
+        QCOMPARE(count("redetect"), 0);
     }
 
-    void disconnectedBeforeFlush()
+    void disconnectedBeforeWrite()
     {
         DisplayBrightness brightness(options());
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         brightness.setPercent(70);
         put("class/drm/card0-DP-1/status", "disconnected\n");
-        brightness.flush();
-        QCOMPARE(brightness.state(), DisplayBrightness::Unavailable);
-        QVERIFY(!get("calls").contains("setvcp"));
+        QTRY_COMPARE(brightness.state(), DisplayBrightness::Unavailable);
+        QCOMPARE(count("set "), 0);
     }
 
     void builtInPanel()
@@ -242,7 +338,6 @@ class TestDisplayBrightness : public QObject
         brightness.select("DP-1");
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         brightness.setPercent(75);
-        brightness.flush();
         QTRY_VERIFY(!brightness.pending());
         QCOMPARE(get("class/backlight/panel/brightness"), QByteArray("300"));
         QCOMPARE(get("value-7"), QByteArray("150"));
@@ -255,7 +350,6 @@ class TestDisplayBrightness : public QObject
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         put("mode", "write-error");
         brightness.setPercent(70);
-        brightness.flush();
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Unavailable);
         QCOMPARE(brightness.percent(), 50);
     }
@@ -267,7 +361,6 @@ class TestDisplayBrightness : public QObject
         QTRY_COMPARE(brightness.state(), DisplayBrightness::Ready);
         put("mode", "ignored");
         brightness.setPercent(70);
-        brightness.flush();
         QTRY_VERIFY(!brightness.pending());
         QCOMPARE(brightness.percent(), 50);
         QCOMPARE(brightness.state(), DisplayBrightness::Unavailable);
@@ -300,15 +393,22 @@ class TestDisplayBrightness : public QObject
         QCOMPARE(slider->value(), 51);
         QTest::keyClick(slider, Qt::Key_PageUp);
         QCOMPARE(slider->value(), 61);
+        QCOMPARE(percent->text(), QString("61%…"));
         QTRY_VERIFY(!brightness.pending());
         QCOMPARE(percent->text(), QString("61%"));
+        QCOMPARE(slider->value(), 61);
+        QCOMPARE(get("value-7"), QByteArray("122"));
         put("mode", "permission");
-        brightness.select("DP-1");
+        brightness.retry();
         QTRY_VERIFY(retry->isVisible());
         QVERIFY(!slider->isEnabled());
         QVERIFY(note->text().contains("denied"));
         QVERIFY(pane.rect().contains(QRect(note->mapTo(&pane, QPoint()), note->size())));
         QVERIFY(pane.rect().contains(QRect(percent->mapTo(&pane, QPoint()), percent->size())));
+        put("mode", "");
+        retry->click();
+        QTRY_VERIFY(slider->isEnabled());
+        QVERIFY(!retry->isVisible());
     }
 };
 
