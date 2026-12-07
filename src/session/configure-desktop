@@ -24,6 +24,7 @@ usage() {
 verb=${1:-}
 state_dir=${2:-}
 [[ -n "$verb" && -n "$state_dir" ]] || usage
+nvidia_version_file=/proc/driver/nvidia/version
 
 # The desktop's config and test additions, set at login and by a switch.
 current_file="$state_dir/current"
@@ -358,6 +359,33 @@ link_kvantum_theme() {
     ln -sfn "$kvantum_theme" "$link"
 }
 
+# the nvidia driver keeps a log of every gpu job that only a presented frame drains and a compositor never presents
+# drop this once a driver empties that log for gbm contexts
+link_driver_profile() {
+    local profile="$session_dir/nvidia/compositor-profile"
+    local link="$HOME/.nv/nvidia-application-profiles-rc.d/mavernix-compositor"
+    if [[ -n "${DESKTOP_NESTED:-}" ]]; then
+        return 0
+    fi
+    local reason=""
+    [[ -r "$nvidia_version_file" ]] || reason=no_nvidia
+    [[ -n "$reason" || $(config_flag nvidia stop_compositor_job_timing yes) == yes ]] || reason=setting
+    if [[ -n "$reason" ]]; then
+        if [[ -L "$link" && $(readlink "$link") == "$profile" ]]; then
+            rm -f "$link"
+        fi
+        echo "[driver_profile] state=off reason=$reason" >&2
+        return 0
+    fi
+    echo "[driver_profile] state=on nvidia=$(grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' "$nvidia_version_file" | head -1)" >&2
+    if [[ -e "$link" && ! -L "$link" ]]; then
+        echo "configure-desktop: $link is a file of the user's own, so the compositor keeps growing on NVIDIA; move it away to get the desktop's." >&2
+        return 0
+    fi
+    mkdir -p "$(dirname "$link")"
+    ln -sfn "$profile" "$link"
+}
+
 # qt6ct reads only the user's config folder, so the settings get a link there too.
 link_qt6ct_settings() {
     local settings="$app_theme/xdg/qt6ct/qt6ct.conf"
@@ -542,7 +570,9 @@ configure_everything() {
     local pid_ent=$!
     link_theme_files &
     local pid_link=$!
-    wait "$pid_app" "$pid_lo" "$pid_reaper" "$pid_rom" "$pid_iface" "$pid_def" "$pid_ent" "$pid_link"
+    link_driver_profile &
+    local pid_driver=$!
+    wait "$pid_app" "$pid_lo" "$pid_reaper" "$pid_rom" "$pid_iface" "$pid_def" "$pid_ent" "$pid_link" "$pid_driver"
 
     write_environment
     export_greeter_look
