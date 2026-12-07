@@ -216,8 +216,18 @@ write_program_entry() {
     } > "$entry"
 }
 
+# the dock matches the window to it, the app grid leaves it out
+write_hidden_program_entry() {
+    write_program_entry "$@"
+    local entry="$state_dir/share/applications/mavernix-$1.desktop"
+    if [[ -f "$entry" ]]; then
+        echo "NoDisplay=true" >> "$entry"
+    fi
+}
+
 write_program_entries() {
     write_program_entry settings Settings preferences-system "Settings;"
+    write_hidden_program_entry progress Progress utilities-terminal "System;"
     write_program_entry theme-installer "Theme Installer" system-software-install "System;" \
         "application/x-apple-diskimage;application/x-iso9660-image;application/x-cd-image;" "%f"
     write_program_entry about "About This Computer" computer "System;"

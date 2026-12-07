@@ -2940,6 +2940,24 @@ wait $shell || true
         (self.home / "state").mkdir(parents=True, exist_ok=True)
         return self.session_functions("link_driver_profile", setup=setup, **options)
 
+    def program_entry(self, built=True):
+        programs = self.home / "programs"
+        programs.mkdir(parents=True, exist_ok=True)
+        if built:
+            (programs / "mavernix-progress").write_text("")
+            (programs / "mavernix-progress").chmod(0o755)
+        setup = f"setting() {{ echo \"$4\"; }}\nprogram_dir={shlex.quote(str(programs))}\nwrite_hidden_program_entry progress Progress utilities-terminal System\\;"
+        self.session_functions("write_program_entry", "write_hidden_program_entry", setup=setup)
+        return self.home / "state" / "share" / "applications" / "mavernix-progress.desktop"
+
+    def test_a_hidden_program_entry_names_the_icon_but_stays_out_of_the_app_grid(self):
+        lines = self.program_entry().read_text().splitlines()
+        self.assertIn("Icon=utilities-terminal", lines)
+        self.assertIn("NoDisplay=true", lines)
+
+    def test_a_hidden_program_entry_is_not_written_for_a_program_not_built(self):
+        self.assertFalse(self.program_entry(built=False).exists())
+
     def driver_profile_link(self):
         return self.home / ".nv" / "nvidia-application-profiles-rc.d" / "mavernix-compositor"
 
