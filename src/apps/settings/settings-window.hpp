@@ -30,12 +30,17 @@ class SettingsWindow : public QMainWindow
 
     // Does nothing for a name the window has no pane for.
     void showPane(const QString& name);
+    // panes are made when first shown, the checks below look only at those made
+    void makeEveryPane();
     // a line for each pane whose controls need more room than the fixed window gives
     // it shows every pane in turn to lay it out
     QStringList tooWide();
     // misaligned row labels or broken mnemonic/double-space text in any pane
     QStringList layoutIssues();
     void showOverview();
+    int panesMade() const;
+    // the shown pane's name, or "overview"
+    QString shownPlace() const;
 
   protected:
     // A pane that grows or shrinks while shown (a row appearing later) refits the window.
@@ -51,6 +56,8 @@ class SettingsWindow : public QMainWindow
     void endTransition();
     // Null for a name this program does not know.
     QWidget* makePane(const QString& name);
+    // a pane is made only when first shown, so opening the window runs none of their reads
+    void makePaneOnce(const QString& name);
     QWidget* makeKeyboardPane();
     void makeMenus(const QVariantMap& words);
 
@@ -73,7 +80,7 @@ class SettingsWindow : public QMainWindow
     QStackedWidget* pages = nullptr;
     QMap<QString, int> pane_pages;
     QMap<QString, QString> pane_titles;
-    // The pane in each page, to be made anew after a reset.
+    // panes made so far, each remade after a reset
     QMap<QString, QPointer<QWidget>> pane_widgets;
     // [settings.words].
     QVariantMap words;

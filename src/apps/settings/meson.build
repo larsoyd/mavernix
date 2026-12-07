@@ -10,10 +10,10 @@ moc_sources = qt.compile_moc(
     dependencies: qt_widgets,
 )
 
-settings_program = executable(
-    'mavernix-settings',
+# the window and its panes, shared with the tests
+settings_parts = static_library(
+    'mavernix-settings-parts',
     [
-        'main.cpp',
         'choices.cpp',
         'settings-window.cpp',
         'back-forward.cpp',
@@ -69,6 +69,17 @@ settings_program = executable(
         moc_sources,
     ],
     dependencies: [qt_widgets, dependency('qt6', modules: ['Concurrent']), gio],
+)
+settings_parts_dep = declare_dependency(
+    link_with: settings_parts,
+    include_directories: include_directories('.'),
+    dependencies: [qt_widgets, dependency('qt6', modules: ['Concurrent']), gio],
+)
+
+settings_program = executable(
+    'mavernix-settings',
+    'main.cpp',
+    dependencies: settings_parts_dep,
     install: true,
     install_dir: mavernix_bindir,
 )

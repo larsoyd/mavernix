@@ -381,6 +381,13 @@ tests = {
         'include': test_sources / 'apps/settings',
         'dependencies': [qt_widgets],
     },
+    'settings-window': {
+        'sources': [],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [settings_parts_dep],
+        # qt6ct crashes in the menu bar offscreen, and the panes must not reach the session's bus
+        'env': {'QT_QPA_PLATFORMTHEME': '', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent'},
+    },
 }
 
 foreach name, test_parts : tests
@@ -559,6 +566,18 @@ test(
     },
     depends: settings_program,
     timeout: 120,
+)
+test(
+    'settings-start',
+    python,
+    args: [files('test_settings_start.py')],
+    env: {
+        'SETTINGS_PROGRAM': settings_program.full_path(),
+        'CONFIG_SOURCE_DIR': meson.project_source_root() / 'data' / 'config',
+        'THEMES_SOURCE_DIR': meson.project_source_root() / 'data' / 'themes',
+    },
+    depends: settings_program,
+    timeout: 180,
 )
 test(
     'session-config',

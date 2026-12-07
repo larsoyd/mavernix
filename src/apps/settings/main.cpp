@@ -7,6 +7,7 @@
 // The session's settings are found through DESKTOP_SHELL_SETTINGS.
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QFont>
 
@@ -18,6 +19,8 @@
 
 int main(int argc, char** argv)
 {
+    QElapsedTimer started;
+    started.start();
     QApplication application(argc, argv);
     // The dock and the panel recognise the windows by their desktop entry.
     QApplication::setDesktopFileName(QStringLiteral("mavernix-settings"));
@@ -35,6 +38,7 @@ int main(int argc, char** argv)
     const QStringList arguments = application.arguments();
     if (arguments.contains(QStringLiteral("--check-fit")))
     {
+        window.makeEveryPane();
         window.show();
         const QStringList too_wide = window.tooWide();
         const QStringList issues = window.layoutIssues();
@@ -55,6 +59,10 @@ int main(int argc, char** argv)
         window.showPane(arguments[1]);
     }
     window.show();
+    QTimer::singleShot(0, &window, [&window, &started]() {
+        std::fprintf(stderr, "[settings] ready place=%s panes_made=%d ms=%lld\n", qPrintable(window.shownPlace()),
+            window.panesMade(), static_cast<long long>(started.elapsed()));
+    });
     // "network join-hidden": straight to joining a hidden network.
     if (arguments.size() > 2 && arguments[2] == QLatin1String("join-hidden"))
     {

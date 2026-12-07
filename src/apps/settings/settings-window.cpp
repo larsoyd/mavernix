@@ -8,6 +8,7 @@
 #include <QIcon>
 #include <QLineEdit>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
 #include <QLabel>
@@ -112,6 +113,18 @@ static QString current_pane_name(const QString& name)
     return now_general ? QStringLiteral("general") : name;
 }
 
+static const KnownPane* known_pane(const QString& name)
+{
+    for (const KnownPane& candidate : known_panes)
+    {
+        if (name == QLatin1String(candidate.name))
+        {
+            return &candidate;
+        }
+    }
+    return nullptr;
+}
+
 SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
 {
     const QVariantMap wishes = choices.configTable(QStringLiteral("settings"));
@@ -201,35 +214,27 @@ SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
             {
                 continue;
             }
-            QWidget* pane = makePane(name);
-            if (pane == nullptr)
+            const KnownPane* known = known_pane(name);
+            if (known == nullptr)
             {
-                std::fprintf(stderr,
-                    "mavernix-settings: the config asks for a pane \"%s\", "
-                    "which this program does not have; known: general, desktop, dock, clipboard, icons, sound, trackpad, mouse, "
-                    "energy, display, desktops, windows, extensions, network, bluetooth, keyboard, defaults, "
-                    "startup, datetime, calendar\n",
-                    qPrintable(name));
-                continue;
-            }
-
-            const KnownPane* known = nullptr;
-            for (const KnownPane& candidate : known_panes)
-            {
-                if (name == QLatin1String(candidate.name))
+                QStringList names;
+                for (const KnownPane& candidate : known_panes)
                 {
-                    known = &candidate;
+                    names << QLatin1String(candidate.name);
                 }
+                std::fprintf(stderr,
+                    "mavernix-settings: the config asks for a pane \"%s\", which this program does not have; known: %s\n",
+                    qPrintable(name), qPrintable(names.join(QStringLiteral(", "))));
+                continue;
             }
             const QString title = words.value(name + QStringLiteral("_title"), QLatin1String(known->title)).toString();
 
+            // the pane itself is made when its page is first shown
             auto* page = new QWidget;
             auto* page_rows = new QVBoxLayout(page);
             const int page_margin = 20;
             page_rows->setContentsMargins(page_margin, page_margin, page_margin, page_margin);
-            page_rows->addWidget(pane, 0, Qt::AlignTop);
             page_rows->addStretch();
-            pane_widgets.insert(name, pane);
             if (!pane_choices(name).isEmpty())
             {
                 auto* restore = new QPushButton(word("restore_defaults", "Restore Defaults…"));
@@ -292,6 +297,41 @@ SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
     // Not resizable by hand: it takes each page's own height.
     setFixedWidth(overview->sizeHint().width());
     showOverview();
+}
+
+void SettingsWindow::makePaneOnce(const QString& name)
+{
+    if (pane_widgets.contains(name) || !pane_pages.contains(name))
+    {
+        return;
+    }
+    QElapsedTimer making;
+    making.start();
+    QWidget* pane = makePane(name);
+    auto* page_rows = qobject_cast<QVBoxLayout*>(pages->widget(pane_pages.value(name))->layout());
+    page_rows->insertWidget(0, pane, 0, Qt::AlignTop);
+    pane_widgets.insert(name, pane);
+    std::fprintf(stderr, "[settings] pane_made name=%s ms=%lld\n", qPrintable(name),
+        static_cast<long long>(making.elapsed()));
+}
+
+int SettingsWindow::panesMade() const
+{
+    return int(pane_widgets.size());
+}
+
+QString SettingsWindow::shownPlace() const
+{
+    const QString name = history.value(history_place);
+    return name.isEmpty() ? QStringLiteral("overview") : name;
+}
+
+void SettingsWindow::makeEveryPane()
+{
+    for (const QString& name : pane_pages.keys())
+    {
+        makePaneOnce(name);
+    }
 }
 
 QStringList SettingsWindow::tooWide()
@@ -547,11 +587,6 @@ void SettingsWindow::remakePane(const QString& name)
     QWidget* old_pane = pane_widgets.value(name);
     QWidget* page = pages->widget(pane_pages.value(name));
     QWidget* new_pane = makePane(name);
-    if (old_pane == nullptr || page == nullptr || new_pane == nullptr)
-    {
-        delete new_pane;
-        return;
-    }
     delete page->layout()->replaceWidget(old_pane, new_pane);
     old_pane->hide();
     old_pane->deleteLater();
@@ -767,6 +802,10 @@ void SettingsWindow::showPlace()
 {
     const QString name = history.value(history_place);
     const bool is_overview = name.isEmpty();
+    if (!is_overview)
+    {
+        makePaneOnce(name);
+    }
     const int index = is_overview ? 0 : pane_pages.value(name);
     const bool animated = isVisible() && index != pages->currentIndex() &&
                           page_motion.value(QStringLiteral("kind")).toString() == QLatin1String("resize");

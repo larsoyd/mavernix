@@ -108,6 +108,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - The shell's animations step once per drawn frame, so a faster screen is no longer held back by a 60 Hz one.
 - Fixes for compositor stops: unplugging or turning off a display, and tiny frameless windows.
 - Login programs wait for the tray so Electron apps keep their icon.
+- System Settings opens at once: each pane loads when it is first shown.
 
 ## Keeping this page current
 
