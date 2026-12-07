@@ -390,6 +390,11 @@ tests = {
         # qt6ct crashes in the menu bar offscreen, and the panes must not reach the session's bus
         'env': {'QT_QPA_PLATFORMTHEME': '', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent'},
     },
+    'task-job': {
+        'sources': [],
+        'include': test_sources / 'apps/progress',
+        'dependencies': [progress_parts_dep],
+    },
 }
 
 foreach name, test_parts : tests
@@ -596,6 +601,19 @@ test(
     },
     depends: settings_program,
     timeout: 180,
+)
+test(
+    'progress-window',
+    python,
+    args: [files('test_progress_window.py')],
+    env: {
+        'PROGRESS_PROGRAM': progress_program.full_path(),
+        'PROGRESS_QML_DIR': meson.project_source_root() / 'src' / 'apps' / 'progress' / 'qml',
+        'CONFIG_SOURCE_DIR': meson.project_source_root() / 'data' / 'config',
+        'THEMES_SOURCE_DIR': meson.project_source_root() / 'data' / 'themes',
+    },
+    depends: progress_program,
+    timeout: 120,
 )
 test(
     'session-config',
