@@ -568,6 +568,13 @@ test(
     timeout: 120,
 )
 test(
+    'icon-cache',
+    python,
+    args: [files('test_icon_cache.py')],
+    env: {'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session'},
+    timeout: 120,
+)
+test(
     'settings-start',
     python,
     args: [files('test_settings_start.py')],
