@@ -110,6 +110,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - The shell's animations step once per drawn frame, so a faster screen is no longer held back by a 60 Hz one.
 - Fixes for compositor stops: unplugging or turning off a display, and tiny frameless windows.
 - Login programs wait for the tray so Electron apps keep their icon.
+- On NVIDIA the compositor and Xwayland no longer grow by gigabytes over days: they skip GPU job timings the driver collects and never reads back. Other programs are not affected. Turn it off with `stop_compositor_job_timing = false` under `[nvidia]`.
 - System Settings opens at once: each pane loads when it is first shown.
 - The icon caches of your own icons and of the Sea Lion icons are kept up to date, so programs find icons quickly. Icons a program installs under a name with spaces or accents are renamed, and the program's shortcuts follow the new name.
 
