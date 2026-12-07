@@ -54,6 +54,7 @@ install_data(
     'kded5rc',
     'file_shortcut.py',
     'n64_art.py',
+    'office_preview.py',
     install_dir: session_dir,
 )
 install_subdir('quick-style', install_dir: mavernix_libdir / 'qml', strip_directory: true)
@@ -88,6 +89,14 @@ configure_file(
 configure_file(
     input: 'mavernix-n64.thumbnailer.in',
     output: 'mavernix-n64.thumbnailer',
+    configuration: paths,
+    install_dir: get_option('datadir') / 'thumbnailers',
+)
+
+# documents show their first page drawn by wordcraft
+configure_file(
+    input: 'mavernix-office.thumbnailer.in',
+    output: 'mavernix-office.thumbnailer',
     configuration: paths,
     install_dir: get_option('datadir') / 'thumbnailers',
 )

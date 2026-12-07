@@ -3081,9 +3081,10 @@ wait $shell || true
         return self.session_functions("enable_rom_previews", setup=setup, environment=runs), rc
 
     def test_dolphins_own_preview_list_gets_the_cartridges(self):
-        result, rc = self.rom_previews("[PreviewSettings]\nPlugins=imagethumbnail\n")
+        result, rc = self.rom_previews("[PreviewSettings]\nPlugins=imagethumbnail,opendocumentthumbnail\n")
         self.assertIn("carried on", result.stdout)
-        self.assertEqual(rc.read_text(), "[PreviewSettings]\nPlugins=imagethumbnail,mavernix-n64\n")
+        self.assertEqual(rc.read_text(), "[PreviewSettings]\nPlugins=imagethumbnail,mavernix-office,mavernix-n64\n")
+        self.assertTrue((self.home / ".local/state/mavernix/office-previews-added").exists())
         self.assertTrue((self.home / ".local/state/mavernix/n64-previews-added").exists())
 
     def test_an_unreadable_dolphinrc_does_not_stop_the_desktop(self):
