@@ -28,6 +28,7 @@ install_data(
     'global-menu.sh',
     'check_theme.py',
     'extensions.py',
+    'keep_icon_cache.py',
     'link_gimp_style.py',
     'link_libreoffice_style.py',
     'link_mozilla_style.py',

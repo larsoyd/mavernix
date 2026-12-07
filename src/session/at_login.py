@@ -5,7 +5,8 @@
 Run by the compositor once it is up. Opens KDE's wallet with the login,
 tells on-demand services (D-Bus, systemd) about the session's display and
 settings (after-session takes them back later), starts the bridge that moves
-Wine programs' menu bars into the panel, starts the config's and the
+Wine programs' menu bars into the panel and the keeper of the user's icon
+cache, starts the config's and the
 user's autostart programs once the tray is up, places [desktop_files] place_once launchers once
 per user, and lets the Theme Installer offer a new import of a look when this
 version brings it something. Does nothing when nested in another desktop.
@@ -223,6 +224,11 @@ def start_wine_menu():
     start([str(bridge)])
 
 
+def start_icon_cache_keeper():
+    """Keeps the cache of the icons programs install for the user valid while the session runs."""
+    start([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keep_icon_cache.py")])
+
+
 def set_up_steam_buttons(config, settings_path):
     """Steam's window buttons in the theme's look, patched in before Steam can start."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -435,6 +441,7 @@ def main():
     tell_services(config, os.path.dirname(os.path.abspath(sys.argv[1])))
     wait_for_x11_primary(config)
     start_xsettings(sys.argv[1])
+    start_icon_cache_keeper()
     start_wine_menu()
     set_up_steam_buttons(config, sys.argv[1])
     start_listed_programs(config)
