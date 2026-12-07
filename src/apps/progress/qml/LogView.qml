@@ -33,7 +33,7 @@ Shell.Fill {
             width: ListView.view.width
             text: line
             textFormat: Text.PlainText
-            wrapMode: Text.WrapAnywhere
+            wrapMode: Text.Wrap
             font.family: request.logFamily
             font.pixelSize: Math.round(window.fonts.theme_installer_text.size * 0.85)
             color: ThemeValues.color(window.looks.text_color)
