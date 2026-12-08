@@ -1242,6 +1242,33 @@ def focus_ring_lines(controls, version):
             f"{spin} {{ box-shadow: none; }}", f"{spin} > {inner} {{ box-shadow: {shadow}; }}", ""]
 
 
+def search_ring_lines(height, version):
+    """A search field rounded to its pill, so the ring goes round the ends as on os x."""
+    selectors = ["entry.search", ".linked:not(.vertical) > entry.search"]
+    if version != "gtk-3.0":
+        # gtk 4 squares joined fields from a selector one class heavier
+        selectors.append(".linked:not(.vertical) > entry.search:dir(ltr)")
+    return [f"{steady(', '.join(selectors))} {{ border-radius: {height // 2}px; }}", ""]
+
+
+def joined_field_lines(controls, version):
+    """Os x never joins a field to a button, so a joined row parts them by the ring and a little more."""
+    ring = controls.get("focus_ring")
+    if ring is None:
+        return []
+    row = ".linked:not(.vertical) >"
+    # the button keeps the stock corner on the side that faced the field
+    lines = [f"{row} entry:dir(ltr):not(:last-child) {{ margin-right: {len(ring) + 3}px; }}",
+             f"{steady(f'{row} entry + button:dir(ltr):not(:first-child)')}"
+             " { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }"]
+    if version == "gtk-3.0":
+        # gtk 3 paints the focused field's edge onto its neighbour in the selection blue
+        focused = f"{row} entry:focus + button"
+        lines += [f"{focused}, {focused}:hover {{ border-left-color: @borders; }}",
+                  f"{focused}:backdrop, {focused}:backdrop:hover {{ border-left-color: @unfocused_borders; }}"]
+    return lines + [""]
+
+
 def stepper_lines(stepper, text_field, version, stepper_size, field_height, field_rule):
     """A text field with os x's stepper beside it, its two buttons laid over each other as one picture."""
     width, height = stepper_size
@@ -1622,6 +1649,7 @@ def gtk_css(theme, theme_directory, version):
         lines += stretching_rule("entry.search", search_field["normal"], search_field["slice"], more)
         if "disabled" in search_field:
             lines += stretching_rule("entry.search:disabled", search_field["disabled"], search_field["slice"], more)
+        lines += search_ring_lines(picture_size(search_field["normal"])[1], version)
     stepper = controls.get("stepper")
     if stepper is not None and text_field is not None:
         lines += stepper_lines(stepper, text_field, version, picture_size(stepper["normal"]),
@@ -1631,6 +1659,7 @@ def gtk_css(theme, theme_directory, version):
                                                field_box(text_field["slice"], picture_size(text_field["normal"])[1],
                                                          controls)))
     lines += focus_ring_lines(controls, version)
+    lines += joined_field_lines(controls, version)
 
     # [controls.tabs] is Kvantum-only: one border image per tab left gaps
     # and stray edges in GTK, so GTK keeps its stock tabs.

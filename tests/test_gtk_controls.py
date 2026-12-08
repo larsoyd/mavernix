@@ -219,6 +219,7 @@ FIELD = (250, 250, 250, 255)
 WINDOW = (237, 237, 237, 255)
 SELECTION, SELECTION_ASLEEP = (181, 213, 255, 255), (212, 212, 212, 255)
 RING = (255, 0, 255, 255)
+STOCK_BLUE = (53, 132, 228, 255)
 DEFAULT, DEFAULT_PULSED, DEFAULT_ASLEEP = (0, 0, 255, 255), (0, 0, 180, 255), (255, 255, 0, 255)
 CHECK_ASLEEP = (0, 255, 255, 255)
 PICKED, PICKED_ASLEEP = (0, 0, 200, 255), (200, 100, 0, 255)
@@ -230,6 +231,10 @@ STATES_THEME = (THEME.replace('on = { normal = "images/controls/box.png" }',
 [controls.text_field]
 slice = [3, 3, 3, 3]
 normal = "images/controls/field.png"
+
+[controls.search_field]
+slice = [3, 11, 3, 11]
+normal = "images/controls/search.png"
 
 [controls.scroll_bar]
 track = "images/controls/scroll-track.png"
@@ -300,6 +305,10 @@ def write_states_theme(folder):
                                    ("scroll-track", (15, 30), FIELD), ("scroll-track-across", (30, 15), FIELD),
                                    ("scroll-thumb", (15, 30), THUMB), ("scroll-thumb-across", (30, 15), THUMB)):
             framed(size, colour, density).save(pictures / f"{name}{suffix}.png")
+        pill = Image.new("RGBA", (40 * density, 22 * density), (0, 0, 0, 0))
+        ImageDraw.Draw(pill).rounded_rectangle((0, 0, 40 * density - 1, 22 * density - 1), 11 * density, fill=FIELD,
+                                               outline=OUTLINE, width=density)
+        pill.save(pictures / f"search{suffix}.png")
         Image.new("RGBA", (18 * density, 18 * density), CHECK_ASLEEP).save(pictures / f"box-asleep{suffix}.png")
         divider = Image.new("RGBA", (24 * density, 24 * density), FIELD)
         ImageDraw.Draw(divider).rectangle((12 * density, 0, 13 * density - 1, 24 * density - 1), fill=OUTLINE)
@@ -360,7 +369,20 @@ def render_states(version, folder):
         books[name] = Gtk.Notebook(scrollable=scrollable)
         for page in range(count):
             books[name].append_page(Gtk.Label(label="page"), Gtk.Label(label=f"Tab {page}"))
-    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values()):
+    # a search field joined to a button, as lutris puts its filter beside its search
+    joined = Gtk.Box(halign=Gtk.Align.START)
+    joined.get_style_context().add_class("linked")
+    search = Gtk.SearchEntry(valign=Gtk.Align.CENTER)
+    if version == "3":
+        after = Gtk.ToggleButton()
+        after.set_image(Gtk.Image.new_from_icon_name("edit-find", Gtk.IconSize.BUTTON))
+        joined.add(search)
+        joined.add(after)
+    else:
+        after = Gtk.ToggleButton(icon_name="edit-find")
+        joined.append(search)
+        joined.append(after)
+    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined):
         add(widget)
     window = Gtk.Window()
     window.set_decorated(False)
@@ -385,7 +407,7 @@ def render_states(version, folder):
     frames = {}
     for name, widget in (("entry", entry), ("push", push), ("check", check), ("switcher", switcher), ("tree", tree),
                          ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin),
-                         *books.items()):
+                         *books.items(), ("search", search), ("after", after)):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
             frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
@@ -412,6 +434,9 @@ def render_states(version, folder):
     tree.grab_focus()
     settle(0.3)
     capture("list")
+    search.grab_focus()
+    settle(0.3)
+    capture("search")
     window.set_state_flags(Gtk.StateFlags.BACKDROP, False)
     settle(0.5)
     capture("backdrop")
@@ -420,7 +445,8 @@ def render_states(version, folder):
 def check_states(folder):
     import json
     frames = json.loads((folder / "frames.json").read_text())
-    shots = {name: Image.open(folder / f"{name}.png").convert("RGBA") for name in ("active", "later", "list", "backdrop")}
+    shots = {name: Image.open(folder / f"{name}.png").convert("RGBA")
+             for name in ("active", "later", "list", "search", "backdrop")}
 
     def part(shot, name, grow=0):
         x, y, width, height = frames[name]
@@ -453,6 +479,27 @@ def check_states(folder):
     ring, ring_asleep = shown("active", "entry", RING, 3), shown("backdrop", "entry", RING, 3)
     expect(ring > 2 * frames["entry"][2], f"focus ring pixels={ring} want>{2 * frames['entry'][2]}")
     expect(ring_asleep == 0, f"focus ring in an inactive window pixels={ring_asleep} want=0")
+    # a joined button stands clear of the search field's ring, which goes round the pill
+    sx, sy, sw, sh = frames["search"]
+    ax, ay = frames["after"][:2]
+    bands = 2
+    # gtk 3 counts a css margin inside the allocation, so the edges come from the pixels of the middle row
+    middle = [shots["search"].getpixel((x, sy + sh // 2)) for x in range(sx, ax)]
+    field_end = max((x for x, pixel in enumerate(middle) if near(pixel, OUTLINE, 6)), default=-1) + sx
+    # the ring's outer column round the pill end is antialiased a little
+    ring_end = max((x for x, pixel in enumerate(middle) if near(pixel, RING, 16)), default=-1) + sx
+    expect(ring_end - field_end == bands, f"ring right of search field columns={ring_end - field_end} want={bands}"
+                                          f" row_end={[pixel[:3] for pixel in middle[field_end - sx - 2:ring_end - sx + 3]]}")
+    expect(ax - ring_end > 2, f"gap between ring and joined button={ax - ring_end - 1} want>=2")
+    sw = field_end + 1 - sx
+    corners = [shots["search"].getpixel((x, y)) for x, y in ((sx - 1, sy - 1), (sx, sy), (sx + sw, sy + sh - 1))]
+    expect(not any(near(pixel, RING, 6) for pixel in corners), f"search ring corners={corners} want round, not ring")
+    stock_blue = count_near(part("search", "after"), STOCK_BLUE)
+    expect(stock_blue == 0, f"stock focus edge on joined button pixels={stock_blue} want=0")
+    stock_blue = count_near(part("backdrop", "after"), STOCK_BLUE)
+    expect(stock_blue == 0, f"stock focus edge on joined button in an inactive window pixels={stock_blue} want=0")
+    corner = shots["search"].getpixel((ax, ay))
+    expect(near(corner, WINDOW, 6), f"joined button top left={corner} want window {WINDOW}, a rounded corner")
     lit = shown("active", "push", DEFAULT) + shown("active", "push", DEFAULT_PULSED)
     expect(lit > 100, f"default button pixels={lit} want>100")
     dim = shown("backdrop", "push", DEFAULT_ASLEEP)
