@@ -525,6 +525,7 @@ SMALLEST_SCALABLE_SIZE = 128
 
 SCREEN_SHARING = "System/Library/CoreServices/Screen Sharing.app/Contents/Resources"
 # toolbar icons, by shared art entry or drawing: black templates, painted as a toolbar paints them
+TOOLBAR_TEMPLATES = Path(__file__).resolve().parent / "toolbar-templates"
 ACTION_TEMPLATES = {
     "go-previous": 127, "go-next": 128, "go-up": 126, "view-refresh": 290,
     "view-list-icons": 353, "view-list-details": 351, "view-list-text": 351, "view-list-tree": 354,
@@ -537,6 +538,9 @@ ACTION_TEMPLATES = {
     # mavericks has no copy or paste glyph, these are screen sharing's clipboard pair
     "edit-copy": f"{SCREEN_SHARING}/tb-getclipboard-Template.pdf",
     "edit-paste": f"{SCREEN_SHARING}/tb-sendclipboard-Template.pdf",
+    # mavericks has no funnel, so this one is drawn here
+    "filter-symbolic": TOOLBAR_TEMPLATES / "filter.pdf",
+    "view-filter": TOOLBAR_TEMPLATES / "filter.pdf",
 }
 IMAGE_KIT = "System/Library/Frameworks/Quartz.framework/Versions/A/Frameworks/ImageKit.framework/Versions/A/Resources"
 # drawn in their own colours: the search field's clear button and the zoom slider's ends
@@ -814,7 +818,7 @@ def action_picture(work, source, density, painted, square):
     if isinstance(source, int):
         shape = shared_art(work, source, density)
     else:
-        path = work / "root" / source
+        path = source if isinstance(source, Path) else work / "root" / source
         if not path.is_file():
             fail(f"{path} is missing")
         if path.suffix == ".pdf":

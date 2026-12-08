@@ -110,6 +110,28 @@ class ActionIconTests(unittest.TestCase):
                 self.assertEqual(picture.getpixel((left + 1, top))[:3], make_theme.TOOLBAR_GLYPH_TOP)
                 self.assertEqual(picture.getpixel((left + 1, bottom - 1))[:3], (255, 255, 255))
 
+    def test_filter_is_our_own_funnel_drawn_from_the_backend(self):
+        # mavericks has no funnel, and gtk programs ask for filter-symbolic and kde ones for view-filter
+        funnel = Path(make_icons.__file__).with_name("toolbar-templates") / "filter.pdf"
+        for name in ("filter-symbolic", "view-filter"):
+            self.assertEqual(make_icons.ACTION_TEMPLATES.get(name), funnel, name)
+        make_icons.write_action_icons(self.work, self.theme, {"filter-symbolic": funnel}, {})
+        for folder, square, density in (("16x16", 16, 1), ("22x22", 22, 1), ("16x16@2", 32, 2)):
+            with self.subTest(folder=folder):
+                picture = Image.open(self.theme / folder / "actions" / "filter-symbolic.png").convert("RGBA")
+                left, top, right, bottom = picture.getbbox()
+                # 13 points across, 11 down with the emboss line under it
+                self.assertEqual((right - left, bottom - top), (13 * density, 12 * density))
+                self.assertLessEqual(abs(left - (square - right)), 1)
+                rim = sum(picture.getpixel((x, top + density))[3] == 255 for x in range(square))
+                stem = sum(picture.getpixel((x, bottom - 2 * density))[3] == 255 for x in range(square))
+                self.assertEqual((rim, stem), (13 * density, 3 * density))
+                # the page's empty top row takes the gradient's first step, so only the order is fixed
+                shade_top = picture.getpixel((square // 2, top))[0]
+                shade_stem = picture.getpixel((square // 2, bottom - 2 * density))[0]
+                self.assertLess(make_theme.TOOLBAR_GLYPH_TOP[0], shade_top)
+                self.assertLess(shade_top, shade_stem)
+
     def test_missing_vector_template_is_refused(self):
         with self.assertRaises(SystemExit):
             make_icons.write_action_icons(self.work, self.theme, {"tab-new": "Applications/Tabs.app/NewTab.pdf"}, {})
