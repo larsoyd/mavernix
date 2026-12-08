@@ -2930,12 +2930,14 @@ wait $shell || true
         self.link_settings(environment={"DESKTOP_NESTED": "1"})
         self.assertFalse((self.home / ".config" / "qt6ct" / "qt6ct.conf").exists())
 
-    def link_driver_profile(self, nvidia=True, **options):
+    def link_driver_profile(self, nvidia=True, mode="compositor", **options):
         version = self.home / "nvidia-version"
         self.home.mkdir(parents=True, exist_ok=True)
         if nvidia:
             version.write_text("NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  620.73.04  Release Build\n")
-        setup = (f"session_dir={shlex.quote(str(SESSION_SOURCE_DIR))}\n"
+        reads = self.home / "setting-reads"
+        setup = (f"setting() {{ echo \"$*\" >> {shlex.quote(str(reads))}; echo {shlex.quote(mode)}; }}\n"
+                 f"session_dir={shlex.quote(str(SESSION_SOURCE_DIR))}\n"
                  f"nvidia_version_file={shlex.quote(str(version))}\nlink_driver_profile")
         (self.home / "state").mkdir(parents=True, exist_ok=True)
         return self.session_functions("link_driver_profile", setup=setup, **options)
@@ -2958,48 +2960,100 @@ wait $shell || true
     def test_a_hidden_program_entry_is_not_written_for_a_program_not_built(self):
         self.assertFalse(self.program_entry(built=False).exists())
 
-    def driver_profile_link(self):
-        return self.home / ".nv" / "nvidia-application-profiles-rc.d" / "mavernix-compositor"
+    def driver_profile_link(self, name="mavernix-job-timing"):
+        return self.home / ".nv" / "nvidia-application-profiles-rc.d" / name
 
-    def test_the_driver_profile_link_points_at_the_sessions_profile(self):
+    def sessions_driver_profile(self, mode):
+        return (SESSION_SOURCE_DIR / "nvidia" / f"{mode}-profile").resolve()
+
+    def test_the_driver_profile_link_points_at_the_sessions_compositor_profile(self):
         done = self.link_driver_profile()
         link = self.driver_profile_link()
         self.assertTrue(link.is_symlink())
-        self.assertEqual(link.resolve(), (SESSION_SOURCE_DIR / "nvidia" / "compositor-profile").resolve())
-        self.assertIn("[driver_profile] state=on nvidia=620.73.04", done.stderr)
+        self.assertEqual(link.resolve(), self.sessions_driver_profile("compositor"))
+        self.assertIn("[driver_profile] state=on mode=compositor nvidia=620.73.04", done.stderr)
+
+    def test_the_global_mode_links_the_profile_for_every_program(self):
+        done = self.link_driver_profile(mode="global")
+        self.assertEqual(self.driver_profile_link().resolve(), self.sessions_driver_profile("global"))
+        self.assertIn("[driver_profile] state=on mode=global nvidia=620.73.04", done.stderr)
+
+    def test_changing_the_mode_moves_the_link_at_the_next_login(self):
+        self.link_driver_profile(mode="global")
+        self.link_driver_profile(mode="compositor")
+        self.assertEqual(self.driver_profile_link().resolve(), self.sessions_driver_profile("compositor"))
+
+    def test_the_mode_is_read_from_the_nvidia_table(self):
+        self.link_driver_profile()
+        self.assertEqual((self.home / "setting-reads").read_text(), "config nvidia stop_job_timing compositor\n")
 
     def test_without_the_nvidia_driver_there_is_no_driver_profile(self):
         done = self.link_driver_profile(nvidia=False)
         self.assertFalse((self.home / ".nv").exists())
         self.assertIn("[driver_profile] state=off reason=no_nvidia", done.stderr)
 
-    def test_turning_the_setting_off_takes_the_driver_profile_away_at_the_next_login(self):
-        self.link_driver_profile()
-        done = self.link_driver_profile(qt_theme="no")
-        self.assertFalse(self.driver_profile_link().is_symlink())
-        self.assertFalse(self.driver_profile_link().exists())
-        self.assertIn("[driver_profile] state=off reason=setting", done.stderr)
+    def test_the_off_mode_takes_the_driver_profile_away_at_the_next_login(self):
+        for mode in ("compositor", "global"):
+            with self.subTest(mode=mode):
+                self.link_driver_profile(mode=mode)
+                done = self.link_driver_profile(mode="off")
+                self.assertFalse(self.driver_profile_link().is_symlink())
+                self.assertFalse(self.driver_profile_link().exists())
+                self.assertIn("[driver_profile] state=off reason=setting", done.stderr)
 
     def test_moving_to_another_gpu_takes_the_driver_profile_away(self):
-        self.link_driver_profile()
+        self.link_driver_profile(mode="global")
         (self.home / "nvidia-version").unlink()
         self.link_driver_profile(nvidia=False)
         self.assertFalse(self.driver_profile_link().is_symlink())
 
-    def test_turning_the_setting_off_leaves_a_driver_profile_link_of_the_users_own(self):
+    def test_an_unknown_mode_is_refused_and_leaves_the_link_as_it_was(self):
+        self.link_driver_profile(mode="global")
+        done = self.link_driver_profile(mode="everything")
+        self.assertEqual(self.driver_profile_link().resolve(), self.sessions_driver_profile("global"))
+        self.assertIn("[driver_profile] refused: unknown stop_job_timing=everything", done.stderr)
+
+    def test_the_old_compositor_link_goes_when_it_points_at_the_sessions_profile(self):
+        old = self.driver_profile_link("mavernix-compositor")
+        old.parent.mkdir(parents=True)
+        old.symlink_to(self.sessions_driver_profile("compositor"))
+        self.link_driver_profile(mode="global")
+        self.assertFalse(old.is_symlink())
+        self.assertEqual(self.driver_profile_link().resolve(), self.sessions_driver_profile("global"))
+
+    def test_an_old_compositor_link_of_the_users_own_stays(self):
+        old = self.driver_profile_link("mavernix-compositor")
+        old.parent.mkdir(parents=True)
+        mine = self.home / "mine"
+        mine.write_text("{}")
+        old.symlink_to(mine)
+        self.link_driver_profile(mode="off")
+        self.assertEqual(old.resolve(), mine.resolve())
+
+    def test_the_off_mode_leaves_a_driver_profile_link_of_the_users_own(self):
         own = self.driver_profile_link()
         own.parent.mkdir(parents=True)
         mine = self.home / "mine"
         mine.write_text("{}")
         own.symlink_to(mine)
-        self.link_driver_profile(qt_theme="no")
+        self.link_driver_profile(mode="off")
         self.assertEqual(own.resolve(), mine.resolve())
 
-    def test_the_shipped_config_turns_the_driver_profile_on(self):
+    def test_the_shipped_config_keeps_the_compositor_mode(self):
         with open(CONFIG_DIR / "plain.toml", "rb") as f:
-            self.assertIs(tomllib.load(f)["nvidia"]["stop_compositor_job_timing"], True)
-        source = (SESSION_SOURCE_DIR / "configure-desktop").read_text()
-        self.assertIn("config_flag nvidia stop_compositor_job_timing yes", source)
+            nvidia = tomllib.load(f)["nvidia"]
+        self.assertEqual(nvidia, {"stop_job_timing": "compositor"})
+
+    def test_both_driver_profiles_are_installed(self):
+        build = (SESSION_SOURCE_DIR / "meson.build").read_text()
+        for mode in ("compositor", "global"):
+            self.assertIn(f"'nvidia/{mode}-profile'", build)
+
+    def test_the_global_profile_turns_off_gpu_job_logging_for_every_program(self):
+        profile = json.loads((SESSION_SOURCE_DIR / "nvidia" / "global-profile").read_text())
+        self.assertEqual([rule["pattern"] for rule in profile["rules"]], [{"feature": "true", "matches": ""}])
+        self.assertEqual([p["name"] for p in profile["profiles"]], [profile["rules"][0]["profile"]])
+        self.assertEqual(profile["profiles"][0]["settings"], [{"key": "GL4718a5", "value": 0}])
 
     def test_the_driver_profile_turns_off_gpu_job_logging_for_the_compositor_and_xwayland_alone(self):
         profile = json.loads((SESSION_SOURCE_DIR / "nvidia" / "compositor-profile").read_text())

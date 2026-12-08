@@ -392,11 +392,12 @@ kde_file_dialog = true
 window_buttons = false
 
 [nvidia]
-# On NVIDIA, keep the compositor and Xwayland from collecting GPU job timings
-# the driver never reads back, which grow by gigabytes over days. Programs
-# keep the driver's default. False gives both the default back from the next
-# login.
-stop_compositor_job_timing = true
+# On NVIDIA, the driver collects GPU job timings it never reads back, and any
+# program drawing through EGL grows by them without end: the compositor by
+# gigabytes over days, browsers and terminals by megabytes an hour.
+# "compositor" stops them in the compositor and Xwayland only, "global" in
+# every program, "off" keeps the driver's default. Applies from the next login.
+stop_job_timing = "compositor"
 
 [games]
 # Windows that get the function keys among the shortcuts, such as F3, even

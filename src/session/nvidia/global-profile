@@ -1,0 +1,8 @@
+{
+    "rules": [
+        { "pattern": { "feature": "true", "matches": "" }, "profile": "mavernix-global" }
+    ],
+    "profiles": [
+        { "name": "mavernix-global", "settings": [ { "key": "GL4718a5", "value": 0 } ] }
+    ]
+}

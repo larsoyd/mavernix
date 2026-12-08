@@ -369,27 +369,39 @@ link_kvantum_theme() {
     ln -sfn "$kvantum_theme" "$link"
 }
 
-# the nvidia driver keeps a log of every gpu job that only a presented frame drains and a compositor never presents
-# drop this once a driver empties that log for gbm contexts
+# the nvidia driver keeps a log of every gpu job that only a vulkan or glx present drains, so egl programs grow without end
+# drop this once a driver empties that log for egl contexts
 link_driver_profile() {
-    local profile="$session_dir/nvidia/compositor-profile"
-    local link="$HOME/.nv/nvidia-application-profiles-rc.d/mavernix-compositor"
+    local profiles="$session_dir/nvidia"
+    local folder="$HOME/.nv/nvidia-application-profiles-rc.d"
+    local link="$folder/mavernix-job-timing"
     if [[ -n "${DESKTOP_NESTED:-}" ]]; then
         return 0
     fi
+    local mode
+    mode=$(setting config nvidia stop_job_timing compositor)
+    if [[ $mode != @(off|compositor|global) ]]; then
+        echo "[driver_profile] refused: unknown stop_job_timing=$mode, use off, compositor or global" >&2
+        return 0
+    fi
+    # the name this link had while only the compositor was covered
+    if [[ -L "$folder/mavernix-compositor" && $(readlink "$folder/mavernix-compositor") == "$profiles"/* ]]; then
+        rm -f "$folder/mavernix-compositor"
+    fi
     local reason=""
     [[ -r "$nvidia_version_file" ]] || reason=no_nvidia
-    [[ -n "$reason" || $(config_flag nvidia stop_compositor_job_timing yes) == yes ]] || reason=setting
+    [[ -n "$reason" || $mode != off ]] || reason=setting
     if [[ -n "$reason" ]]; then
-        if [[ -L "$link" && $(readlink "$link") == "$profile" ]]; then
+        if [[ -L "$link" && $(readlink "$link") == "$profiles"/* ]]; then
             rm -f "$link"
         fi
         echo "[driver_profile] state=off reason=$reason" >&2
         return 0
     fi
-    echo "[driver_profile] state=on nvidia=$(grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' "$nvidia_version_file" | head -1)" >&2
+    local profile="$profiles/$mode-profile"
+    echo "[driver_profile] state=on mode=$mode nvidia=$(grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' "$nvidia_version_file" | head -1)" >&2
     if [[ -e "$link" && ! -L "$link" ]]; then
-        echo "configure-desktop: $link is a file of the user's own, so the compositor keeps growing on NVIDIA; move it away to get the desktop's." >&2
+        echo "configure-desktop: $link is a file of the user's own, so programs keep growing on NVIDIA; move it away to get the desktop's." >&2
         return 0
     fi
     mkdir -p "$(dirname "$link")"
