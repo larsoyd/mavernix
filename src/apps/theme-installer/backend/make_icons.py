@@ -524,9 +524,47 @@ SIZES = [16, 32, 48, 64, 128, 256, 512]
 SMALLEST_SCALABLE_SIZE = 128
 
 SCREEN_SHARING = "System/Library/CoreServices/Screen Sharing.app/Contents/Resources"
+MAIL = "Applications/Mail.app/Contents/Resources"
+PREVIEW = "Applications/Preview.app/Contents/Resources"
+QUICKTIME = "Applications/QuickTime Player.app/Contents/Resources"
+FINDER_TAG = "System/Library/CoreServices/Finder.app/Contents/Resources/TagToolbarIconTemplate.pdf"
 # toolbar icons, by shared art entry or drawing: black templates, painted as a toolbar paints them
 TOOLBAR_TEMPLATES = Path(__file__).resolve().parent / "toolbar-templates"
 ACTION_TEMPLATES = {
+    "edit-delete": 150, "user-trash": 150, "trash-empty": 150,
+    "document-properties": 153, "documentinfo": 153, "help-about": 153,
+    "document-share": 298, "document-export": 298, "edit-undo": 199, "edit-rename": 133,
+    "list-add": 113, "list-remove": 184, "view-fullscreen": 167, "view-restore": 168, "view-visible": 178,
+    "window-close": 198, "dialog-close": 198, "view-close": 198, "document-close": 198, "tab-close": 198,
+    "process-stop": 318, "go-home": 174, "go-down": 125, "arrow-up": 126, "arrow-down": 125,
+    "arrow-left": 127, "arrow-right": 128, "search": 295, "quickopen": 295, "document-print": 287,
+    "player-volume": 129, "tools-report-bug": 140, "activities": 156, "overflow-menu": 154,
+    "view-more-symbolic": 154, "view-split-top-bottom": 352, "view-choose": 353, "view-group": 331,
+    "character-set": 282, "show-menu": 169, "link": 349, "media-skip-backward": 344, "media-skip-forward": 345,
+    "tag": FINDER_TAG, "tag-new-symbolic": FINDER_TAG,
+    "archive-insert": f"{MAIL}/TB_ArchiveTemplate.pdf", "notifications": f"{MAIL}/TB_ListsTemplate.pdf",
+    "system-switch-user": f"{MAIL}/TB_AddressBookTemplate.pdf",
+    "view-sidetree": f"{MAIL}/TB_SidebarTemplate.pdf", "sidebar-expand-left": f"{MAIL}/TB_SidebarTemplate.pdf",
+    "edit-select-none": f"{PREVIEW}/TB_selection.pdf", "edit-select-text": f"{PREVIEW}/TB_text.pdf",
+    "quickwizard": f"{PREVIEW}/TB_selection_magicwand.pdf",
+    "zoom-original": f"{PREVIEW}/TB_actualSize.pdf", "zoom-fit-best": f"{PREVIEW}/TB_fitPopup.pdf",
+    "transform-crop": f"{PREVIEW}/TB_crop.pdf", "edit-image": f"{PREVIEW}/TB_edit.pdf",
+    "object-rotate-left": f"{PREVIEW}/TB_rotate.pdf", "object-rotate-right": f"{PREVIEW}/TB_rotate_right.pdf",
+    "media-playback-start": f"{QUICKTIME}/PlayTemplate.pdf",
+    "media-playback-pause": f"{QUICKTIME}/PauseTemplate.pdf",
+    # no glyph in mavericks for these so they are drawn here in its toolbar manner
+    "edit-cut": TOOLBAR_TEMPLATES / "cut.pdf", "edit-duplicate": TOOLBAR_TEMPLATES / "duplicate.pdf",
+    "document-multiple": TOOLBAR_TEMPLATES / "duplicate.pdf",
+    "document-new": TOOLBAR_TEMPLATES / "new-document.pdf", "document-open": TOOLBAR_TEMPLATES / "open.pdf",
+    "document-open-folder": TOOLBAR_TEMPLATES / "open.pdf", "project-open": TOOLBAR_TEMPLATES / "open.pdf",
+    "document-save": TOOLBAR_TEMPLATES / "save.pdf", "document-save-as": TOOLBAR_TEMPLATES / "save.pdf",
+    "document-save-all": TOOLBAR_TEMPLATES / "save.pdf",
+    "window-new": TOOLBAR_TEMPLATES / "new-window.pdf", "application-exit": TOOLBAR_TEMPLATES / "quit.pdf",
+    "help-contents": TOOLBAR_TEMPLATES / "help.pdf", "help-contextual": TOOLBAR_TEMPLATES / "help.pdf",
+    "swap-panels": TOOLBAR_TEMPLATES / "swap.pdf", "exchange-positions": TOOLBAR_TEMPLATES / "swap.pdf",
+    "document-swap": TOOLBAR_TEMPLATES / "swap.pdf", "archive-extract": TOOLBAR_TEMPLATES / "extract.pdf",
+    "edit-select-all": TOOLBAR_TEMPLATES / "select-all.pdf",
+    "edit-select-invert": TOOLBAR_TEMPLATES / "select-invert.pdf",
     "go-previous": 127, "go-next": 128, "go-up": 126, "view-refresh": 290,
     "view-list-icons": 353, "view-list-details": 351, "view-list-text": 351, "view-list-tree": 354,
     "view-split-left-right": 351, "view-preview": 178, "view-sort": 331,
@@ -549,6 +587,8 @@ ACTION_PICTURES = {
     "zoom-out": f"{IMAGE_KIT}/ik_zoomp_small.tiff", "zoom-in": f"{IMAGE_KIT}/ik_zoomp_big.tiff",
 }
 ACTION_SIZES = [16, 22]
+# glyphs that are another one turned around, by name of the one they turn
+ACTION_MIRRORS = {"edit-redo": "edit-undo"}
 
 EMBLEM_FOLDERS = Path(__file__).resolve().parent / "folder-emblems"
 # fitted on mavericks' music, developer and utilities folders, by size
@@ -812,11 +852,18 @@ def drawn_template(pdf, density, room):
     return shape if max(shape.size) <= room else drawn("-scale-to", str(room))
 
 
+def shrunk(shape, room):
+    scale = room / max(shape.size)
+    return shape.resize((max(1, round(shape.width * scale)), max(1, round(shape.height * scale))), Image.LANCZOS)
+
+
 def action_picture(work, source, density, painted, square):
     """One toolbar picture at density 1 or 2 for a square that many pixels wide, or None where
     the installer has no such size."""
     if isinstance(source, int):
         shape = shared_art(work, source, density)
+        if shape is not None and max(shape.size) > square:
+            shape = shrunk(shared_art(work, source, 2) or shape, square - 2 * density)
     else:
         path = source if isinstance(source, Path) else work / "root" / source
         if not path.is_file():
@@ -831,9 +878,9 @@ def action_picture(work, source, density, painted, square):
                                   make_theme.TOOLBAR_GLYPH_EMBOSS, density)
 
 
-def write_action_icons(work, theme_directory, templates, pictures):
-    """Writes toolbar icons in the middle of each square they fit, bitmaps unscaled as a toolbar
-    shows them and vector templates shrunk where they must be. Returns the (size, scale) folders written."""
+def write_action_icons(work, theme_directory, templates, pictures, mirrors=None):
+    """Writes toolbar icons in the middle of each square, at their own size where they fit and
+    shrunk from their finest art where they do not. Returns the (size, scale) folders written."""
     written = set()
     sources = [(name, source, True) for name, source in templates.items()]
     sources += [(name, source, False) for name, source in pictures.items()]
@@ -848,6 +895,11 @@ def write_action_icons(work, theme_directory, templates, pictures):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 centred(picture, square).save(target)
                 written.add((size, scale))
+    for name, turned in (mirrors or {}).items():
+        for size, scale in written:
+            folder = theme_directory / folder_name(size, scale) / "actions"
+            if (folder / f"{turned}.png").is_file():
+                Image.open(folder / f"{turned}.png").transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(folder / f"{name}.png")
     return written
 
 
@@ -1049,7 +1101,8 @@ def main():
     emblem_folders = write_emblem_folders(theme_directory)
     for size_and_scale in write_program_art(theme_directory):
         contexts_by_size.setdefault(size_and_scale, set()).add("apps")
-    for size_and_scale in write_action_icons(arguments.work, theme_directory, ACTION_TEMPLATES, ACTION_PICTURES):
+    for size_and_scale in write_action_icons(arguments.work, theme_directory, ACTION_TEMPLATES, ACTION_PICTURES,
+                                             ACTION_MIRRORS):
         contexts_by_size.setdefault(size_and_scale, set()).add("actions")
     for size_and_scale in write_side_bar_emblems(theme_directory):
         contexts_by_size.setdefault(size_and_scale, set()).add("places")

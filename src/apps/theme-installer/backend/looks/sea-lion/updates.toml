@@ -939,3 +939,10 @@ faded_opacity = 0.2
 [update.settings."animation.app_grid_folder"]
 kind = "slide"
 duration_ms = 250
+
+[[update]]
+revision = 51
+themes = ["sea-lion"]
+import_brings = [
+    "Menus and tool bars in KDE programs get Mavericks-style glyphs for cut, rename, trash, share, tags and more, in place of Breeze's.",
+]
