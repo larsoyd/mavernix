@@ -66,10 +66,28 @@ class ActionIconTests(unittest.TestCase):
                 self.assertLess(below[3], 255)
                 self.assertEqual(picture.getpixel((0, 0))[3], 0)
 
-    def test_picture_larger_than_the_square_is_left_to_the_next_size(self):
+    def test_picture_larger_than_the_square_is_shrunk_from_its_finest_art(self):
+        # qt would otherwise shrink the whole 22 px square into a menu's 16 and leave the glyph faint
+        self.shape(188, (18, 18), 1)
+        # the finer art is inked on its right half only, so a shrink of the coarse one shows
+        finer = Image.new("RGBA", (36, 36), (0, 0, 0, 0))
+        finer.paste((0, 0, 0, 255), (18, 0, 36, 36))
+        finer.save(self.art / "188-2x.png")
+        make_icons.write_action_icons(self.work, self.theme, {"folder-new": 188}, {})
+        for folder, square, glyph in (("16x16", 16, 7), ("22x22", 22, 18), ("16x16@2", 32, 14), ("22x22@2", 44, 18)):
+            with self.subTest(folder=folder):
+                picture = Image.open(self.theme / folder / "actions" / "folder-new.png").convert("RGBA")
+                self.assertEqual(picture.size, (square, square))
+                # the shrink rings faintly past the edges, so measure the solid ink
+                left, top, right, bottom = picture.getchannel("A").point(lambda a: 255 * (a >= 128)).getbbox()
+                self.assertEqual(right - left, glyph)
+                self.assertEqual(picture.getpixel((left + glyph // 2, top + glyph // 2))[3], 255)
+
+    def test_picture_with_one_density_is_shrunk_from_that_one(self):
         self.shape(188, (18, 18), 1)
         make_icons.write_action_icons(self.work, self.theme, {"folder-new": 188}, {})
-        self.assertFalse((self.theme / "16x16" / "actions" / "folder-new.png").exists())
+        self.assertTrue((self.theme / "16x16" / "actions" / "folder-new.png").exists())
+        self.assertFalse((self.theme / "16x16@2" / "actions" / "folder-new.png").exists())
         self.assertTrue((self.theme / "22x22" / "actions" / "folder-new.png").exists())
 
     def test_coloured_picture_is_drawn_as_it_is(self):
@@ -131,6 +149,64 @@ class ActionIconTests(unittest.TestCase):
                 shade_stem = picture.getpixel((square // 2, bottom - 2 * density))[0]
                 self.assertLess(make_theme.TOOLBAR_GLYPH_TOP[0], shade_top)
                 self.assertLess(shade_top, shade_stem)
+
+    def test_dolphin_and_kate_menus_take_no_glyph_from_breeze(self):
+        # names a headless dolphin and kate loaded from breeze in their menus and the file menu
+        menu_names = ["edit-cut", "edit-copy", "edit-paste", "edit-duplicate", "edit-rename", "edit-delete",
+                      "user-trash", "trash-empty", "document-share", "tag", "activities", "archive-insert",
+                      "archive-extract", "document-properties", "documentinfo", "document-open",
+                      "document-open-folder", "document-new", "document-save", "document-save-as",
+                      "document-close", "document-print", "edit-undo", "edit-redo", "edit-select-all",
+                      "edit-select-none", "edit-select-invert", "list-add", "list-remove", "view-visible",
+                      "view-fullscreen", "view-restore", "window-new", "window-close", "application-exit",
+                      "help-contents", "swap-panels", "process-stop", "zoom-original", "notifications",
+                      "view-split-top-bottom", "view-sidetree", "go-home", "search"]
+        named = {**make_icons.ACTION_TEMPLATES, **make_icons.ACTION_PICTURES, **make_icons.ACTION_MIRRORS}
+        self.assertEqual([name for name in menu_names if name not in named], [])
+
+    def test_drawn_templates_are_one_14_point_page_each(self):
+        templates = Path(make_icons.__file__).with_name("toolbar-templates")
+        drawn = {source for source in make_icons.ACTION_TEMPLATES.values()
+                 if isinstance(source, Path) and source.name != "filter.pdf"}
+        self.assertEqual({path.name for path in drawn},
+                         {"cut.pdf", "duplicate.pdf", "new-document.pdf", "open.pdf", "save.pdf", "new-window.pdf",
+                          "quit.pdf", "help.pdf", "swap.pdf", "extract.pdf", "select-all.pdf", "select-invert.pdf"})
+        for path in sorted(drawn):
+            with self.subTest(template=path.name):
+                self.assertEqual(path.parent, templates)
+                info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=30).stdout
+                self.assertIn("Pages:           1\n", info)
+                self.assertRegex(info, r"Page size:\s+14 x 14 pts")
+                make_icons.write_action_icons(self.work, self.theme, {"probe": path}, {})
+                for folder, square in (("16x16", 16), ("16x16@2", 32)):
+                    picture = Image.open(self.theme / folder / "actions" / "probe.png").convert("RGBA")
+                    left, top, right, bottom = picture.getbbox()
+                    # the glyph keeps its drawn size, so it fills most of a menu's square
+                    self.assertGreaterEqual(min(right - left, bottom - top), square * 9 // 16)
+                    self.assertLessEqual(abs(left - (square - right)), 1)
+
+    def test_redo_is_undo_turned_around(self):
+        arrow = Image.new("RGBA", (12, 10), (0, 0, 0, 0))
+        ImageDraw.Draw(arrow).polygon([(0, 5), (6, 0), (6, 10)], fill=(0, 0, 0, 255))
+        arrow.save(self.art / "199-1x.png")
+        arrow.resize((24, 20)).save(self.art / "199-2x.png")
+        self.assertEqual(make_icons.ACTION_MIRRORS["edit-redo"], "edit-undo")
+        make_icons.write_action_icons(self.work, self.theme, {"edit-undo": 199}, {}, {"edit-redo": "edit-undo"})
+        for folder in ("16x16", "22x22", "16x16@2", "22x22@2"):
+            with self.subTest(folder=folder):
+                undo = Image.open(self.theme / folder / "actions" / "edit-undo.png")
+                redo = Image.open(self.theme / folder / "actions" / "edit-redo.png")
+                self.assertEqual(redo.tobytes(), undo.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
+                self.assertNotEqual(redo.tobytes(), undo.tobytes())
+
+    def test_redo_is_left_out_where_undo_has_no_picture(self):
+        self.shape(199, (12, 10), 1)
+        self.shape(127, (9, 10), 1)
+        self.shape(127, (18, 20), 2)
+        make_icons.write_action_icons(self.work, self.theme, {"edit-undo": 199, "go-previous": 127}, {},
+                                      {"edit-redo": "edit-undo"})
+        self.assertTrue((self.theme / "16x16" / "actions" / "edit-redo.png").is_file())
+        self.assertFalse((self.theme / "16x16@2" / "actions" / "edit-redo.png").exists())
 
     def test_missing_vector_template_is_refused(self):
         with self.assertRaises(SystemExit):
