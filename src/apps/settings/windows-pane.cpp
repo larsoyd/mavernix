@@ -77,6 +77,12 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     connect(switcher_windows, &QCheckBox::toggled, this,
         [this, table](bool on) { this->choices.set(table, QStringLiteral("switcher_windows"), on); });
 
+    const QVariant fade_chosen = choices.value(table, QStringLiteral("fade_title_bars"));
+    auto* fade_bars = new QCheckBox(word("windows_fade_title_bars", "Fade title bars with their window"));
+    fade_bars->setChecked(!fade_chosen.isValid() || fade_chosen.toBool());
+    connect(fade_bars, &QCheckBox::toggled, this,
+        [this, table](bool on) { this->choices.set(table, QStringLiteral("fade_title_bars"), on); });
+
     // X11 games on the screen they ask for, and their "borderless full screen"
     // full screen instead of fitted between the menu bar and the dock.
     const QVariant borderless_chosen = choices.value(table, QStringLiteral("borderless_full_screen"));
@@ -215,6 +221,8 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     form->addRow(word("windows_drag_key", "Move and resize a window by holding:"), drag_key);
     form->addRow(word("windows_double_click", "A double click on a title bar:"), double_click);
     form->addRow(word("windows_buttons", "Window buttons:"), button_side);
+    form->addCheck(with_note(fade_bars, word("windows_fade_title_bars_note",
+        "A title bar and its buttons fade along with the shadow when a window becomes active or inactive.")));
     form->addDivider();
     form->addCheck(with_note(snap,
         word("windows_snap_note",

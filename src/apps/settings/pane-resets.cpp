@@ -65,7 +65,7 @@ QList<Choices::Key> pane_choices(const QString& pane)
                      QStringLiteral("switcher_windows"), QStringLiteral("borderless_full_screen"),
                      QStringLiteral("snap_distance"), QStringLiteral("zone_picker"), QStringLiteral("resize_reach"),
                      QStringLiteral("drag_key"),
-                     QStringLiteral("title_double_click"), QStringLiteral("button_side"),
+                     QStringLiteral("title_double_click"), QStringLiteral("button_side"), QStringLiteral("fade_title_bars"),
                      QStringLiteral("button_order"), QStringLiteral("gaps"), QStringLiteral("gap_size"),
                      QStringLiteral("games_fill_screen"), QStringLiteral("full_size_apps")}},
                 {QStringLiteral("gtk"), {QStringLiteral("button_side"), QStringLiteral("button_order")}}}},

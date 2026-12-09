@@ -1975,6 +1975,17 @@ class TestGameSettings(SessionTestCase):
         self.assertEqual(len(asked), 1)
         self.assertTrue(asked[0].endswith(" ipc call shell run emoji"), asked[0])
 
+    def test_title_bars_fade_with_focus_unless_turned_off(self):
+        self.assertIn("fade_title_bars = true", self.make.decoration_section({}, "/t"))
+        off = self.make.decoration_section({"window": {"fade_title_bars": False}}, "/t")
+        self.assertIn("fade_title_bars = false", off)
+        self.assertNotIn("fade_title_bars = true", off)
+        shipped = tomllib.loads((CONFIG_DIR / "plain.toml").read_text())
+        self.assertIs(shipped["window"]["fade_title_bars"], True)
+        for bad in (1, "yes"):
+            with self.assertRaises(SystemExit):
+                self.make.decoration_section({"window": {"fade_title_bars": bad}}, "/t")
+
     def test_shake_sensitivity(self):
         self.assertEqual(self.make.shake_to_find_section({}), ["[shake-to-find]", "sensitivity = 3"])
         self.assertEqual(self.make.shake_to_find_section({"input": {"shake_sensitivity": 5}})[1], "sensitivity = 5")

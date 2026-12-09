@@ -113,11 +113,11 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             static_cast<int32_t>(std::lround(height * scale))
         };
 
+        titlebar_picture_t& picture = titlebar_textures[active];
         const bool unchanged =
-            (titlebar_texture.tex.get_size() == target_size) &&
-            (titlebar_texture.drawn_active == active) &&
-            (titlebar_texture.drawn_joined == theme.tool_bar_joined) &&
-            (titlebar_texture.title == title);
+            (picture.tex.get_size() == target_size) &&
+            (picture.drawn_joined == theme.tool_bar_joined) &&
+            (picture.title == title);
         if (unchanged)
         {
             return;
@@ -126,20 +126,21 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         auto surface = theme.render_titlebar(target_size.width, target_size.height, scale, active);
         // the letters are drawn onto the bar itself, as their smoothing mixes with what lies under them
         theme.draw_text(surface, title.text, title.box, scale, active, title.center, title.order);
-        titlebar_texture.tex = wf::owned_texture_t{surface};
+        picture.tex = wf::owned_texture_t{surface};
         cairo_surface_destroy(surface);
-        titlebar_texture.drawn_active = active;
-        titlebar_texture.drawn_joined = theme.tool_bar_joined;
-        titlebar_texture.title = title;
+        picture.drawn_joined = theme.tool_bar_joined;
+        picture.title = title;
     }
 
-    struct
+    struct titlebar_picture_t
     {
         wf::owned_texture_t tex;
-        bool drawn_active = false;
         bool drawn_joined = false;
         title_place_t title;
-    } titlebar_texture;
+    };
+
+    // indexed by active, a fade draws both
+    titlebar_picture_t titlebar_textures[2];
 
     struct shadow_piece_t
     {
@@ -164,8 +165,6 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         const double left = 1.0 - progress;
         return 1.0 - left * left * left;
     }
-
-    wf::wl_idle_call shadow_fade_frame;
 
     struct shadow_cut_t
     {
@@ -320,7 +319,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
 
     void render_shadow(const wf::scene::render_instruction_t& data, wf::pointf_t origin)
     {
-        const double active_share = shadow_fade;
+        const double active_share = focus_fade;
         for (const bool active : {false, true})
         {
             const double share = active ? active_share : 1.0 - active_share;
@@ -337,25 +336,42 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
                     data.damage, share);
             }
         }
+    }
 
-        if (shadow_fade.running())
+    // the inactive look whole and the active one over it at the share it has reached
+    static void for_each_state(double active_share, const std::function<void(bool, double)>& draw)
+    {
+        if (active_share < 1.0)
         {
-            shadow_fade_frame.run_once([this] ()
-            {
-                wf::scene::damage_node(shared_from_this(), get_bounding_box());
-            });
+            draw(false, 1.0);
         }
+
+        if (active_share > 0.0)
+        {
+            draw(true, active_share);
+        }
+    }
+
+    // colours here carry their opacity multiplied in
+    static wf::color_t faded(wf::color_t color, double alpha)
+    {
+        return {color.r * alpha, color.g * alpha, color.b * alpha, color.a * alpha};
+    }
+
+    double bar_share(bool activated) const
+    {
+        return fade_title_bars ? (double)focus_fade : (activated ? 1.0 : 0.0);
     }
 
     /** The rim's top or bottom picture, with its rounded corners. */
     struct rim_picture_t
     {
         wf::owned_texture_t tex;
-        bool drawn_active = false;
     };
 
-    rim_picture_t rim_top_texture;
-    rim_picture_t rim_bottom_texture;
+    // indexed by active, like the title bar's
+    rim_picture_t rim_top_textures[2];
+    rim_picture_t rim_bottom_textures[2];
 
     enum class rim_end_t
     {
@@ -365,16 +381,13 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
 
     void update_rim_picture(rim_end_t end, int width, int height, double scale, bool active)
     {
-        rim_picture_t& picture = (end == rim_end_t::TOP) ? rim_top_texture : rim_bottom_texture;
+        rim_picture_t& picture = (end == rim_end_t::TOP) ? rim_top_textures[active] : rim_bottom_textures[active];
         wf::dimensions_t target_size = {
             static_cast<int32_t>(std::lround(width * scale)),
             static_cast<int32_t>(std::lround(height * scale))
         };
 
-        const bool unchanged =
-            (picture.tex.get_size() == target_size) &&
-            (picture.drawn_active == active);
-        if (unchanged)
+        if (picture.tex.get_size() == target_size)
         {
             return;
         }
@@ -384,11 +397,22 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             theme.render_rim_bottom(target_size.width, target_size.height, scale, active);
         picture.tex = wf::owned_texture_t{surface};
         cairo_surface_destroy(surface);
-        picture.drawn_active = active;
     }
 
     /** The rim: pictures for the top and bottom with their corners, plain lines for the sides. */
-    void render_rim(const wf::scene::render_instruction_t& data, wf::pointf_t origin, bool activated)
+    void render_rim(const wf::scene::render_instruction_t& data, wf::pointf_t origin, double active_share)
+    {
+        for_each_state(active_share, [&] (bool active, double alpha)
+        {
+            if (theme.has_rim(active))
+            {
+                render_rim(data, origin, active, alpha);
+            }
+        });
+    }
+
+    void render_rim(const wf::scene::render_instruction_t& data, wf::pointf_t origin, bool activated,
+        double alpha)
     {
         using rim_part_t = wf::decor::decoration_theme_t::rim_part_t;
         const double rim = RIM_WIDTH;
@@ -402,19 +426,21 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
 
         wf::geometry_t top{origin.x - rim, origin.y - rim, size.width + 2 * rim, rim + corner_height};
         update_rim_picture(rim_end_t::TOP, top.width, top.height, data.target.scale, activated);
-        data.pass->add_texture(rim_top_texture.tex.get_texture(), data.target, top, data.damage);
+        data.pass->add_texture(rim_top_textures[activated].tex.get_texture(), data.target, top, data.damage,
+            alpha);
 
         wf::geometry_t bottom{origin.x - rim, origin.y + size.height - bottom_corner_height,
             size.width + 2 * rim, bottom_corner_height + rim};
         update_rim_picture(rim_end_t::BOTTOM, bottom.width, bottom.height, data.target.scale, activated);
-        data.pass->add_texture(rim_bottom_texture.tex.get_texture(), data.target, bottom, data.damage);
+        data.pass->add_texture(rim_bottom_textures[activated].tex.get_texture(), data.target, bottom,
+            data.damage, alpha);
 
         const double sides_top    = origin.y + corner_height;
         const double sides_height = size.height - corner_height - bottom_corner_height;
         wf::geometry_t left{origin.x - rim, sides_top, rim, sides_height};
         wf::geometry_t right{origin.x + size.width, sides_top, rim, sides_height};
 
-        const wf::color_t sides_color = theme.get_rim_color(rim_part_t::SIDES, activated);
+        const wf::color_t sides_color = faded(theme.get_rim_color(rim_part_t::SIDES, activated), alpha);
         data.pass->add_rect(sides_color, data.target, left, data.damage);
         data.pass->add_rect(sides_color, data.target, right, data.damage);
     }
@@ -433,8 +459,10 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     // only the shadow and rim, around a window that draws its own frame
     const bool bare;
 
-    // 0 is the inactive shadow, 1 the active one
-    wf::animation::simple_animation_t shadow_fade;
+    // 0 inactive and 1 active
+    wf::animation::simple_animation_t focus_fade;
+    wf::option_wrapper_t<bool> fade_title_bars{"themed-decoration/fade_title_bars"};
+    wf::wl_idle_call fade_frame;
 
     simple_decoration_node_t(wayfire_toplevel_view view, bool bare = false) :
         node_t(false),
@@ -444,7 +472,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             wf::scene::damage_node(shared_from_this(), box + get_offset());
         }},
         bare(bare),
-        shadow_fade{wf::create_option<int>(theme.values().shadow_fade_ms), fast_then_settling}
+        focus_fade{wf::create_option<int>(theme.values().shadow_fade_ms), fast_then_settling}
     {
         if (bare)
         {
@@ -452,7 +480,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         }
 
         this->_view = view->weak_from_this();
-        shadow_fade.set(view->activated, view->activated);
+        focus_fade.set(view->activated, view->activated);
         view->connect(&title_set);
         if (view->parent)
         {
@@ -491,19 +519,24 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             activated = view->activated;
         }
 
+        if (focus_fade.running())
+        {
+            fade_frame.run_once([this] ()
+            {
+                wf::scene::damage_node(shared_from_this(), get_bounding_box());
+            });
+        }
+
         /* The shadow first: everything else lies on top of it. */
         if (((current_titlebar > 0) || bare) && theme.has_shadow())
         {
             render_shadow(data, origin);
         }
 
+        const double share = bar_share(activated);
         if (bare)
         {
-            if (theme.has_rim(activated))
-            {
-                render_rim(data, origin, activated);
-            }
-
+            render_rim(data, origin, share);
             return;
         }
 
@@ -512,15 +545,18 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         {
             wf::geometry_t titlebar_geometry{origin.x, origin.y,
                 (double)size.width, (double)current_titlebar};
-            update_titlebar(size.width, current_titlebar, scale, activated, place_title(scale));
-            data.pass->add_texture(titlebar_texture.tex.get_texture(), data.target,
-                titlebar_geometry, data.damage);
+            const title_place_t title = place_title(scale);
+            for_each_state(share, [&] (bool active, double alpha)
+            {
+                update_titlebar(size.width, current_titlebar, scale, active, title);
+                data.pass->add_texture(titlebar_textures[active].tex.get_texture(), data.target,
+                    titlebar_geometry, data.damage, alpha);
+            });
         }
 
         /* The top part of the frame line belongs to the title bar's picture. */
         if (current_thickness > 0)
         {
-            const wf::color_t line_color = theme.get_border_color(activated);
             const double below_titlebar  = origin.y + current_titlebar;
             const double side_height     = size.height - current_titlebar;
             const double thickness = current_thickness;
@@ -531,15 +567,19 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             wf::geometry_t bottom_line{origin.x, origin.y + size.height - thickness,
                 (double)size.width, thickness};
 
-            for (const auto& line : {left_line, right_line, bottom_line})
+            for_each_state(share, [&] (bool active, double alpha)
             {
-                data.pass->add_rect(line_color, data.target, line, data.damage);
-            }
+                const wf::color_t line_color = faded(theme.get_border_color(active), alpha);
+                for (const auto& line : {left_line, right_line, bottom_line})
+                {
+                    data.pass->add_rect(line_color, data.target, line, data.damage);
+                }
+            });
         }
 
-        if ((current_titlebar > 0) && theme.has_rim(activated))
+        if (current_titlebar > 0)
         {
-            render_rim(data, origin, activated);
+            render_rim(data, origin, share);
         }
 
         /* The title is part of the bar's picture, the buttons go on top */
@@ -547,7 +587,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         {
             if (item->get_type() != wf::decor::DECORATION_AREA_TITLE)
             {
-                item->as_button().render(data, item->get_geometry() + origin);
+                item->as_button().render(data, item->get_geometry() + origin, share);
             }
         }
     }
@@ -804,7 +844,7 @@ wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view, bool tool
 
     on_view_activated = [this] (auto)
     {
-        deco->shadow_fade.animate(this->view->activated);
+        deco->focus_fade.animate(this->view->activated);
         wf::scene::damage_node(deco, deco->get_bounding_box());
     };
 
@@ -894,7 +934,7 @@ wf::frameless_decorator_t::frameless_decorator_t(wayfire_toplevel_view view) :
     {
         if (shown)
         {
-            deco->shadow_fade.animate(this->view->activated);
+            deco->focus_fade.animate(this->view->activated);
             wf::scene::damage_node(deco, deco->get_bounding_box());
         }
     };
@@ -973,4 +1013,9 @@ void wf::frameless_decorator_t::hide()
     deco.reset();
     clip.reset();
     shown = false;
+}
+
+bool wf::is_frame_node(const wf::scene::node_t *node)
+{
+    return dynamic_cast<const simple_decoration_node_t*>(node) != nullptr;
 }

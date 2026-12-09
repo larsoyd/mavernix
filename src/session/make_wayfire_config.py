@@ -139,6 +139,10 @@ def decoration_section(config, theme_dir):
             fail(f"window.joined_tool_bar_apps holds {app_id!r}; it must list program ids as plain strings")
     joined_views = " | ".join(f'app_id is "{app_id}"' for app_id in joined_apps) or "none"
 
+    fade = window.get("fade_title_bars", True)
+    if not isinstance(fade, bool):
+        fail("[window] fade_title_bars must be true or false")
+
     return [
         "[themed-decoration]",
         f"theme = {theme_dir}",
@@ -147,6 +151,7 @@ def decoration_section(config, theme_dir):
         f"title_double_click = {double_click}",
         f"resize_grip = {resize_reach}",
         f"joined_views = {joined_views}",
+        f"fade_title_bars = {yes_or_no(fade)}",
     ]
 
 
