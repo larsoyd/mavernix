@@ -203,6 +203,9 @@ rm -rf "$session_settings"
 mkdir -p "$session_settings/xdg-desktop-portal"
 ln -s "$session_dir/portals/wayfire-portals.conf" "$session_settings/xdg-desktop-portal/wayfire-portals.conf"
 ln -s "$session_dir/kded5rc" "$session_settings/kded5rc"
+# without plasma's menu prefix kde's open with finds no program list
+mkdir -p "$session_settings/menus"
+ln -s "$session_dir/menus/applications.menu" "$session_settings/menus/applications.menu"
 add_config_dir "$session_settings"
 
 add_config_dir "$state_dir/default-programs"

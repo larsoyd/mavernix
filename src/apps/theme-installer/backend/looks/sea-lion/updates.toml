@@ -946,3 +946,10 @@ themes = ["sea-lion"]
 import_brings = [
     "Menus and tool bars in KDE programs get Mavericks-style glyphs for cut, rename, trash, share, tags and more, in place of Breeze's.",
 ]
+
+[[update]]
+revision = 52
+themes = ["sea-lion"]
+import_brings = [
+    "Open With in KDE programs gets Finder's Applications glyph in place of Breeze's.",
+]

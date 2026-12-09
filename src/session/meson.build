@@ -65,6 +65,9 @@ install_data('bin/mavernix-dock-geometry', 'bin/mavernix-switch', 'bin/mavernix-
     install_dir: session_dir / 'bin', install_mode: 'rwxr-xr-x')
 install_data('notice/shell.qml', install_dir: session_dir / 'notice')
 install_data('portals/wayfire-portals.conf', install_dir: session_dir / 'portals')
+install_data('menus/applications.menu', install_dir: session_dir / 'menus')
+install_data('menus/mavernix-games.directory', 'menus/mavernix-utilities.directory',
+    install_dir: get_option('datadir') / 'desktop-directories')
 install_data('nvidia/compositor-profile', 'nvidia/global-profile', install_dir: session_dir / 'nvidia')
 # with the session's qt6ct the kde helper calls the portal while starting and both wait 25 s
 install_data('portals' / 'plasma-xdg-desktop-portal-kde.conf',

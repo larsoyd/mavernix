@@ -81,7 +81,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 ### Look and theme
 
 - Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs.
-- Menus and tool bars in KDE programs show glyphs in the style of Mavericks' tool bar icons instead of Breeze's: Mavericks' own trash, info, share, tag, archive, selection and rotate glyphs, and drawn ones in the same style for cut, duplicate, open, save, new window, quit, help and swap.
+- Menus and tool bars in KDE programs show glyphs in the style of Mavericks' tool bar icons instead of Breeze's: Mavericks' own trash, info, share, tag, archive, selection and rotate glyphs, Finder's Applications glyph for Open With, and drawn ones in the same style for cut, duplicate, open, save, new window, quit, help and swap.
 - Firefox, Thunderbird, GIMP and Steam draw the theme's window buttons. For Steam this is opt in.
 - GTK alerts and tabs are drawn as in Mavericks.
 - Controls in GTK and Qt programs follow Mavericks in every state. The default button pulses, progress bars move, and selections, buttons and boxes turn grey in a window behind. Fields being typed in get the blue focus ring, round on round search fields, and a field joined to a button stands a little apart from it so the ring shows whole. Filter buttons get a funnel drawn in the style of Mavericks' tool bar icons. Steppers, combo boxes, scroll bars, column titles, tree triangles, segmented buttons, tick marks, group boxes and the busy spinner use Mavericks' pictures. On Qt this needs the patched Kvantum build.
@@ -100,6 +100,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - LibreOffice starts as a KDE program, so it uses KDE's file dialog. There is a config switch for this.
 - Links and files from xdg-open open as their own service, so the program that asked never waits on the one it opened.
 - Dolphin and other KDE programs open the desktop's own terminal.
+- Open With in KDE programs lists every installed program, as one list like Finder's Applications folder, with games and utilities in their own folders.
 - A screenshot program can take the pointer out of its grab for a few seconds.
 - `mavernix-progress -- COMMAND` runs a script in a window like the Installer's: a progress bar, a status line and the script's output under Details, with Stop and Close. The script fills the bar with `@fraction 0.4` lines and sets the status with `@status TEXT` lines.
 - X11 programs and games treat the display with the menu bar as the primary one from the moment the desktop starts, so Steam's notifications and new game windows land there even when Steam opens at login.

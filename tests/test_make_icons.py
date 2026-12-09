@@ -128,6 +128,44 @@ class ActionIconTests(unittest.TestCase):
                 self.assertEqual(picture.getpixel((left + 1, top))[:3], make_theme.TOOLBAR_GLYPH_TOP)
                 self.assertEqual(picture.getpixel((left + 1, bottom - 1))[:3], (255, 255, 255))
 
+    def icon_file(self, source, pictures):
+        """An icns of PNG elements, each a picture inked on the given share of its width from the right."""
+        elements = b""
+        for element_type, (size, inked) in pictures.items():
+            picture = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            picture.paste((0, 0, 0, 255), (size - round(size * inked), 0, size, size))
+            data = io.BytesIO()
+            picture.save(data, "PNG")
+            elements += element_type + (8 + len(data.getvalue())).to_bytes(4, "big") + data.getvalue()
+        target = self.work / "root" / source
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"icns" + (8 + len(elements)).to_bytes(4, "big") + elements)
+
+    def test_side_bar_template_keeps_its_16_point_drawing_and_shrinks_it_where_too_big(self):
+        # the 32 point drawing has thinner lines, so it is inked on its right half to show if it is taken
+        source = f"{make_icons.SYSTEM_ICONS}/SidebarApplicationsFolder.icns"
+        self.icon_file(source, {b"icp4": (16, 1), b"ic11": (32, 1), b"ic12": (64, 0.5)})
+        contexts = make_icons.write_action_icons(self.work, self.theme, {"system-run": source}, {})
+        self.assertEqual(contexts, {(16, 1), (22, 1), (16, 2), (22, 2)})
+        for folder, square, glyph in (("22x22", 22, 16), ("22x22@2", 44, 32), ("16x16", 16, 14), ("16x16@2", 32, 28)):
+            with self.subTest(folder=folder):
+                picture = Image.open(self.theme / folder / "actions" / "system-run.png").convert("RGBA")
+                self.assertEqual(picture.size, (square, square))
+                left, top, right, bottom = picture.getchannel("A").point(lambda a: 255 * (a >= 128)).getbbox()
+                self.assertEqual(right - left, glyph)
+                self.assertEqual(picture.getpixel((left + 1, top))[:3], make_theme.TOOLBAR_GLYPH_TOP)
+
+    def test_side_bar_template_without_a_double_density_drawing_is_refused(self):
+        source = f"{make_icons.SYSTEM_ICONS}/SidebarApplicationsFolder.icns"
+        self.icon_file(source, {b"icp4": (16, 1), b"ic12": (64, 1)})
+        with self.assertRaisesRegex(SystemExit, "no 16 point drawing at double density"):
+            make_icons.write_action_icons(self.work, self.theme, {"system-run": source}, {})
+
+    def test_open_with_takes_finders_applications_glyph(self):
+        # kde's open with menu and its other application item ask for system-run
+        self.assertEqual(make_icons.ACTION_TEMPLATES.get("system-run"),
+                         f"{make_icons.SYSTEM_ICONS}/SidebarApplicationsFolder.icns")
+
     def test_filter_is_our_own_funnel_drawn_from_the_backend(self):
         # mavericks has no funnel, and gtk programs ask for filter-symbolic and kde ones for view-filter
         funnel = Path(make_icons.__file__).with_name("toolbar-templates") / "filter.pdf"
