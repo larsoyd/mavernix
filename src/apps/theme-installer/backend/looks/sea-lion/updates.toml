@@ -953,3 +953,10 @@ themes = ["sea-lion"]
 import_brings = [
     "Open With in KDE programs gets Finder's Applications glyph in place of Breeze's.",
 ]
+
+[[update]]
+revision = 53
+themes = ["sea-lion"]
+import_brings = [
+    "Tool bar and menu glyphs in KDE programs stay sharp at every size, as in Kate's side bar and Dolphin's zoom slider.",
+]

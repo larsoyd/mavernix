@@ -588,7 +588,9 @@ ACTION_PICTURES = {
     "edit-clear": 239, "edit-clear-locationbar-rtl": 239, "edit-clear-locationbar-ltr": 239,
     "zoom-out": f"{IMAGE_KIT}/ik_zoomp_small.tiff", "zoom-in": f"{IMAGE_KIT}/ik_zoomp_big.tiff",
 }
-ACTION_SIZES = [16, 22]
+# kde and gtk scale the nearest file, so each size they ask for gets its own
+# by drawing density, 32 takes the 2x one like finder's 32 px side bar glyphs
+ACTION_SIZES = {16: 1, 18: 1, 22: 1, 24: 1, 32: 2}
 # glyphs that are another one turned around, by name of the one they turn
 ACTION_MIRRORS = {"edit-redo": "edit-undo"}
 
@@ -833,6 +835,8 @@ def write_centred(picture, square_size, target):
 
 def shared_art(work, entry, density):
     """A shared art entry at density 1 or 2, or None when it has only the single size."""
+    if density > 2:
+        return None
     path = work / "artwork" / "sartfile" / f"{entry:03d}-{density}x.png"
     if not path.is_file():
         if density == 2 and (work / "artwork" / "sartfile" / f"{entry:03d}-1x.png").is_file():
@@ -863,9 +867,10 @@ def side_bar_template(icns_file, density, room):
     own = pictures.get(16 * density)
     if own is not None and own.width <= room:
         return own
-    if 32 not in pictures:
-        fail(f"{icns_file} has no 16 point drawing at double density")
-    return shrunk(pictures[32], room)
+    finest = max(32, 16 * density)
+    if finest not in pictures:
+        fail(f"{icns_file} has no {finest // 2} point drawing at double density")
+    return shrunk(pictures[finest], room)
 
 
 def shrunk(shape, room):
@@ -890,6 +895,8 @@ def action_picture(work, source, density, painted, square):
             shape = side_bar_template(path, density, square - 2 * density)
         else:
             shape = Image.open(path).convert("RGBA") if density == 1 else None
+            if shape is not None and max(shape.size) > square:
+                shape = shrunk(shape, square - 2 * density)
     if shape is None or not painted:
         return shape
     return make_theme.paint_glyph(shape, make_theme.TOOLBAR_GLYPH_TOP, make_theme.TOOLBAR_GLYPH_BOTTOM,
@@ -904,9 +911,9 @@ def write_action_icons(work, theme_directory, templates, pictures, mirrors=None)
     sources += [(name, source, False) for name, source in pictures.items()]
     for name, source, painted in sources:
         for scale in (1, 2):
-            for size in ACTION_SIZES:
+            for size, density in ACTION_SIZES.items():
                 square = size * scale
-                picture = action_picture(work, source, scale, painted, square)
+                picture = action_picture(work, source, density * scale, painted, square)
                 if picture is None or picture.width > square or picture.height > square:
                     continue
                 target = theme_directory / folder_name(size, scale) / "actions" / f"{name}.png"
