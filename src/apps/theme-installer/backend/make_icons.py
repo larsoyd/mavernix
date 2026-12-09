@@ -572,6 +572,8 @@ ACTION_TEMPLATES = {
     "configure": 334, "application-menu": 169, "edit-find": 295,
     "dialog-ok": 145, "dialog-ok-apply": 145, "object-locked": 182, "object-unlocked": 183,
     "dialog-cancel": 318,
+    # open with is finder's applications glyph as mavericks has no run glyph
+    "system-run": f"{SYSTEM_ICONS}/SidebarApplicationsFolder.icns",
     "tab-new": "Applications/Safari.app/Contents/Resources/ToolbarNewTabTemplate.pdf",
     # mavericks has no copy or paste glyph, these are screen sharing's clipboard pair
     "edit-copy": f"{SCREEN_SHARING}/tb-getclipboard-Template.pdf",
@@ -852,6 +854,20 @@ def drawn_template(pdf, density, room):
     return shape if max(shape.size) <= room else drawn("-scale-to", str(room))
 
 
+def side_bar_template(icns_file, density, room):
+    """A side bar file's black drawing at 16 points where it fits, else that drawing at double density
+    shrunk to `room`, as its larger drawings have thinner lines."""
+    with tempfile.TemporaryDirectory() as scratch:
+        pictures = {size: Image.open(path).convert("RGBA")
+                    for size, path in extract_sizes(icns_file, Path(scratch) / "sizes").items()}
+    own = pictures.get(16 * density)
+    if own is not None and own.width <= room:
+        return own
+    if 32 not in pictures:
+        fail(f"{icns_file} has no 16 point drawing at double density")
+    return shrunk(pictures[32], room)
+
+
 def shrunk(shape, room):
     scale = room / max(shape.size)
     return shape.resize((max(1, round(shape.width * scale)), max(1, round(shape.height * scale))), Image.LANCZOS)
@@ -870,6 +886,8 @@ def action_picture(work, source, density, painted, square):
             fail(f"{path} is missing")
         if path.suffix == ".pdf":
             shape = drawn_template(path, density, square - 2 * density)
+        elif path.suffix == ".icns":
+            shape = side_bar_template(path, density, square - 2 * density)
         else:
             shape = Image.open(path).convert("RGBA") if density == 1 else None
     if shape is None or not painted:

@@ -5611,5 +5611,62 @@ class SettingsPanesTest(unittest.TestCase):
         self.assertEqual(sorted(known - set(named)), [])
         self.assertEqual(len(named), len(set(named)))
 
+
+class ProgramMenuTest(unittest.TestCase):
+    """KDE's Open With lists programs from the session's applications.menu, read by KDE's own menu builder."""
+
+    PROGRAMS = {
+        "painter": "Graphics;", "uncategorised": None, "files": "System;FileManager;",
+        "terminal": "System;TerminalEmulator;", "game": "Game;", "system-game": "System;Game;",
+        "mavernix-settings": "Settings;", "mavernix-app-store": "Settings;PackageManager;",
+        "mavernix-app-grid": "System;", "mavernix-theme-installer": "System;", "tweaker": "Settings;Qt;",
+    }
+
+    def menu_places(self, with_menu=True):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        applications = folder / "data" / "applications"
+        applications.mkdir(parents=True)
+        for name, categories in self.PROGRAMS.items():
+            lines = ["[Desktop Entry]", "Type=Application", f"Name={name}", "Exec=true"]
+            lines += [f"Categories={categories}"] if categories else []
+            (applications / f"{name}.desktop").write_text("\n".join(lines) + "\n")
+        shutil.copytree(SESSION_SOURCE_DIR / "menus", folder / "data" / "desktop-directories",
+                        ignore=shutil.ignore_patterns("*.menu"))
+        (folder / "settings" / "menus").mkdir(parents=True)
+        if with_menu:
+            (folder / "settings" / "menus" / "applications.menu").symlink_to(SESSION_SOURCE_DIR / "menus" / "applications.menu")
+        environment = {"PATH": os.environ["PATH"], "HOME": str(folder / "home"),
+                       "XDG_CONFIG_HOME": str(folder / "home" / ".config"),
+                       "XDG_DATA_HOME": str(folder / "home" / ".local" / "share"),
+                       "XDG_CACHE_HOME": str(folder / "cache"), "XDG_RUNTIME_DIR": str(folder / "runtime"),
+                       "XDG_CONFIG_DIRS": str(folder / "settings"), "XDG_DATA_DIRS": str(folder / "data")}
+        result = subprocess.run(["kbuildsycoca6", "--menutest"], env=environment, capture_output=True,
+                                text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return {line.split("\t")[1].removesuffix(".desktop"): line.split("\t")[0]
+                for line in result.stdout.splitlines() if line.count("\t") >= 1}
+
+    def test_every_program_is_listed_with_games_and_utilities_in_folders(self):
+        self.assertEqual(self.menu_places(), {
+            "painter": "/", "uncategorised": "/", "files": "/", "terminal": "Utilities/", "game": "Games/",
+            "system-game": "Games/", "mavernix-settings": "/", "mavernix-app-store": "/",
+            "mavernix-app-grid": "/", "mavernix-theme-installer": "Utilities/", "tweaker": "Utilities/",
+        })
+
+    def test_without_the_menu_no_program_is_listed(self):
+        self.assertEqual(self.menu_places(with_menu=False), {})
+
+    def test_folders_have_finders_folder_pictures(self):
+        for name, icon in (("games", "folder-games"), ("utilities", "folder-utilities")):
+            entry = configparser.ConfigParser(interpolation=None)
+            entry.read(SESSION_SOURCE_DIR / "menus" / f"mavernix-{name}.directory")
+            self.assertEqual(entry["Desktop Entry"]["Icon"], icon)
+
+    def test_the_session_hands_the_menu_to_programs(self):
+        start = (SESSION_SOURCE_DIR / "start-desktop").read_text()
+        self.assertIn('ln -s "$session_dir/menus/applications.menu" "$session_settings/menus/applications.menu"', start)
+        self.assertLess(start.index("menus/applications.menu"), start.index('add_config_dir "$session_settings"'))
+
+
 if __name__ == "__main__":
     unittest.main()
