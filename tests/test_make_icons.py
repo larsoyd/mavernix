@@ -23,6 +23,9 @@ DOLPHIN_EMBLEM_FOLDERS = ["folder-bookmark", "folder-cloud", "folder-development
 EMBLEM_CENTRE = (256, 294)
 EMBLEM_HEIGHTS = (180, 256)
 
+# sizes kate, dolphin and konsole ask for plus gtk's large tool bar
+EVERY_ACTION_FOLDER = {(size, scale) for size in (16, 18, 22, 24, 32) for scale in (1, 2)}
+
 
 def folder_picture(size):
     picture = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -53,7 +56,7 @@ class ActionIconTests(unittest.TestCase):
         self.shape(127, (9, 10), 1)
         self.shape(127, (18, 20), 2)
         contexts = make_icons.write_action_icons(self.work, self.theme, {"go-previous": 127}, {})
-        self.assertEqual(contexts, {(16, 1), (22, 1), (16, 2), (22, 2)})
+        self.assertEqual(contexts, EVERY_ACTION_FOLDER - {(32, 2)})
         for folder, square, density in (("22x22", 22, 1), ("16x16", 16, 1), ("22x22@2", 44, 2)):
             with self.subTest(folder=folder):
                 picture = Image.open(self.theme / folder / "actions" / "go-previous.png").convert("RGBA")
@@ -82,6 +85,60 @@ class ActionIconTests(unittest.TestCase):
                 left, top, right, bottom = picture.getchannel("A").point(lambda a: 255 * (a >= 128)).getbbox()
                 self.assertEqual(right - left, glyph)
                 self.assertEqual(picture.getpixel((left + glyph // 2, top + glyph // 2))[3], 255)
+
+    def glyph(self, folder, name):
+        path = self.theme / folder / "actions" / f"{name}.png"
+        self.assertTrue(path.is_file(), f"{path} was not written")
+        picture = Image.open(path).convert("RGBA")
+        return picture, picture.crop(picture.getbbox())
+
+    def test_every_size_kde_asks_for_has_its_own_square_so_no_glyph_is_scaled(self):
+        # kate's side bar asks 32 px and dolphin's zoom slider and undo 18, and kde scales the nearest file
+        self.shape(127, (9, 10), 1)
+        self.shape(127, (18, 20), 2)
+        self.drawing("Applications/Tabs.app/NewTab.pdf", 14, 12)
+        contexts = make_icons.write_action_icons(
+            self.work, self.theme, {"go-previous": 127, "tab-new": "Applications/Tabs.app/NewTab.pdf"}, {})
+        self.assertEqual(contexts, EVERY_ACTION_FOLDER)
+        for name in ("go-previous", "tab-new"):
+            _, one = self.glyph("22x22", name)
+            _, two = self.glyph("22x22@2", name)
+            for folder, square, same in (("18x18", 18, one), ("24x24", 24, one), ("18x18@2", 36, two),
+                                         ("24x24@2", 48, two)):
+                with self.subTest(name=name, folder=folder):
+                    picture, glyph = self.glyph(folder, name)
+                    self.assertEqual(picture.size, (square, square))
+                    self.assertEqual(glyph.tobytes(), same.tobytes())
+            # a 32 px square holds the double density drawing, as finder's 32 px side bar glyphs do
+            with self.subTest(name=name, folder="32x32"):
+                picture, glyph = self.glyph("32x32", name)
+                self.assertEqual(picture.tobytes(), self.glyph("16x16@2", name)[0].tobytes())
+        picture, glyph = self.glyph("32x32@2", "tab-new")
+        self.assertEqual((picture.size, glyph.width), ((64, 64), 56))
+        self.assertFalse((self.theme / "32x32@2" / "actions" / "go-previous.png").exists())
+
+    def test_a_coloured_picture_of_one_density_keeps_its_pixels_in_every_square_it_fits(self):
+        self.shape(239, (17, 11), 1, (200, 20, 20, 180))
+        make_icons.write_action_icons(self.work, self.theme, {}, {"zoom-in": 239})
+        for folder in ("18x18", "22x22", "24x24"):
+            with self.subTest(folder=folder):
+                _, glyph = self.glyph(folder, "zoom-in")
+                self.assertEqual((glyph.size, glyph.getpixel((8, 5))), ((17, 11), (200, 20, 20, 180)))
+        for folder in ("32x32", "18x18@2"):
+            self.assertFalse((self.theme / folder / "actions" / "zoom-in.png").exists(), folder)
+
+    def test_a_picture_file_too_wide_for_a_square_is_shrunk_from_it_in_place_of_scaling_a_larger_square(self):
+        # imagekit's zoom in picture is 21 wide and dolphin's zoom slider asks for 18
+        source = "System/Library/ImageKit/ik_zoomp_big.tiff"
+        target = self.work / "root" / source
+        target.parent.mkdir(parents=True)
+        Image.new("RGBA", (21, 15), (255, 255, 255, 255)).save(target)
+        make_icons.write_action_icons(self.work, self.theme, {}, {"zoom-in": source})
+        for folder, size in (("16x16", (14, 10)), ("18x18", (16, 11)), ("22x22", (21, 15)), ("24x24", (21, 15))):
+            with self.subTest(folder=folder):
+                _, glyph = self.glyph(folder, "zoom-in")
+                self.assertEqual(glyph.size, size)
+        self.assertFalse((self.theme / "18x18@2" / "actions" / "zoom-in.png").exists())
 
     def test_picture_with_one_density_is_shrunk_from_that_one(self):
         self.shape(188, (18, 18), 1)
@@ -114,7 +171,7 @@ class ActionIconTests(unittest.TestCase):
     def test_vector_template_keeps_its_size_where_it_fits_and_shrinks_where_it_does_not(self):
         self.drawing("Applications/Tabs.app/NewTab.pdf", 20, 16)
         contexts = make_icons.write_action_icons(self.work, self.theme, {"tab-new": "Applications/Tabs.app/NewTab.pdf"}, {})
-        self.assertEqual(contexts, {(16, 1), (22, 1), (16, 2), (22, 2)})
+        self.assertEqual(contexts, EVERY_ACTION_FOLDER)
         # the page is all black, so the painted box is the page plus the emboss line under it
         # shrunk to 14 wide the page is 11.2 high, and a part covered row still counts
         for folder, square, glyph in (("22x22", 22, (20, 17)), ("22x22@2", 44, (40, 34)),
@@ -146,8 +203,10 @@ class ActionIconTests(unittest.TestCase):
         source = f"{make_icons.SYSTEM_ICONS}/SidebarApplicationsFolder.icns"
         self.icon_file(source, {b"icp4": (16, 1), b"ic11": (32, 1), b"ic12": (64, 0.5)})
         contexts = make_icons.write_action_icons(self.work, self.theme, {"system-run": source}, {})
-        self.assertEqual(contexts, {(16, 1), (22, 1), (16, 2), (22, 2)})
-        for folder, square, glyph in (("22x22", 22, 16), ("22x22@2", 44, 32), ("16x16", 16, 14), ("16x16@2", 32, 28)):
+        self.assertEqual(contexts, EVERY_ACTION_FOLDER)
+        # a 64 px square shrinks the 32 point drawing to 56, half of it inked
+        for folder, square, glyph in (("22x22", 22, 16), ("22x22@2", 44, 32), ("16x16", 16, 14), ("16x16@2", 32, 28),
+                                      ("32x32", 32, 28), ("32x32@2", 64, 28)):
             with self.subTest(folder=folder):
                 picture = Image.open(self.theme / folder / "actions" / "system-run.png").convert("RGBA")
                 self.assertEqual(picture.size, (square, square))
