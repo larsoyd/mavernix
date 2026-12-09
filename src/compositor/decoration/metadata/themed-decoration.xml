@@ -24,6 +24,11 @@
 			<_long>What pressing a window's title bar twice in quick succession does: maximize (and back), minimize, or none.</_long>
 			<default>maximize</default>
 		</option>
+		<option name="fade_title_bars" type="bool">
+			<_short>Fade title bars with focus</_short>
+			<_long>A window's title bar and buttons fade between their active and inactive look along with its shadow, also bars a program draws itself.</_long>
+			<default>true</default>
+		</option>
 		<option name="resize_grip" type="int">
 			<_short>Resize strip</_short>
 			<_long>How far outside a window's edge a press still takes hold of the edge to resize it. Below 0 for the theme's own value.</_long>

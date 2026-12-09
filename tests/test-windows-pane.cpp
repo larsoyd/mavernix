@@ -125,6 +125,27 @@ class TestWindowsPane : public QObject
         QTRY_COMPARE_WITH_TIMEOUT(chosen(QStringLiteral("gap_size")), QJsonValue(16), 3000);
     }
 
+    void title_bars_fade_until_unticked()
+    {
+        start();
+        Choices choices;
+        WindowsPane pane(choices);
+        QCheckBox* fade = check(pane, QStringLiteral("Fade title bars with their window"));
+        QCOMPARE(fade->isChecked(), true);
+        fade->click();
+        QCOMPARE(chosen(QStringLiteral("fade_title_bars")), QJsonValue(false));
+        fade->click();
+        QCOMPARE(chosen(QStringLiteral("fade_title_bars")), QJsonValue(true));
+    }
+
+    void title_bars_stay_still_when_chosen()
+    {
+        start(QJsonObject{{QStringLiteral("window"), QJsonObject{{QStringLiteral("fade_title_bars"), false}}}});
+        Choices choices;
+        WindowsPane pane(choices);
+        QCOMPARE(check(pane, QStringLiteral("Fade title bars with their window"))->isChecked(), false);
+    }
+
     void games_can_keep_margins()
     {
         start(QJsonObject{{QStringLiteral("window"), QJsonObject{{QStringLiteral("gaps"), true}}}});

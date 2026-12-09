@@ -54,18 +54,22 @@ class button_t
 
     bool is_enabled() const;
 
-    /** Geometry in logical coordinates. A no-op before set_button_type(). */
-    void render(const scene::render_instruction_t& data, wf::geometry_t geometry);
+    // logical geometry, active_share runs from the inactive window's look at 0 to the active one at 1
+    void render(const scene::render_instruction_t& data, wf::geometry_t geometry, double active_share);
 
   private:
     const decoration_theme_t& theme;
 
     button_type_t type;
-    wf::owned_texture_t button_texture;
 
-    /* What the texture currently shows, so it is only redrawn on a change. */
-    themed::button_state_t drawn_state = themed::button_state_t::NORMAL;
-    double drawn_scale = 0.0;
+    // indexed by window active, redrawn only on a change
+    struct picture_t
+    {
+        wf::owned_texture_t texture;
+        themed::button_state_t drawn_state = themed::button_state_t::NORMAL;
+        double drawn_scale = 0.0;
+    };
+    picture_t pictures[2];
 
     bool is_hovered = false;
     bool is_pressed = false;
@@ -76,9 +80,9 @@ class button_t
     wf::wl_idle_call idle_damage;
     void add_idle_damage();
 
-    themed::button_state_t current_state() const;
+    themed::button_state_t state_with_window(bool window_active) const;
 
-    void update_texture(themed::button_state_t state, double scale);
+    picture_t& picture_for(themed::button_state_t state, bool window_active, double scale);
 };
 }
 }

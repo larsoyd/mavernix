@@ -15,7 +15,11 @@ void button_t::set_button_type(button_type_t type)
 {
     this->type = type;
     // Forget what was drawn, so that the next render draws the new button.
-    this->drawn_scale = 0.0;
+    for (auto& picture : pictures)
+    {
+        picture.drawn_scale = 0.0;
+    }
+
     add_idle_damage();
 }
 
@@ -61,12 +65,12 @@ bool button_t::is_enabled() const
     return this->enabled;
 }
 
-themed::button_state_t button_t::current_state() const
+themed::button_state_t button_t::state_with_window(bool window_active) const
 {
     // A disabled button in a background window looks like the others there.
     if (!enabled)
     {
-        return is_window_active ? themed::button_state_t::DISABLED : themed::button_state_t::INACTIVE;
+        return window_active ? themed::button_state_t::DISABLED : themed::button_state_t::INACTIVE;
     }
 
     // Pressing and hovering win over "window inactive": a button in a
@@ -81,31 +85,46 @@ themed::button_state_t button_t::current_state() const
         return themed::button_state_t::HOVER;
     }
 
-    return is_window_active ?
+    return window_active ?
            themed::button_state_t::NORMAL : themed::button_state_t::INACTIVE;
 }
 
-void button_t::render(const scene::render_instruction_t& data, wf::geometry_t geometry)
+void button_t::render(const scene::render_instruction_t& data, wf::geometry_t geometry, double active_share)
 {
     // Drawn at render time, because only now is the output's scale known.
-    update_texture(current_state(), data.target.scale);
-    data.pass->add_texture(button_texture.get_texture(), data.target, geometry, data.damage);
-}
-
-void button_t::update_texture(themed::button_state_t state, double scale)
-{
-    const bool already_drawn = (state == drawn_state) && (scale == drawn_scale);
-    if (already_drawn)
+    const double scale = data.target.scale;
+    const auto when_inactive = state_with_window(false);
+    const auto when_active   = state_with_window(true);
+    // hover and press look the same either way, so they never fade
+    if ((when_inactive == when_active) || (active_share >= 1.0) || (active_share <= 0.0))
     {
+        const bool active = (when_inactive == when_active) ? is_window_active : (active_share >= 1.0);
+        const auto state  = active ? when_active : when_inactive;
+        data.pass->add_texture(picture_for(state, active, scale).texture.get_texture(), data.target,
+            geometry, data.damage);
         return;
     }
 
-    auto surface = theme.render_button(type, state, scale);
-    this->button_texture = owned_texture_t{surface};
-    cairo_surface_destroy(surface);
+    data.pass->add_texture(picture_for(when_inactive, false, scale).texture.get_texture(), data.target,
+        geometry, data.damage);
+    data.pass->add_texture(picture_for(when_active, true, scale).texture.get_texture(), data.target,
+        geometry, data.damage, active_share);
+}
 
-    drawn_state = state;
-    drawn_scale = scale;
+button_t::picture_t& button_t::picture_for(themed::button_state_t state, bool window_active, double scale)
+{
+    picture_t& picture = pictures[window_active];
+    if ((picture.drawn_scale == scale) && (picture.drawn_state == state))
+    {
+        return picture;
+    }
+
+    auto surface = theme.render_button(type, state, scale);
+    picture.texture = owned_texture_t{surface};
+    cairo_surface_destroy(surface);
+    picture.drawn_state = state;
+    picture.drawn_scale = scale;
+    return picture;
 }
 
 void button_t::add_idle_damage()
