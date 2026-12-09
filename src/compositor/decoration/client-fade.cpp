@@ -36,11 +36,10 @@ class client_fade_overlay_t : public wf::scene::node_t
     client_fade_overlay_t() : node_t(false)
     {}
 
+    // whole buffer pixels so the screen never stretches the band
     wf::geometry_t shown() const
     {
-        const double top = std::floor(first_row / scale);
-        const double bottom = std::ceil((first_row + rows) / scale);
-        return {box.x, box.y + top, box.width, bottom - top};
+        return {box.x, box.y + first_row / scale, picture.get_size().width / scale, rows / scale};
     }
 
     wf::geometry_t get_bounding_box() override
@@ -57,8 +56,7 @@ class client_fade_overlay_t : public wf::scene::node_t
     {
         const wf::geometry_t place = shown();
         auto texture = wf::texture_t::from_aux(picture);
-        const double top = (place.y - box.y) * scale;
-        texture->set_source_box(wlr_fbox{0, top, (double)picture.get_size().width, place.height * scale});
+        texture->set_source_box(wlr_fbox{0, (double)first_row, (double)picture.get_size().width, (double)rows});
         data.pass->add_texture(texture, data.target, place, data.damage, alpha);
         if (after_render)
         {
@@ -136,13 +134,28 @@ std::optional<wf::geometry_t> client_box(wayfire_toplevel_view view)
     return {};
 }
 
+// grown to start on a screen pixel so the picture matches the screen at fractional scales
+wf::geometry_t on_screen_pixels(wayfire_toplevel_view view, wf::geometry_t box, float scale)
+{
+    const wf::geometry_t window = view->get_geometry();
+    const wf::pointf_t inside = view->get_surface_root_node()->to_local(wf::origin(window));
+    const double x = (window.x + box.x - inside.x) * scale, y = (window.y + box.y - inside.y) * scale;
+    const double left = (x - std::floor(x + 1e-6)) / scale, up = (y - std::floor(y + 1e-6)) / scale;
+    return {box.x - left, box.y - up, box.width + left, box.height + up};
+}
+
 bool capture(wayfire_toplevel_view view, wf::auxilliary_buffer_t& into, wf::geometry_t box, float scale,
     const wf::scene::node_t *left_out)
 {
-    if (into.allocate(wf::dimensions(box), scale) == wf::buffer_reallocation_result_t::FAILED)
+    const wf::dimensions_t pixels{int(std::ceil(box.width * scale - 1e-6)),
+        int(std::ceil(box.height * scale - 1e-6))};
+    if (into.allocate(pixels, 1.0) == wf::buffer_reallocation_result_t::FAILED)
     {
         return false;
     }
+
+    box.width  = pixels.width / scale;
+    box.height = pixels.height / scale;
 
     std::vector<wf::scene::render_instance_uptr> instances;
     for (auto& child : view->get_surface_root_node()->get_children())
@@ -267,9 +280,10 @@ void wf::client_fade_t::focus_changed()
         return;
     }
 
+    const float scale = view->get_output()->handle->scale;
     wf::geometry_t box = *inside;
     box.height = std::min<double>(box.height, MOST_ROWS);
-    const float scale = view->get_output()->handle->scale;
+    box = on_screen_pixels(view, box, scale);
     wf::auxilliary_buffer_t picture;
     if (!capture(view, picture, box, scale, nullptr))
     {
@@ -336,7 +350,7 @@ void wf::client_fade_t::client_drew()
     overlay->first_row = first;
     overlay->rows = rows;
     LOGI("[decor-fade] view=", view->get_id(), " app_id=", view->get_app_id(), " path=client top=",
-        overlay->shown().y - overlay->box.y, " band=", overlay->shown().height, " wait_ms=",
+        std::lround(overlay->shown().y - overlay->box.y), " band=", std::lround(overlay->shown().height), " wait_ms=",
         wf::get_current_time() - waiting_since, " commits=", commits, " result=faded");
 
     fade->animate(1.0, 0.0);
