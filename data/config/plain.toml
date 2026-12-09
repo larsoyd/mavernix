@@ -8,6 +8,9 @@ button_side = "right"
 button_order = ["minimize", "maximize", "close"]
 # Double click on a title bar: "maximize" (and back), "minimize" or "none".
 title_double_click = "maximize"
+# Title bars and their buttons fade with the shadow when a window gains or
+# loses focus, also bars a program draws itself.
+fade_title_bars = true
 
 # A window dragged to a side takes that half, to a corner that quarter, to
 # the top the whole screen. The distances are in pixels from the edge.

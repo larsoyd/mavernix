@@ -20,6 +20,7 @@ extern "C"
 
 #include <wayfire/util/log.hpp>
 
+#include "client-fade.hpp"
 #include "client-frames.hpp"
 #include "deco-subsurface.hpp"
 #include "hide-maximized.hpp"
@@ -194,6 +195,7 @@ class wayfire_decoration : public wf::plugin_interface_t
     wf::signal::connection_t<wf::view_mapped_signal> on_view_mapped = [=] (wf::view_mapped_signal *ev)
     {
         update_frameless(ev->view);
+        add_client_fade(ev->view);
     };
 
     wf::signal::connection_t<wf::view_unmapped_signal> on_view_unmapped = [=] (wf::view_unmapped_signal *ev)
@@ -201,8 +203,18 @@ class wayfire_decoration : public wf::plugin_interface_t
         if (auto toplevel = wf::toplevel_cast(ev->view))
         {
             toplevel->toplevel()->erase_data<wf::frameless_decorator_t>();
+            toplevel->erase_data<wf::client_fade_t>();
         }
     };
+
+    void add_client_fade(wayfire_view view)
+    {
+        auto toplevel = wf::toplevel_cast(view);
+        if (toplevel && toplevel->is_mapped() && !toplevel->has_data<wf::client_fade_t>())
+        {
+            toplevel->store_data(std::make_unique<wf::client_fade_t>(toplevel));
+        }
+    }
 
   public:
     // clients hold objects whose calls live in this plugin
@@ -229,6 +241,7 @@ class wayfire_decoration : public wf::plugin_interface_t
         for (auto& view : wf::get_core().get_all_views())
         {
             update_view_decoration(view);
+            add_client_fade(view);
         }
 
         update_all_frameless();
@@ -293,6 +306,7 @@ class wayfire_decoration : public wf::plugin_interface_t
             if (auto toplevel = wf::toplevel_cast(view))
             {
                 toplevel->toplevel()->erase_data<wf::frameless_decorator_t>();
+                toplevel->erase_data<wf::client_fade_t>();
                 remove_decoration(toplevel);
                 wf::get_core().tx_manager->schedule_object(toplevel->toplevel());
             }

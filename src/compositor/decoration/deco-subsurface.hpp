@@ -63,6 +63,9 @@ class frameless_decorator_t : public wf::custom_data_t
     void set_allowed(bool allowed);
     void update();
 };
+
+// whether node is a frame, shadow or rim this plugin drew around a window
+bool is_frame_node(const wf::scene::node_t *node);
 }
 
 #endif /* end of include guard: DECO_SUBSURFACE_HPP */

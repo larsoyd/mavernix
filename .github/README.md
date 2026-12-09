@@ -23,6 +23,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - Windows that draw their own frame get the theme's rounded corners and shadow while they float.
 - GTK 3 programs with a header bar, such as Lutris, get the desktop's own title bar with its buttons and title. The header bar stays under it as a tool bar in the theme's tool bar colours, and when nothing is left in it the tool bar goes away. Programs that keep their own frame, GTK 4 ones too, get a header bar in the theme's title bar colours. MAVERNIX_SSD=0, or X-Mavernix-ClientDecorations=keep in the program's desktop entry, keeps the program's own frame.
 - A window's shadow fades as the window gains or loses focus, and window pictures keep their shadow.
+- Title bars and their buttons fade along with the shadow, also the bars Chrome, GTK and other programs draw themselves. Untick it in Settings > Windows to have them switch at once.
 - A window that reaches onto another screen is drawn there too, where it can be clicked and is stacked by focus.
 - The pointer hides while you type or after it rests.
 - F3 and other game keys reach native Wayland games, set by a games list in the config.
