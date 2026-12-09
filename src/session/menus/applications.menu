@@ -1,0 +1,41 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+  "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- programs in one list as finder shows applications, with games and utilities in folders -->
+<Menu>
+	<Name>Applications</Name>
+	<DefaultAppDirs/>
+	<DefaultDirectoryDirs/>
+	<OnlyUnallocated/>
+	<Include>
+		<All/>
+	</Include>
+	<Menu>
+		<Name>Games</Name>
+		<Directory>mavernix-games.directory</Directory>
+		<Include>
+			<Category>Game</Category>
+		</Include>
+	</Menu>
+	<Menu>
+		<Name>Utilities</Name>
+		<Directory>mavernix-utilities.directory</Directory>
+		<!-- kde counts an excluded program as placed so the exceptions sit inside the include -->
+		<Include>
+			<And>
+				<Or>
+					<Category>System</Category>
+					<Category>Settings</Category>
+				</Or>
+				<Not>
+					<Category>Game</Category>
+					<Category>FileManager</Category>
+					<Filename>mavernix-settings.desktop</Filename>
+					<Filename>mavernix-app-store.desktop</Filename>
+					<Filename>mavernix-app-grid.desktop</Filename>
+				</Not>
+			</And>
+		</Include>
+	</Menu>
+	<DefaultMergeDirs/>
+	<MergeFile>applications-kmenuedit.menu</MergeFile>
+</Menu>
