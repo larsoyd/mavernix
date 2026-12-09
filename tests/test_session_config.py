@@ -5622,8 +5622,15 @@ class ProgramMenuTest(unittest.TestCase):
         "mavernix-app-grid": "System;", "mavernix-theme-installer": "System;", "tweaker": "Settings;Qt;",
     }
 
-    def menu_places(self, with_menu=True):
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+    def menu_environment(self, folder):
+        return {"PATH": os.environ["PATH"], "HOME": str(folder / "home"),
+                "XDG_CONFIG_HOME": str(folder / "home" / ".config"),
+                "XDG_DATA_HOME": str(folder / "home" / ".local" / "share"),
+                "XDG_CACHE_HOME": str(folder / "cache"), "XDG_RUNTIME_DIR": str(folder / "runtime"),
+                "XDG_CONFIG_DIRS": str(folder / "settings"), "XDG_DATA_DIRS": str(folder / "data")}
+
+    def menu_places(self, with_menu=True, folder=None):
+        folder = folder or Path(self.enterContext(tempfile.TemporaryDirectory()))
         applications = folder / "data" / "applications"
         applications.mkdir(parents=True)
         for name, categories in self.PROGRAMS.items():
@@ -5635,11 +5642,7 @@ class ProgramMenuTest(unittest.TestCase):
         (folder / "settings" / "menus").mkdir(parents=True)
         if with_menu:
             (folder / "settings" / "menus" / "applications.menu").symlink_to(SESSION_SOURCE_DIR / "menus" / "applications.menu")
-        environment = {"PATH": os.environ["PATH"], "HOME": str(folder / "home"),
-                       "XDG_CONFIG_HOME": str(folder / "home" / ".config"),
-                       "XDG_DATA_HOME": str(folder / "home" / ".local" / "share"),
-                       "XDG_CACHE_HOME": str(folder / "cache"), "XDG_RUNTIME_DIR": str(folder / "runtime"),
-                       "XDG_CONFIG_DIRS": str(folder / "settings"), "XDG_DATA_DIRS": str(folder / "data")}
+        environment = self.menu_environment(folder)
         result = subprocess.run(["kbuildsycoca6", "--menutest"], env=environment, capture_output=True,
                                 text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -5666,6 +5669,42 @@ class ProgramMenuTest(unittest.TestCase):
         start = (SESSION_SOURCE_DIR / "start-desktop").read_text()
         self.assertIn('ln -s "$session_dir/menus/applications.menu" "$session_settings/menus/applications.menu"', start)
         self.assertLess(start.index("menus/applications.menu"), start.index('add_config_dir "$session_settings"'))
+
+    def cache_lists_games(self, environment):
+        caches = list(Path(environment["XDG_CACHE_HOME"]).glob("ksycoca6_*"))
+        self.assertEqual(len(caches), 1, caches)
+        return "Games/".encode("utf-16-be") in caches[0].read_bytes()
+
+    def test_login_rebuilds_a_program_cache_made_before_the_menu_was_linked(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.menu_places(with_menu=False, folder=folder)
+        environment = self.menu_environment(folder)
+        self.assertEqual(subprocess.run(["kbuildsycoca6"], env=environment, capture_output=True, timeout=60).returncode, 0)
+        self.assertFalse(self.cache_lists_games(environment))
+        (folder / "settings" / "menus" / "applications.menu").symlink_to(SESSION_SOURCE_DIR / "menus" / "applications.menu")
+        start = (SESSION_SOURCE_DIR / "start-desktop").read_text()
+        rebuilds = [line for line in start.splitlines() if "kbuildsycoca6" in line and not line.lstrip().startswith("#")]
+        self.assertEqual(len(rebuilds), 1, rebuilds)
+        self.assertLess(start.rindex("add_data_dir "), start.index(rebuilds[0]))
+        self.assertLess(start.index(rebuilds[0]), start.index("exec wayfire"))
+        result = subprocess.run(["bash", "-euo", "pipefail", "-c", rebuilds[0]], env={**environment, "state_dir": str(folder)},
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.cache_lists_games(environment))
+        self.assertFalse((folder / "login.log").exists())
+
+    def test_a_failed_program_cache_rebuild_is_logged_and_login_goes_on(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "bin").mkdir()
+        (folder / "bin" / "kbuildsycoca6").write_text("#!/bin/sh\nexit 3\n")
+        (folder / "bin" / "kbuildsycoca6").chmod(0o755)
+        start = (SESSION_SOURCE_DIR / "start-desktop").read_text()
+        line = next(line for line in start.splitlines() if "kbuildsycoca6" in line and not line.lstrip().startswith("#"))
+        result = subprocess.run(["bash", "-euo", "pipefail", "-c", line + "\necho went_on"],
+                                env={"PATH": f"{folder / 'bin'}:/usr/bin", "state_dir": str(folder)},
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual((result.returncode, result.stdout), (0, "went_on\n"), result.stderr)
+        self.assertEqual((folder / "login.log").read_text(), "[start-desktop] program_cache result=failed rc=3\n")
 
 
 if __name__ == "__main__":
