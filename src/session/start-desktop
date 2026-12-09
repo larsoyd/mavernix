@@ -249,6 +249,9 @@ export XDG_CURRENT_DESKTOP=wayfire
 # The compositor replaces this process (exec below); stopping this PID logs out.
 export DESKTOP_SESSION_PID=$$
 
+# kde keeps a program cache built before the menu was linked and never notices it
+timeout 30 kbuildsycoca6 > /dev/null 2>&1 || printf '[start-desktop] program_cache result=failed rc=%s\n' "$?" >> "$state_dir/login.log"
+
 exec_epoch_ms=$(date +%s%3N 2>/dev/null || echo 0)
 printf '[start-desktop] exec_wayfire epoch_ms=%s prep_ms=%s\n' "$exec_epoch_ms" "$((exec_epoch_ms - start_epoch_ms))" >> "$state_dir/login.log"
 
