@@ -47,6 +47,10 @@ def root_size(run):
     return re.findall(r"current \d+ x \d+|\S+ connected \S+", out)
 
 
+def chat(name):
+    return f"{name} + 1 Chat"
+
+
 def scenario(run, wf, files, real_files):
     helper = run.folder / "helper" / "steamwebhelper"
     helper.parent.mkdir()
@@ -57,7 +61,7 @@ def scenario(run, wf, files, real_files):
         env = dict(SDL_VIDEO_DRIVER="x11")
         if preload:
             env.update(LD_PRELOAD=LIBRARY, MAVERNIX_STEAM_DROPS_LOG="1")
-        run.start(name, [str(helper), "600", name], **env)
+        run.start(name, [str(helper), "600", chat(name)], **env)
         if not run.wait_count(name, r"window=0x", 1, 20):
             raise AssertionError(f"[steam-drops-test] {name} never showed a window\n{run.text(name)}")
         tops[name] = int(re.search(r"window=(0x[0-9a-f]+)", run.text(name)).group(1), 16)
@@ -69,9 +73,9 @@ def scenario(run, wf, files, real_files):
               DISPLAY="")
 
     # a on the 0.75 screen, b and the source on the 1.0 screen, the control beside a
-    boxes = {"sdl-a": wf.place("sdl-a", "HEADLESS-2", 80, 100, 640, 480),
-             "sdl-b": wf.place("sdl-b", "HEADLESS-1", 100, 100, 640, 480),
-             "sdl-plain": wf.place("sdl-plain", "HEADLESS-2", 80, 700, 640, 480)}
+    boxes = {"sdl-a": wf.place(chat("sdl-a"), "HEADLESS-2", 80, 100, 640, 480),
+             "sdl-b": wf.place(chat("sdl-b"), "HEADLESS-1", 100, 100, 640, 480),
+             "sdl-plain": wf.place(chat("sdl-plain"), "HEADLESS-2", 80, 700, 640, 480)}
     origin = wf.place("gtk-source", "HEADLESS-1", 1200, 700, 300, 200)
     start = (origin["x"] + 150, origin["y"] + 100)
 
