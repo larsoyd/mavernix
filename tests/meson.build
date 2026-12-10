@@ -792,3 +792,4 @@ if get_option('wayland_wine') != ''
             meson.current_build_dir() / '../src/wine-menu', wine_menu_apps[0], get_option('wayland_wine')],
         depends: [wine_menu_windows, wine_menu_apps], timeout: 200, is_parallel: false)
 endif
+subdir('steam-drops')

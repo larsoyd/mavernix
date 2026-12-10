@@ -121,6 +121,14 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     games_fill->setChecked(!games_chosen.isValid() || games_chosen.toBool());
     connect(games_fill, &QCheckBox::toggled, this,
         [this, table](bool on) { this->choices.set(table, QStringLiteral("games_fill_screen"), on); });
+    const QString steam_table = QStringLiteral("steam");
+    auto* steam_drops = new QCheckBox(word("windows_steam_drops", "Steam takes dropped files"));
+    steam_drops->setChecked(choices.value(steam_table, QStringLiteral("drops")).toBool());
+    // the launchers change at once, Steam picks it up when it next starts
+    connect(steam_drops, &QCheckBox::toggled, this, [this, steam_table](bool on) {
+        this->choices.set(steam_table, QStringLiteral("drops"), on);
+        QProcess::startDetached(reconfigure_command, {});
+    });
     auto* full_size = new QPushButton(word("windows_full_size_apps_choose", "Choose…"));
     full_size->setObjectName(QStringLiteral("windows_full_size_apps"));
     const QString sheet_title = word("windows_full_size_apps_heading", "Programs without Margins");
@@ -245,4 +253,6 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
         "Press Down on a program in the switcher, so you can pick one of its windows instead of the last one used.")));
     form->addCheck(with_note(borderless, word("windows_borderless_note",
         "Games open full screen on the screen they chose, so borderless ones fill it too.")));
+    form->addCheck(with_note(steam_drops, word("windows_steam_drops_note",
+        "Pictures and files dragged onto a Steam chat open its upload prompt. Takes effect when Steam next starts.")));
 }

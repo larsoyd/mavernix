@@ -490,6 +490,20 @@ write_libreoffice_launchers() {
     fi
 }
 
+# files dropped on steam reach its web view only through a library its launchers load
+write_steam_launchers() {
+    if [[ -n "${DESKTOP_NESTED:-}" ]]; then
+        return 0
+    fi
+    local wanted=off
+    if [[ $(config_flag steam drops no) == yes ]]; then
+        wanted=on
+    fi
+    if ! python3 "$session_dir/steam_drops.py" "$wanted"; then
+        echo "configure-desktop: could not change Steam's launchers (message above); dropped files stay as they were." >&2
+    fi
+}
+
 # dolphin runs only the previews in its saved list, so the cartridge one joins it once
 enable_rom_previews() {
     if [[ -n "${DESKTOP_NESTED:-}" ]]; then
@@ -594,7 +608,9 @@ configure_everything() {
     local pid_link=$!
     link_driver_profile &
     local pid_driver=$!
-    wait "$pid_app" "$pid_lo" "$pid_reaper" "$pid_rom" "$pid_iface" "$pid_def" "$pid_ent" "$pid_link" "$pid_driver"
+    write_steam_launchers &
+    local pid_steam=$!
+    wait "$pid_app" "$pid_lo" "$pid_reaper" "$pid_rom" "$pid_iface" "$pid_def" "$pid_ent" "$pid_link" "$pid_driver" "$pid_steam"
 
     write_environment
     export_greeter_look
@@ -673,6 +689,7 @@ choices)
     python3 "$session_dir/make_shell_config.py" "$config" "$current_settings"
     shell_settings=$current_settings
     write_interface_settings --window-buttons-only
+    write_steam_launchers
     export_greeter_look wait
     ;;
 *)
