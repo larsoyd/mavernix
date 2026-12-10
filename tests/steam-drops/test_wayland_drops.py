@@ -3,19 +3,15 @@
 test_wayland_drops.py LIBRARY SDL_PARENT XDND_VIEW
 """
 
-import json
 import os
 import re
 import resource
-import socket
-import struct
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
-from drops import Run, fingerprint, view_drops
+from drops import Run, compositor, fingerprint, private_session, view_drops
 
 LIBRARY, SDL_PARENT, VIEW = (str(Path(a).resolve()) for a in sys.argv[1:4])
 HERE = Path(__file__).resolve().parent
@@ -37,57 +33,6 @@ mode = 1920x1080@60000
 position = 1920,0
 scale = 0.75
 """
-
-
-class Compositor:
-    def __init__(self, path):
-        self.ipc = socket.socket(socket.AF_UNIX)
-        self.ipc.settimeout(5)
-        self.ipc.connect(path)
-
-    def call(self, method, **data):
-        payload = json.dumps(dict(method=method, data=data)).encode()
-        self.ipc.sendall(struct.pack("<I", len(payload)) + payload)
-        size = struct.unpack("<I", self.read(4))[0]
-        return json.loads(self.read(size))
-
-    def read(self, size):
-        data = b""
-        while len(data) < size:
-            part = self.ipc.recv(size - len(data))
-            if not part:
-                raise AssertionError("[steam-drops-test] compositor disconnected")
-            data += part
-        return data
-
-    def window(self, title, seconds=20):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            for found in self.call("window-rules/list-views"):
-                if found.get("title") == title and found.get("mapped", True):
-                    return found
-            time.sleep(.1)
-        raise AssertionError(f"[steam-drops-test] no window titled {title}")
-
-    def place(self, title, output, x, y, width, height):
-        """Puts a window on a named screen, in that screen's own units, and gives back its box in the whole layout."""
-        found = self.window(title)
-        origin = {o["name"]: o["geometry"] for o in self.call("window-rules/list-outputs")}[output]
-        self.call("stipc/layout_views", views=[dict(id=found["id"], output=output, x=x, y=y, width=width, height=height)])
-        end = time.monotonic() + 5
-        while time.monotonic() < end:
-            now = self.window(title)
-            box = now["geometry"]
-            if now["output-name"] == output and (box["x"], box["y"]) == (x, y):
-                return dict(box, x=origin["x"] + x, y=origin["y"] + y)
-            time.sleep(.1)
-        raise AssertionError(f"[steam-drops-test] {title} stays at {box} on {now['output-name']} instead of {x},{y} on {output}")
-
-    def pointer(self, x, y):
-        self.call("stipc/move_cursor", x=x, y=y)
-
-    def button(self, mode):
-        self.call("stipc/feed_button", mode=mode, combo="BTN_LEFT")
 
 
 def x_geometry(run, window):
@@ -141,20 +86,7 @@ def scenario(run, wf, files, real_files):
 
     def drag(points):
         ends = run.count("source", r"drag end")
-        wf.pointer(*start)
-        time.sleep(.3)
-        wf.button("press")
-        time.sleep(.2)
-        at = start
-        for point in points:
-            for i in range(1, 21):
-                wf.pointer(at[0] + (point[0] - at[0]) * i // 20, at[1] + (point[1] - at[1]) * i // 20)
-                time.sleep(.02)
-            for i in range(4):
-                wf.pointer(point[0] + i, point[1])
-                time.sleep(.06)
-            at = point
-        wf.button("release")
+        wf.drag(start, points)
         ended = run.wait_count("source", r"drag end", ends + 1, 15)
         run.settle()
         return ended
@@ -200,42 +132,20 @@ def scenario(run, wf, files, real_files):
 
 
 def session(folder):
-    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-    config = runtime / "wayfire.ini"
-    config.write_text(CONFIG)
-    log = (runtime / "wayfire.log").open("w+")
-    compositor = subprocess.Popen(["wayfire", "-c", str(config)], stdout=log, stderr=log, start_new_session=True)
     run = None
-    try:
-        end = time.monotonic() + 15
-        while not (list(runtime.glob("wayland-[0-9]")) and Path(os.environ["_WAYFIRE_SOCKET"]).exists()):
-            if compositor.poll() is not None or time.monotonic() > end:
-                raise AssertionError(f"[steam-drops-test] compositor did not start, exit={compositor.poll()}")
-            time.sleep(.05)
-        os.environ["WAYLAND_DISPLAY"] = next(runtime.glob("wayland-[0-9]")).name
-        wf = Compositor(os.environ["_WAYFIRE_SOCKET"])
-        known = runtime / "xdisplay"
-        wf.call("stipc/run", cmd=f"sh -c 'printf %s \"$DISPLAY\" > {known}'")
-        end = time.monotonic() + 20
-        while not (known.exists() and known.read_text()):
-            if time.monotonic() > end:
-                raise AssertionError("[steam-drops-test] xwayland never started")
-            time.sleep(.1)
-        env = dict(os.environ, DISPLAY=known.read_text())
-        real = [Path(folder) / "plain.png", Path(folder) / UNICODE_NAME]
-        for f in real:
-            f.write_bytes(b"\x89PNG\r\n\x1a\n" + f.name.encode())
-        # a 1920 pixel screen at 0.75 is 2560 units wide in the layout
-        outputs = {o["name"]: (o["geometry"]["x"], o["geometry"]["width"]) for o in wf.call("window-rules/list-outputs")}
-        run = Run(folder, env)
-        run.check("two-screens", outputs == {"HEADLESS-1": (0, 1920), "HEADLESS-2": (1920, 2560)}, f"outputs={outputs}")
-        scenario(run, wf, [str(f) for f in real], real)
-    finally:
-        if run:
-            run.stop_all()
-        if compositor.poll() is None:
-            compositor.terminate()
-            compositor.wait(5)
+    with compositor(CONFIG) as (wf, display):
+        try:
+            real = [Path(folder) / "plain.png", Path(folder) / UNICODE_NAME]
+            for f in real:
+                f.write_bytes(b"\x89PNG\r\n\x1a\n" + f.name.encode())
+            # a 1920 pixel screen at 0.75 is 2560 units wide in the layout
+            outputs = {o["name"]: (o["geometry"]["x"], o["geometry"]["width"]) for o in wf.call("window-rules/list-outputs")}
+            run = Run(folder, dict(os.environ, DISPLAY=display))
+            run.check("two-screens", outputs == {"HEADLESS-1": (0, 1920), "HEADLESS-2": (1920, 2560)}, f"outputs={outputs}")
+            scenario(run, wf, [str(f) for f in real], real)
+        finally:
+            if run:
+                run.stop_all()
     return run.finish() if run else 1
 
 
@@ -245,19 +155,7 @@ def main():
         return session(os.environ["XDG_RUNTIME_DIR"])
     keep = os.environ.get("STEAM_DROPS_KEEP")
     with tempfile.TemporaryDirectory(prefix="mavernix-wl-drops-", dir=keep, delete=not keep) as folder:
-        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "LD_PRELOAD")
-               and not k.endswith("_MODULES") and not k.startswith("QT_")}
-        env.update(HOME=folder, XDG_RUNTIME_DIR=folder, XDG_CONFIG_HOME=f"{folder}/config", XDG_DATA_HOME=f"{folder}/data",
-                   XDG_CACHE_HOME=f"{folder}/cache", XDG_STATE_HOME=f"{folder}/state", _WAYFIRE_SOCKET=f"{folder}/ipc",
-                   WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_HEADLESS_OUTPUTS="2", WLR_LIBINPUT_NO_DEVICES="1",
-                   PULSE_SERVER="unix:/nonexistent", KDE_DEBUG="1")
-        bus = Path(folder) / "bus.conf"
-        bus.write_text('<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen>'
-                       '<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>'
-                       '<allow own="*"/></policy></busconfig>')
-        result = subprocess.run(["timeout", "--kill-after=5", "280", "dbus-run-session", f"--config-file={bus}", "--",
-                                 sys.executable, __file__, *sys.argv[1:4], "--session"], env=env, timeout=300)
-        return result.returncode
+        return private_session(folder, __file__, sys.argv[1:4], 2, 280)
 
 
 if __name__ == "__main__":
