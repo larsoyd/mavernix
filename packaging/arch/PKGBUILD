@@ -20,8 +20,8 @@ depends=(
   'adwaita-icon-theme' 'adwaita-icon-theme-legacy' 'adwaita-cursors' 'ttf-dejavu'
   '7zip' 'cpio' 'bzip2' 'lbzip2' 'libicns' 'ffmpeg' 'poppler' 'bubblewrap'
 )
-makedepends=('meson' 'ninja' 'glm' 'vulkan-headers' 'qt6-shadertools' 'mingw-w64-gcc' 'ddcutil')
-checkdepends=('python-gobject' 'xorg-xwayland' 'dbus' 'libxkbcommon' 'wine' 'xorg-server-xvfb' 'xorg-xwininfo' 'libadwaita' 'pyside6' 'sdl3' 'grim')
+makedepends=('meson' 'ninja' 'glm' 'vulkan-headers' 'qt6-shadertools' 'mingw-w64-gcc' 'ddcutil' 'sdl3')
+checkdepends=('python-gobject' 'xorg-xwayland' 'dbus' 'libxkbcommon' 'wine' 'xorg-server-xvfb' 'xorg-xwininfo' 'libadwaita' 'pyside6' 'sdl3' 'grim' 'xdotool' 'xorg-xrandr')
 optdepends=(
   'foot: the terminal the dock and Super+Enter open'
   "pipewire: sound, and the panel's volume item"
