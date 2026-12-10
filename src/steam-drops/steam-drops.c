@@ -208,15 +208,15 @@ static bool takes_drops(Window w) {
     return ok;
 }
 
-// only a chat takes files, the store and friends windows would open the file as a page
-static bool is_chat(Window top) {
-    static const char suffix[] = "Chat";
+// the store window would open a dropped file as a page, and only it carries the bare product name
+// a chat is named for the friend or ends in Chat, so it cannot be picked out by its name
+static bool is_store(Window top) {
+    static const char store[] = "Steam";
     xcb_get_property_reply_t *name = get_property(top, server.atoms[NAME]);
-    int len = name && name->format == 8 ? x.xcb_get_property_value_length(name) : 0;
-    bool chat = len >= (int)sizeof suffix - 1 &&
-                !memcmp((char *)x.xcb_get_property_value(name) + len - (sizeof suffix - 1), suffix, sizeof suffix - 1);
+    bool found = name && name->format == 8 && x.xcb_get_property_value_length(name) == (int)sizeof store - 1 &&
+                 !memcmp(x.xcb_get_property_value(name), store, sizeof store - 1);
     free(name);
-    return chat;
+    return found;
 }
 
 static Window view_under(Window top, int root_x, int root_y) {
@@ -382,8 +382,8 @@ static bool on_event(void *userdata, XEvent *ev) {
     if (drag.surrogate && m->window == drag.surrogate) return from_view(m);
     if (m->message_type == server.atoms[ENTER]) {
         end_session();
-        if (!is_chat(m->window)) {
-            say(server.trace, "source enter top=0x%lx not a chat, left with sdl", m->window);
+        if (is_store(m->window)) {
+            say(server.trace, "source enter top=0x%lx store window, left with sdl", m->window);
             return true;
         }
         drag.top = m->window;
