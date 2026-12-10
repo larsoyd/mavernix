@@ -40,11 +40,12 @@ def helper_named(folder):
     return str(helper)
 
 
-def sdl_window(run, name, x, y, preload=True, **extra):
+def sdl_window(run, name, x, y, preload=True, title=None, **extra):
+    """Titled like a steam chat unless a case gives another title."""
     env = dict(SDL_VIDEO_DRIVER="x11", **extra)
     if preload:
         env.update(LD_PRELOAD=LIBRARY, MAVERNIX_STEAM_DROPS_LOG="1")
-    run.start(name, [helper_named(run.folder), "600", name], **env)
+    run.start(name, [helper_named(run.folder), "600", title or f"{name} + 1 Chat"], **env)
     if not run.wait_count(name, r"window=0x", 1, 20):
         raise AssertionError(f"[steam-drops-test] {name} never showed a window\n{run.text(name)}")
     window = int(re.search(r"window=(0x[0-9a-f]+)", run.text(name)).group(1), 16)
@@ -137,7 +138,9 @@ def scenario(run, kind, files, real_files):
     b = sdl_window(run, "sdl-b", 720, 40)
     plain = sdl_window(run, "sdl-plain", 40, 560, preload=False)
     switched_off = sdl_window(run, "sdl-off", 720, 560, MAVERNIX_STEAM_DROPS="0")
-    for name, parent in ((view_name, a), ("view-b", b), ("view-plain", plain), ("view-off", switched_off)):
+    main_window = sdl_window(run, "sdl-main", 1260, 40, title="Steam")
+    for name, parent in ((view_name, a), ("view-b", b), ("view-plain", plain), ("view-off", switched_off),
+                         ("view-main", main_window)):
         view(run, name, parent)
     start = source(run, kind, files)
     inside = lambda top: (geometry(run, top)[0] + 320, geometry(run, top)[1] + 260)
@@ -153,7 +156,8 @@ def scenario(run, kind, files, real_files):
     open_files = lambda: len(os.listdir(f"/proc/{run.procs['sdl-a'].pid}/fd"))
     files_after_first = open_files()
 
-    for top, name in ((plain, "view-plain"), (switched_off, "view-off")):
+    # only a chat takes files, so steam's other windows keep the drop with sdl, which ignores it
+    for top, name in ((plain, "view-plain"), (switched_off, "view-off"), (main_window, "view-main")):
         files_before = run.count(f"sdl-{name[5:]}", r"drop=file")
         drag(run, start, [inside(top)])
         run.check(f"{kind}-control-{name[5:]}", drops(name) == 0 and run.count(f"sdl-{name[5:]}", r"drop=file") > files_before,

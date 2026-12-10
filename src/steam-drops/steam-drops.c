@@ -23,10 +23,10 @@ typedef void (*set_event_hook)(event_hook hook, void *userdata);
 #define FIELD(name) __typeof__(name) *name;
 static struct { X11_CALLS(FIELD) XCB_CALLS(FIELD) } x;
 
-enum { ENTER, POSITION, STATUS, LEAVE, DROP, FINISHED, AWARE, PROXY, TYPELIST, ACTIONLIST, ACTIONDESC, NATOMS };
+enum { ENTER, POSITION, STATUS, LEAVE, DROP, FINISHED, AWARE, PROXY, TYPELIST, ACTIONLIST, ACTIONDESC, NAME, NATOMS };
 static char *atom_names[NATOMS] = {
     "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished",
-    "XdndAware", "XdndProxy", "XdndTypeList", "XdndActionList", "XdndActionDescription",
+    "XdndAware", "XdndProxy", "XdndTypeList", "XdndActionList", "XdndActionDescription", "_NET_WM_NAME",
 };
 static const char library_name[] = "libmavernix-steam-drops.so";
 static const char surrogate_name[] = "mavernix-steam-drops";
@@ -208,6 +208,17 @@ static bool takes_drops(Window w) {
     return ok;
 }
 
+// only a chat takes files, the store and friends windows would open the file as a page
+static bool is_chat(Window top) {
+    static const char suffix[] = "Chat";
+    xcb_get_property_reply_t *name = get_property(top, server.atoms[NAME]);
+    int len = name && name->format == 8 ? x.xcb_get_property_value_length(name) : 0;
+    bool chat = len >= (int)sizeof suffix - 1 &&
+                !memcmp((char *)x.xcb_get_property_value(name) + len - (sizeof suffix - 1), suffix, sizeof suffix - 1);
+    free(name);
+    return chat;
+}
+
 static Window view_under(Window top, int root_x, int root_y) {
     Window root = DefaultRootWindow(server.dpy), at = top, found = None;
     for (int depth = 0; depth < 16; depth++) {
@@ -371,6 +382,10 @@ static bool on_event(void *userdata, XEvent *ev) {
     if (drag.surrogate && m->window == drag.surrogate) return from_view(m);
     if (m->message_type == server.atoms[ENTER]) {
         end_session();
+        if (!is_chat(m->window)) {
+            say(server.trace, "source enter top=0x%lx not a chat, left with sdl", m->window);
+            return true;
+        }
         drag.top = m->window;
         drag.source = (Window)m->data.l[0];
         for (int i = 0; i < 5; i++) drag.enter[i] = m->data.l[i];
