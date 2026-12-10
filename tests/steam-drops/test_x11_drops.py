@@ -41,11 +41,11 @@ def helper_named(folder):
 
 
 def sdl_window(run, name, x, y, preload=True, title=None, **extra):
-    """Titled like a steam chat unless a case gives another title."""
+    """Titled like a chat with one friend, which carries only the friend's name, unless a case gives another title."""
     env = dict(SDL_VIDEO_DRIVER="x11", **extra)
     if preload:
         env.update(LD_PRELOAD=LIBRARY, MAVERNIX_STEAM_DROPS_LOG="1")
-    run.start(name, [helper_named(run.folder), "600", title or f"{name} + 1 Chat"], **env)
+    run.start(name, [helper_named(run.folder), "600", title or name], **env)
     if not run.wait_count(name, r"window=0x", 1, 20):
         raise AssertionError(f"[steam-drops-test] {name} never showed a window\n{run.text(name)}")
     window = int(re.search(r"window=(0x[0-9a-f]+)", run.text(name)).group(1), 16)
@@ -135,7 +135,7 @@ def surrogates(run):
 def scenario(run, kind, files, real_files):
     view_name = "view-a"
     a = sdl_window(run, "sdl-a", 40, 40)
-    b = sdl_window(run, "sdl-b", 720, 40)
+    b = sdl_window(run, "sdl-b", 720, 40, title="電話エグゼクティブ")
     plain = sdl_window(run, "sdl-plain", 40, 560, preload=False)
     switched_off = sdl_window(run, "sdl-off", 720, 560, MAVERNIX_STEAM_DROPS="0")
     main_window = sdl_window(run, "sdl-main", 1260, 40, title="Steam")
@@ -156,7 +156,7 @@ def scenario(run, kind, files, real_files):
     open_files = lambda: len(os.listdir(f"/proc/{run.procs['sdl-a'].pid}/fd"))
     files_after_first = open_files()
 
-    # only a chat takes files, so steam's other windows keep the drop with sdl, which ignores it
+    # the store window keeps the drop with sdl, which ignores it
     for top, name in ((plain, "view-plain"), (switched_off, "view-off"), (main_window, "view-main")):
         files_before = run.count(f"sdl-{name[5:]}", r"drop=file")
         drag(run, start, [inside(top)])
