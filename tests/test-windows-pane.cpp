@@ -138,6 +138,33 @@ class TestWindowsPane : public QObject
         QCOMPARE(chosen(QStringLiteral("fade_title_bars")), QJsonValue(true));
     }
 
+    void steam_drops_stay_off_until_ticked_and_each_change_reconfigures()
+    {
+        start();
+        const QString marker = folder.filePath(QStringLiteral("reconfigured"));
+        const QString bin = folder.filePath(QStringLiteral("bin"));
+        QVERIFY(QDir().mkpath(bin));
+        QFile fake(bin + QStringLiteral("/mavernix-reconfigure"));
+        QVERIFY(fake.open(QIODevice::WriteOnly));
+        fake.write(QStringLiteral("#!/bin/sh\necho x >> '%1'\n").arg(marker).toUtf8());
+        fake.close();
+        fake.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", bin.toUtf8() + ':' + path);
+        Choices choices;
+        WindowsPane pane(choices);
+        QCheckBox* drops = check(pane, QStringLiteral("Steam takes dropped files"));
+        QCOMPARE(drops->isChecked(), false);
+        drops->click();
+        QFile file(folder.filePath(QStringLiteral("choices.json")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("steam")).toObject().value(
+                     QStringLiteral("drops")),
+            QJsonValue(true));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(marker), 5000);
+        qputenv("PATH", path);
+    }
+
     void title_bars_stay_still_when_chosen()
     {
         start(QJsonObject{{QStringLiteral("window"), QJsonObject{{QStringLiteral("fade_title_bars"), false}}}});

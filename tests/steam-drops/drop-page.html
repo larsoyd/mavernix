@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head><title>drop-page</title></head>
+<body style="margin:0;height:100vh;background:#ccc">
+<script>
+const say = (text) => console.log("[view] " + text + "§");
+let overs = 0;
+addEventListener("dragenter", (e) => say(`enter types=${[...e.dataTransfer.types].join(",")} allowed=${e.dataTransfer.effectAllowed}`));
+addEventListener("dragleave", () => say("leave"));
+addEventListener("dragover", (e) => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = new URLSearchParams(location.search).get("effect") || "copy";
+  overs++;
+});
+addEventListener("drop", (e) => {
+  e.preventDefault();
+  const files = [...e.dataTransfer.files];
+  say(`drop files=${files.length} names=${files.map((f) => f.name).join("|")}`);
+});
+say(`ready w=${innerWidth} h=${innerHeight}`);
+</script>
+</body>
+</html>

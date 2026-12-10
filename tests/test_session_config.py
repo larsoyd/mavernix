@@ -3175,6 +3175,33 @@ wait $shell || true
         steps = re.search(r"^configure_everything\(\) \{(.*?)^\}", source, re.M | re.S)[1].split()
         self.assertIn("write_libreoffice_launchers", steps)
 
+    def steam_launchers(self, setup_line="write_steam_launchers", **options):
+        log = self.home / "ran"
+        self.home.mkdir(parents=True, exist_ok=True)
+        setup = (f"python3() {{ echo \"$@\" >> {shlex.quote(str(log))}; return ${{FAILS:-0}}; }}\n"
+                 f"session_dir=/session\n{setup_line}")
+        result = self.session_functions("write_steam_launchers", setup=setup, **options)
+        return result, log.read_text() if log.exists() else ""
+
+    def test_steam_launchers_follow_the_drops_choice(self):
+        self.assertEqual(self.steam_launchers(qt_theme="yes")[1], "/session/steam_drops.py on\n")
+        self.assertEqual(self.steam_launchers(qt_theme="no")[1], "/session/steam_drops.py on\n/session/steam_drops.py off\n")
+
+    def test_a_nested_desktop_leaves_steams_launchers_alone(self):
+        self.assertEqual(self.steam_launchers(environment={"DESKTOP_NESTED": "1"})[1], "")
+
+    def test_steam_launchers_that_cannot_be_changed_do_not_stop_the_login(self):
+        result, _ = self.steam_launchers("set -e\nwrite_steam_launchers\necho carried on", environment={"FAILS": "1"})
+        self.assertIn("carried on", result.stdout)
+        self.assertIn("configure-desktop", result.stderr)
+
+    def test_setup_and_a_settings_change_both_write_steams_launchers(self):
+        source = (SESSION_SOURCE_DIR / "configure-desktop").read_text()
+        steps = re.search(r"^configure_everything\(\) \{(.*?)^\}", source, re.M | re.S)[1].split()
+        choices = re.search(r"^choices\)(.*?);;", source, re.M | re.S)[1].split()
+        self.assertIn("write_steam_launchers", steps)
+        self.assertIn("write_steam_launchers", choices)
+
     def test_writing_the_themes_sets_up_each_program_that_needs_its_own_step(self):
         steps = ("link_kvantum_theme", "link_qt6ct_settings", "link_mozilla_style", "link_gimp_style", "link_libreoffice_style")
         stubs = "".join(f"{step}() {{ echo {step}; }}\n" for step in steps)

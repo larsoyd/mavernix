@@ -393,6 +393,10 @@ kde_file_dialog = true
 # the next login and Steam's next start. It patches one of Steam's own
 # stylesheets and patches it again after Steam updates.
 window_buttons = false
+# Files and pictures dragged onto a Steam chat open its upload prompt. Steam's
+# launchers load a small library that passes the drop on to the chat, from
+# Steam's next start. Off puts the launchers back as they were.
+drops = false
 
 [nvidia]
 # On NVIDIA, the driver collects GPU job timings it never reads back, and any
@@ -825,6 +829,8 @@ programs_remove = "Remove"
 windows_quit_closes_app = "Quit closes all of a program's windows"
 windows_borderless = "Games fill the screen they ask for"
 windows_borderless_note = "Games open full screen on the screen they chose, so borderless ones fill it too."
+windows_steam_drops = "Steam takes dropped files"
+windows_steam_drops_note = "Pictures and files dragged onto a Steam chat open its upload prompt. Takes effect when Steam next starts."
 windows_quit_closes_app_note = "The Close Window shortcut quits the program too, so all of its windows close at once."
 windows_switcher_windows = "Choose a window in the program switcher"
 windows_switcher_windows_note = "Press Down on a program in the switcher, so you can pick one of its windows instead of the last one used."

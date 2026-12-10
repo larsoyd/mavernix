@@ -52,7 +52,11 @@ BuildRequires:  gtk4
 BuildRequires:  libadwaita
 BuildRequires:  python3-pyside6
 BuildRequires:  SDL3
+BuildRequires:  pkgconfig(sdl3)
+BuildRequires:  pkgconfig(x11)
 BuildRequires:  grim
+BuildRequires:  xdotool
+BuildRequires:  xrandr
 
 Requires:       wayfire%{?_isa} = %{wayfire_version}
 Requires:       quickshell >= 0.3.2

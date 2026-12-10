@@ -51,6 +51,7 @@ install_data(
     'write_libreoffice_launchers.py',
     'run_xsettings.py',
     'steam_window_buttons.py',
+    'steam_drops.py',
     'kded5rc',
     'file_shortcut.py',
     'n64_art.py',
