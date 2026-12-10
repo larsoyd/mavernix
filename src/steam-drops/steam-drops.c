@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include <xcb/xcb.h>
 
@@ -63,6 +64,29 @@ static const char *base_name(const char *path) {
 
 enum role { OTHER, CARRIER, TARGET };
 
+static bool is_shell(const char *name) {
+    return !strcmp(name, "sh") || !strcmp(name, "bash") || !strcmp(name, "dash");
+}
+
+// a path through a folder or file named for steam, where steam keeps its launchers and runtime
+static bool steam_owned(const char *path) {
+    for (const char *part = path; *part; part += strcspn(part, "/")) {
+        part += strspn(part, "/");
+        if (!strncasecmp(part, "steam", 5) || !strncasecmp(part, ".steam", 6)) return true;
+    }
+    return false;
+}
+
+// the program sh -c starts, past an exec and without its quotes
+static const char *command_word(const char *command, char *word, size_t size) {
+    command += strspn(command, " ");
+    if (!strncmp(command, "exec ", 5)) command += 5 + strspn(command + 5, " ");
+    char quote = *command == '\'' || *command == '"' ? *command++ : 0;
+    const char *end = quote ? strchr(command, quote) : command + strcspn(command, " ");
+    snprintf(word, size, "%.*s", (int)((end ? end : command + strlen(command)) - command), command);
+    return word;
+}
+
 // keeps the preload only on the way from steam's launcher to its web helper, so games never inherit it
 static enum role role_of(const char *exe, int argc, char **argv) {
     const char *name = base_name(exe);
@@ -74,9 +98,15 @@ static enum role role_of(const char *exe, int argc, char **argv) {
     static const char *const carriers[] = {"steam", "srt-client-container", "srt-bwrap", "pv-adverb"};
     for (size_t i = 0; i < sizeof carriers / sizeof *carriers; i++)
         if (!strcmp(name, carriers[i])) return CARRIER;
-    if (strcmp(name, "sh") && strcmp(name, "bash") && strcmp(name, "dash")) return OTHER;
-    for (int i = 1; i < argc; i++)
-        if (argv[i][0] != '-') return strncmp(base_name(argv[i]), "steam", 5) ? OTHER : CARRIER;
+    bool shell = is_shell(name), command = false;
+    if (!shell && strcmp(name, "env")) return OTHER;
+    // a shell or env passes it on only into steam's own files, whatever steam names its scripts
+    for (int i = 1; i < argc; i++) {
+        if (shell && !strcmp(argv[i], "-c")) command = true;
+        if (argv[i][0] == '-' || (!shell && is_shell(base_name(argv[i])))) continue;
+        char word[4096];
+        return steam_owned(command ? command_word(argv[i], word, sizeof word) : argv[i]) ? CARRIER : OTHER;
+    }
     return OTHER;
 }
 
@@ -124,6 +154,8 @@ static bool ready(Display *dpy) {
     if (server.refused) return false;
     if (server.dpy == dpy) return true;
     if (server.dpy || !bind_calls()) {
+        say(stderr, "refused: %s, drops stay with SDL", server.dpy ? "events from a second display connection"
+                                                                   : "libX11 or libxcb is not loaded");
         server.refused = true;
         return false;
     }
@@ -342,6 +374,7 @@ static bool on_event(void *userdata, XEvent *ev) {
         drag.top = m->window;
         drag.source = (Window)m->data.l[0];
         for (int i = 0; i < 5; i++) drag.enter[i] = m->data.l[i];
+        say(server.trace, "source enter top=0x%lx source=0x%lx", drag.top, drag.source);
         return true;
     }
     if (!drag.top || m->window != drag.top || (Window)m->data.l[0] != drag.source) return true;
