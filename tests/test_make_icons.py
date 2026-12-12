@@ -220,6 +220,15 @@ class ActionIconTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no 16 point drawing at double density"):
             make_icons.write_action_icons(self.work, self.theme, {"system-run": source}, {})
 
+    def test_an_installer_without_the_art_is_refused_unless_missing_art_is_allowed(self):
+        # a mojave installer has neither mavericks' shared art nor its tool bar files
+        with self.assertRaises(SystemExit):
+            make_icons.write_action_icons(self.work, self.theme, {"folder-new": 188}, {"zoom-in": "Gone.app/zoom.tiff"})
+        written = make_icons.write_action_icons(self.work, self.theme, {"folder-new": 188},
+                                                {"zoom-in": "Gone.app/zoom.tiff"}, allow_missing=True)
+        self.assertEqual(written, set())
+        self.assertFalse(list(self.theme.glob("*/actions/*.png")))
+
     def test_open_with_takes_finders_applications_glyph(self):
         # kde's open with menu and its other application item ask for system-run
         self.assertEqual(make_icons.ACTION_TEMPLATES.get("system-run"),
