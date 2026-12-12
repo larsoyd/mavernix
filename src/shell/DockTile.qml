@@ -299,7 +299,7 @@ Item {
         entries: tile.stackEntries
         icons: themeIcons
         previewFrame: tile.previewFrame
-        drawnWidth: icon.drawnSide
+        drawnWidth: fullSize.drawnSide
         scale: tile.smallestAppearScale + (1 - tile.smallestAppearScale) * tile.appeared
         opacity: tile.shownShare
         pressed: press.pressed
