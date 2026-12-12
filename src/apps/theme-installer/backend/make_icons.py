@@ -1010,9 +1010,10 @@ def action_picture(work, source, density, painted, square):
                                   make_theme.TOOLBAR_GLYPH_EMBOSS, density)
 
 
-def write_action_icons(work, theme_directory, templates, pictures, mirrors=None):
+def write_action_icons(work, theme_directory, templates, pictures, mirrors=None, allow_missing=False):
     """Writes toolbar icons in the middle of each square, at their own size where they fit and
-    shrunk from their finest art where they do not. Returns the (size, scale) folders written."""
+    shrunk from their finest art where they do not. Returns the (size, scale) folders written.
+    With allow_missing, an icon whose art the installer lacks is left out."""
     written = set()
     sources = [(name, source, True) for name, source in templates.items()]
     sources += [(name, source, False) for name, source in pictures.items()]
@@ -1020,7 +1021,12 @@ def write_action_icons(work, theme_directory, templates, pictures, mirrors=None)
         for scale in (1, 2):
             for size, density in ACTION_SIZES.items():
                 square = size * scale
-                picture = action_picture(work, source, density * scale, painted, square)
+                try:
+                    picture = action_picture(work, source, density * scale, painted, square)
+                except SystemExit:
+                    if not allow_missing:
+                        raise
+                    picture = None
                 if picture is None or picture.width > square or picture.height > square:
                     continue
                 target = theme_directory / folder_name(size, scale) / "actions" / f"{name}.png"
@@ -1311,7 +1317,7 @@ def main():
     for size_and_scale in write_program_art(theme_directory):
         contexts_by_size.setdefault(size_and_scale, set()).add("apps")
     for size_and_scale in write_action_icons(arguments.work, theme_directory, ACTION_TEMPLATES, ACTION_PICTURES,
-                                             ACTION_MIRRORS):
+                                             ACTION_MIRRORS, arguments.allow_missing):
         contexts_by_size.setdefault(size_and_scale, set()).add("actions")
     for size_and_scale in write_side_bar_emblems(theme_directory):
         contexts_by_size.setdefault(size_and_scale, set()).add("places")
