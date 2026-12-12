@@ -131,6 +131,10 @@ A screen that supports variable refresh rate (VRR, also sold as FreeSync or G-Sy
 
 By default, selecting text and pressing the middle mouse button pastes it, as on other Linux desktops. To turn that off everywhere, untick it in Settings, Mouse, or set `[input] middle_click_paste = false`. It takes effect the next time you log in. X11 programs still paste among themselves.
 
+## Scroll momentum
+
+With `[input] scroll_momentum = true` a two-finger trackpad scroll coasts on and slows down after the fingers lift, in programs that do not do this themselves. It's off at first.
+
 ## Shake to find the pointer
 
 As on El Capitan, shaking the pointer quickly back and forth can make it big for a moment, so it's easy to find. It's off at first: tick it in Settings, Mouse, or set `[input] shake_to_find = true`. It works with a mouse and a trackpad, but not while a button is held, or over a full-screen window or a game that has taken the pointer.

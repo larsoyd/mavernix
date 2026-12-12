@@ -26,6 +26,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - Title bars and their buttons fade along with the shadow, also the bars Chrome, GTK and other programs draw themselves. Untick it in Settings > Windows to have them switch at once.
 - A window that reaches onto another screen is drawn there too, where it can be clicked and is stacked by focus.
 - The pointer hides while you type or after it rests.
+- Trackpad scroll momentum in the compositor is off unless `[input] scroll_momentum = true` is set.
 - F3 and other game keys reach native Wayland games, set by a games list in the config.
 - A window's name and icon come from the desktop entry that started it when its class names none.
 - Login items marked Hide open minimized. Settings has a Hide column for them.
