@@ -409,28 +409,28 @@ import_brings = [
 table = "fonts"
 key = "lock_name"
 was = { family = ".Lucida Grande UI", size = 13, bold = true }
-now = { family = ".Lucida Grande UI", size = 13 }
+now = { family = "Lucida Grande", size = 13 }
 
 [[update.corrections]]
 table = "fonts"
 key = "app_grid_label"
 was = { family = ".Lucida Grande UI", size = 13, bold = true }
-now = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
 
 [[update.corrections]]
 table = "fonts"
 key = "window_overview_label"
 was = { family = ".Lucida Grande UI", size = 13, bold = true }
-now = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
 
 [[update.corrections]]
 table = "fonts"
 key = "program_switcher"
 was = { family = ".Lucida Grande UI", size = 12, bold = true }
-now = { family = ".Lucida Grande UI", size = 14, bold = true }
+now = { family = "Lucida Grande", size = 14, bold = true }
 
 [update.settings.fonts]
-tooltip  = { family = ".Lucida Grande UI", size = 11 }
+tooltip  = { family = "Lucida Grande", size = 11 }
 document = { family = "Helvetica", size = 12 }
 
 # The menu bar's last row is half black, softer than the solid line.
@@ -473,7 +473,7 @@ bezier = [0.25, 0.1, 0.25, 1.0]
 name_fade_ms = 100
 
 [update.settings.fonts]
-zone_picker = { family = ".Lucida Grande UI", size = 14, bold = true }
+zone_picker = { family = "Lucida Grande", size = 14, bold = true }
 
 # With translucency off the menu bar is opaque.
 [[update]]
@@ -616,7 +616,7 @@ import_brings = [
 margin = 4
 
 [update.settings.fonts]
-view_options = { family = ".Lucida Grande UI", size = 11 }
+view_options = { family = "Lucida Grande", size = 11 }
 
 [update.settings."desktop.view_options"]
 width = 201
@@ -960,3 +960,218 @@ themes = ["sea-lion"]
 import_brings = [
     "Tool bar and menu glyphs in KDE programs stay sharp at every size, as in Kate's side bar and Dolphin's zoom slider.",
 ]
+
+# the interface asks for Lucida Grande by its own name, since Mojave's face
+# shares the name System Font with Lucida's interface cut
+[[update]]
+revision = 54
+
+[[update.corrections]]
+table = "fonts"
+key = "interface"
+was = { family = ".Lucida Grande UI", size = 13 }
+now = { family = "Lucida Grande", size = 13 }
+
+[[update.corrections]]
+table = "fonts"
+key = "window_title"
+was = { family = ".Lucida Grande UI", size = 13 }
+now = { family = "Lucida Grande", size = 13 }
+
+[[update.corrections]]
+table = "fonts"
+key = "panel"
+was = { family = ".Lucida Grande UI", size = 14 }
+now = { family = "Lucida Grande", size = 14 }
+
+[[update.corrections]]
+table = "fonts"
+key = "dock_label"
+was = { family = ".Lucida Grande UI", size = 14, bold = true }
+now = { family = "Lucida Grande", size = 14, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "lock_name"
+was = { family = ".Lucida Grande UI", size = 13 }
+now = { family = "Lucida Grande", size = 13 }
+
+[[update.corrections]]
+table = "fonts"
+key = "dock_folder"
+was = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "window_overview_label"
+was = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "menu"
+was = { family = ".Lucida Grande UI", size = 14 }
+now = { family = "Lucida Grande", size = 14 }
+
+[[update.corrections]]
+table = "fonts"
+key = "search"
+was = { family = ".Lucida Grande UI", size = 12 }
+now = { family = "Lucida Grande", size = 12 }
+
+[[update.corrections]]
+table = "fonts"
+key = "search_heading"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "search_label"
+was = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "dialog_title"
+was = { family = ".Lucida Grande UI", size = 13, bold = true }
+now = { family = "Lucida Grande", size = 13, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "dialog_text"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "theme_installer_heading"
+was = { family = ".Lucida Grande UI", size = 15, bold = true }
+now = { family = "Lucida Grande", size = 15, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "theme_installer_text"
+was = { family = ".Lucida Grande UI", size = 13 }
+now = { family = "Lucida Grande", size = 13 }
+
+[[update.corrections]]
+table = "fonts"
+key = "about_version"
+was = { family = ".Lucida Grande UI", size = 12 }
+now = { family = "Lucida Grande", size = 12 }
+
+[[update.corrections]]
+table = "fonts"
+key = "about_label"
+was = { family = ".Lucida Grande UI", size = 11, bold = true }
+now = { family = "Lucida Grande", size = 11, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "about_value"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "about_button"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "about_footer"
+was = { family = ".Lucida Grande UI", size = 10 }
+now = { family = "Lucida Grande", size = 10 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_tab"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_heading"
+was = { family = ".Lucida Grande UI", size = 14 }
+now = { family = "Lucida Grande", size = 14 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_title"
+was = { family = ".Lucida Grande UI", size = 22 }
+now = { family = "Lucida Grande", size = 22 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_name"
+was = { family = ".Lucida Grande UI", size = 12 }
+now = { family = "Lucida Grande", size = 12 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_text"
+was = { family = ".Lucida Grande UI", size = 12 }
+now = { family = "Lucida Grande", size = 12 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_small"
+was = { family = ".Lucida Grande UI", size = 10 }
+now = { family = "Lucida Grande", size = 10 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_store_button"
+was = { family = ".Lucida Grande UI", size = 9, bold = true }
+now = { family = "Lucida Grande", size = 9, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "program_switcher"
+was = { family = ".Lucida Grande UI", size = 14, bold = true }
+now = { family = "Lucida Grande", size = 14, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "zone_picker"
+was = { family = ".Lucida Grande UI", size = 14, bold = true }
+now = { family = "Lucida Grande", size = 14, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "desktop_icon"
+was = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "view_options"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "banner_title"
+was = { family = ".Lucida Grande UI", size = 13, bold = true }
+now = { family = "Lucida Grande", size = 13, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "banner_text"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
+
+[[update.corrections]]
+table = "fonts"
+key = "app_grid_label"
+was = { family = ".Lucida Grande UI", size = 12, bold = true }
+now = { family = "Lucida Grande", size = 12, bold = true }
+
+[[update.corrections]]
+table = "fonts"
+key = "tooltip"
+was = { family = ".Lucida Grande UI", size = 11 }
+now = { family = "Lucida Grande", size = 11 }
