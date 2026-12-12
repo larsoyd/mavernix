@@ -45,6 +45,8 @@ QtObject {
     function displayOf(folder) {
         const display = folder?.display ?? "stack"
         return displays.includes(display) ? display : "stack"
+    }
+
     // the clipboard history as a stack, always a grid
     function isClipboard(folder) {
         return folder?.clipboard === true
