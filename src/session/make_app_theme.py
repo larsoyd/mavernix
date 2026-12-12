@@ -266,11 +266,11 @@ def color_tuple(text):
 
 
 def kvantum_color(text):
-    """A theme colour ("#rrggbb" or "#rrggbbaa") as Qt/Kvantum reads it."""
+    """A theme colour ("#rrggbb" or "#rrggbbaa") as Kvantum reads it, alpha last and left out when opaque."""
     red, green, blue, alpha = color_tuple(text)
     if alpha == 255:
         return f"#{red:02x}{green:02x}{blue:02x}"
-    return f"#{alpha:02x}{red:02x}{green:02x}{blue:02x}"
+    return f"#{red:02x}{green:02x}{blue:02x}{alpha:02x}"
 
 
 BAR_PICTURE_WIDTH = 4
