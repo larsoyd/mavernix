@@ -2078,6 +2078,14 @@ class TestGameSettings(SessionTestCase):
         with self.assertRaises(SystemExit):
             self.make.shake_to_find_plugins({"input": {"shake_to_find": "yes"}})
 
+    def test_scroll_momentum_loads_its_plugin_only_when_asked(self):
+        self.assertNotIn("scroll-momentum", self.make.BASE_PLUGINS)
+        self.assertEqual(self.make.scroll_momentum_plugins({}), [])
+        self.assertEqual(self.make.scroll_momentum_plugins({"input": {"scroll_momentum": True}}),
+                         ["scroll-momentum"])
+        with self.assertRaises(SystemExit):
+            self.make.scroll_momentum_plugins({"input": {"scroll_momentum": "yes"}})
+
 
 class TestGameKeys(SessionTestCase):
     def test_bare_function_keys_are_let_through_but_not_full_screens(self):

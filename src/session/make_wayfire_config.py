@@ -62,7 +62,6 @@ BASE_PLUGINS = [
     "desktop-focus",
     "desktop-aside",
     "window-attention",
-    "scroll-momentum",
     "dock-dig",
     "game-keys",
     "x11-settings",
@@ -762,6 +761,15 @@ def shake_to_find_plugins(config):
     if not isinstance(wanted, bool):
         fail("[input] shake_to_find must be true or false")
     return ["shake-to-find"] if wanted else []
+
+
+def scroll_momentum_plugins(config):
+    """[input] scroll_momentum: a trackpad scroll coasts on after the fingers
+    lift, for programs that do not do it themselves. Off unless asked for."""
+    wanted = config.get("input", {}).get("scroll_momentum", False)
+    if not isinstance(wanted, bool):
+        fail("[input] scroll_momentum must be true or false")
+    return ["scroll-momentum"] if wanted else []
 
 
 def shake_to_find_section(config):
@@ -1539,6 +1547,7 @@ def main():
     sections.append(game_keys_section(config))
     sections.append(input_section(config, theme))
     plugins += shake_to_find_plugins(config)
+    plugins += scroll_momentum_plugins(config)
     sections.append(shake_to_find_section(config))
     plugins += hide_pointer_plugins(config)
     sections.append(hide_pointer_section(config))

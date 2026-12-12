@@ -1180,6 +1180,9 @@ natural_scroll = false
 # Shaking the pointer quickly back and forth makes it big for a moment, so
 # it's easy to find, as on El Capitan. Left out: false.
 # shake_to_find = false
+# A trackpad scroll coasts on after the fingers lift, for programs that do not
+# do it themselves. Left out: false.
+# scroll_momentum = false
 
 [game_keys]
 # The function keys among the shortcuts (F3, F4, F11 on Sea Lion), pressed
