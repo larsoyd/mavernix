@@ -2396,10 +2396,12 @@ class TestShellBlur(SessionTestCase):
 
 
 class TestKdeColours(SessionTestCase):
-    def test_kvantum_color_converts_rrggbbaa_to_qt_order(self):
+    def test_kvantum_color_keeps_alpha_last_as_kvantum_reads_it(self):
+        # kvantum's getFromRGBA takes the last two digits of a nine character colour as its alpha
         import make_app_theme
         self.assertEqual(make_app_theme.kvantum_color("#323232ff"), "#323232")
-        self.assertEqual(make_app_theme.kvantum_color("#ffffff19"), "#19ffffff")
+        self.assertEqual(make_app_theme.kvantum_color("#ffffff19"), "#ffffff19")
+        self.assertEqual(make_app_theme.kvantum_color("#FFFFFF19"), "#ffffff19")
         self.assertEqual(make_app_theme.kvantum_color("#0a84ff"), "#0a84ff")
 
     def test_the_desktops_icon_theme_beats_the_users_kde_settings(self):
