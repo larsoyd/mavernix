@@ -2421,6 +2421,13 @@ class TestKdeColours(SessionTestCase):
         self.assertNotIn("Icons", scheme)
         self.assertNotIn("Theme[", scheme)
 
+    def test_the_desktops_sounds_beat_the_users_kde_settings_by_key(self):
+        import make_app_theme
+        output = self.home / "app-theme"
+        make_app_theme.write_kde_settings({"controls": {}, "sounds": {"pack": "Sea Lion"}}, output)
+        lines = (output / "xdg" / "kdeglobals").read_text().split("\n")
+        self.assertEqual(lines[:3], ["[Sounds]", "Enable[$i]=true", "Theme[$i]=Sea Lion"])
+
     def test_qt6ct_gets_the_themes_font_and_nothing_else_it_could_change(self):
         output = self.home / "app-theme"
         self.run_script("make_app_theme.py", THEMES_DIR / "plain", output)
