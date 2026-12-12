@@ -2379,8 +2379,7 @@ class TestShellBlur(SessionTestCase):
         self.assertEqual(plugins, ["blur"])
         matcher = next(line for line in lines if line.startswith("blur_by_default"))
         for surface in ("desktop-menu", "desktop-search", "desktop-volume-display",
-                        "desktop-notifications", "desktop-banner", "desktop-folder",
-                        "desktop-program-switcher"):
+                        "desktop-notifications", "desktop-banner", "desktop-program-switcher"):
             self.assertIn(f'app_id is "{surface}"', matcher)
 
     def test_mojave_blur_avoids_full_res_passes(self):
@@ -2388,16 +2387,18 @@ class TestShellBlur(SessionTestCase):
         self.assertGreaterEqual(mojave_blur["degrade"], 2)
         self.assertLessEqual(mojave_blur["iterations"], 2)
 
-    def test_folder_overlay_does_not_blur_kept_made_fullscreen_surface(self):
-        qml_dir = SESSION_SOURCE_DIR.parent / "shell"
-        folder_overlay = (qml_dir / "FolderOverlay.qml").read_text()
-        ns_pos = folder_overlay.index('WlrLayershell.namespace: "desktop-folder"')
-        kept_pos = folder_overlay.index("keptMade")
-        # The root full-screen window keeps keptMade; desktop-folder must live on gridWindow below it.
-        self.assertLess(kept_pos, ns_pos)
-        grid_block = folder_overlay[ns_pos:ns_pos + 300]
-        self.assertIn('visible: overlay.showing && overlay.view === "grid"', grid_block)
-        self.assertNotIn("keptMade", grid_block)
+    def test_every_blurred_overlay_is_a_surface_the_shell_makes(self):
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_wayfire_config
+        finally:
+            del sys.path[:2]
+        shell = "".join(path.read_text() for path in (SESSION_SOURCE_DIR.parent / "shell").glob("*.qml"))
+        for surface in make_wayfire_config.OVERLAY_BLUR_SURFACES:
+            with self.subTest(surface=surface):
+                self.assertIn(f'WlrLayershell.namespace: "{surface}"', shell)
+        # the folder overlay covers the whole screen, and a blur there would blur all of it
+        self.assertNotIn('namespace: "desktop-folder"', shell)
 
 
 class TestKdeColours(SessionTestCase):
