@@ -14,10 +14,8 @@ FocusScope {
     // shown while the field is empty, and the magnifier's picture if the theme sizes one
     property string placeholder: ""
     property string magnifier: ""
-    property color hintColor: "#808080"
+    property color hintColor: Qt.rgba(field.color.r, field.color.g, field.color.b, 0.4)
     property alias text: field.text
-    // shown in grey while the field is empty
-    property string placeholder: ""
     readonly property alias input: field
     // a handler that acts on a key sets event.accepted
     signal keyPressed(var event)
@@ -73,18 +71,6 @@ FocusScope {
 
         Keys.onPressed: event => fieldBox.keyPressed(event)
         onAccepted: fieldBox.accepted()
-    }
-
-    Text {
-        visible: field.text === "" && fieldBox.placeholder !== ""
-        x: field.x
-        y: field.y
-        width: field.width
-        elide: Text.ElideRight
-        text: fieldBox.placeholder
-        color: field.color
-        opacity: 0.4
-        font: field.font
     }
 
     // empties the field, shown while there is text
