@@ -15,10 +15,8 @@ QtObject {
     required property var config
     required property var words
     required property var dockFolders
-    // What some entries say: whether magnification is on, whether minimised
-    // windows fold into their application's icon, whether the trash is empty.
+    // what some entries say: whether magnification is on and the trash empty
     property bool magnificationWanted: false
-    property bool minimizeIntoAppIcon: false
     property bool hidesItself: false
     // where the dock is: left, bottom or right
     property string side: "bottom"
@@ -52,7 +50,6 @@ QtObject {
     readonly property int hidingId: 15
     readonly property int appGridCategoriesId: 16
     readonly property int positionBaseId: 700
-    readonly property int minimizeIntoIconId: 20
     // Ranges of ids, kept in ascending order: the dock tests them from the
     // highest down. A program's windows, a folder's orders and views, a
     // program's own entries (its desktop entry's actions), a listed folder's
@@ -129,9 +126,6 @@ QtObject {
         if (resizedByUser) {
             items.push(entry(originalSizeId, words.original_size ?? "Reset to Original Size"))
         }
-        items.push(ticked(minimizeIntoIconId,
-            words.minimize_into_app_icon ?? "Minimize windows into application icon",
-            minimizeIntoAppIcon))
         if (addableFolders.length > 0) {
             items.push(separator())
             items.push(entry(-1, words.add_to_dock ?? "Add to Dock", false))

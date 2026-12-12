@@ -663,10 +663,7 @@ PanelWindow {
         }
 
         const lastGroup = endGroup
-        // When minimize_into_app_icon is off, minimised windows get their own
-        // tile next to the trash (the original behaviour). When it is on (the
-        // default, matching macOS Mavericks), they fold into the application's
-        // existing icon instead, so no extra tile is added here.
+        // a minimised window gets a tile by the trash unless it folds into its program's icon
         if (!minimizeIntoAppIcon) {
             for (const window of minimizedWindows) {
                 lastGroup.push({
@@ -2127,7 +2124,6 @@ PanelWindow {
         words: dock.words
         dockFolders: folders
         magnificationWanted: dock.magnificationWanted
-        minimizeIntoAppIcon: dock.minimizeIntoAppIcon
         hidesItself: dock.hidesItself
         side: dock.side
         trashIsEmpty: dock.trashIsEmpty
@@ -2249,8 +2245,6 @@ PanelWindow {
             emptyTrash()
         } else if (id === menus.magnificationId) {
             choices.set("dock", "magnification", !magnificationWanted)
-        } else if (id === menus.minimizeIntoIconId) {
-            choices.set("dock", "minimize_into_app_icon", !minimizeIntoAppIcon)
         } else if (id === menus.hidingId) {
             choices.set("dock", "autohide", !hidesItself)
         } else if (id === menus.appGridCategoriesId) {
