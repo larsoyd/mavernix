@@ -1866,22 +1866,27 @@ class TestGtkSettingsFile(SessionTestCase):
                     "hover_together": True,
                     "close": {"normal": {"image": "images/close-normal.png"},
                               "hover": {"image": "images/close-hover.png"}},
+                    "minimize": {"normal": {"image": "images/minimize-normal.png"}},
+                    "maximize": {"normal": {"image": "images/maximize-normal.png"}},
                 }
             },
         }
+        together = "windowcontrols:hover > button.close:not(:active) {"
         for version in ("gtk-3.0", "gtk-4.0"):
             css, _ = make_app_theme.gtk_css(theme, self.home, version)
             with self.subTest(version=version):
                 self.assertNotIn("!important", css)
                 self.assertNotIn("image-set(", css)
-                self.assertIn('-gtk-scaled(url("assets/close-normal.png")', css)
+                self.assertIn('-gtk-scaled(url("assets/window-close-normal.png")', css)
                 self.assertIn("min-width: 16px;", css)
                 if version == "gtk-4.0":
-                    self.assertIn("border-spacing: 4px;", css)
-                    self.assertIn("windowcontrols:hover > button.image-button.close", css)
+                    block = css.split(together, 1)[1].split("}", 1)[0]
+                    self.assertIn('url("assets/window-close-hover.png")', block)
                 else:
-                    self.assertIn("margin: 0 2px;", css)
-                    self.assertIn("headerbar button.titlebutton.close:not(.appmenu)", css)
+                    self.assertNotIn(together, css)
+        theme["window"]["buttons"]["hover_together"] = False
+        css, _ = make_app_theme.gtk_css(theme, self.home, "gtk-4.0")
+        self.assertNotIn(together, css)
 
 
 class TestProgramFaces(SessionTestCase):

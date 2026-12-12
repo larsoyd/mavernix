@@ -1104,6 +1104,10 @@ def gtk_window_buttons(theme, version):
             lines += rule(suffix, declarations)
             if state in ("hover", "pressed", "disabled"):
                 lines += rule(":backdrop" + suffix, declarations)
+            # the pointer anywhere over the buttons lights all three, as in mavericks
+            if state == "hover" and buttons.get("hover_together") and version == "gtk-4.0":
+                lines += [f"windowcontrols:hover > button.{name}:not(:active) {{",
+                          *[f"  {declaration}" for declaration in declarations], "}", ""]
     return lines
 
 
