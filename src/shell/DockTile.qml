@@ -86,13 +86,13 @@ Item {
             // opensSlot is bound only after the tile is made
             Qt.callLater(bounceIn)
         }
+        if (isLaunching && !running) {
+            bounceAnimation.start()
+        }
     }
     // a program that is not kept bounces once as it grows in
     function bounceIn() {
         if (opensSlot) {
-            bounceAnimation.start()
-        }
-        if (isLaunching && !running) {
             bounceAnimation.start()
         }
     }
