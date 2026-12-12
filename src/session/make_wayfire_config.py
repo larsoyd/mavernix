@@ -76,7 +76,6 @@ OVERLAY_BLUR_SURFACES = (
     "desktop-volume-display",
     "desktop-notifications",
     "desktop-banner",
-    "desktop-folder",
     "desktop-program-switcher",
 )
 
