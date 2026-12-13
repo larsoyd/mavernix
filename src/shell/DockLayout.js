@@ -136,7 +136,7 @@ function runningPlaces(windows, listed, entryOf, isPip) {
             }
             continue
         }
-        const pip = window.appId === "" && isPip(window.appId, window.title)
+        const pip = isPip(window.appId, window.title)
         if (window.appId === "" && !pip) {
             continue
         }

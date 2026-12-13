@@ -1131,7 +1131,8 @@ PanelWindow {
                 const appIndex = places.findIndex(place =>
                     !place.isSeparator && !place.isTrash && place.window === null &&
                     ((appEntry !== null && place.entry === appEntry) ||
-                     (appEntry === null && (window.appId !== "" ? (place.appId ?? "") === window.appId
+                     (appEntry === null && (window.appId !== "" && !WindowPrograms.isPip(window.appId, window.title)
+                                            ? (place.appId ?? "") === window.appId
                                             : window.title !== "" && (place.windowTitle ?? "") === window.title))))
                 if (appIndex >= 0) {
                     tile = row.tiles[appIndex]

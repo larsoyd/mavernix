@@ -181,7 +181,8 @@ Item {
         }
         if (appId !== "" || windowTitle !== "") {
             return ToplevelManager.toplevels.values.filter(window => window.appId === tile.appId
-                && (tile.windowTitle === "" || window.title === tile.windowTitle))
+                && (tile.windowTitle === "" ? !WindowPrograms.isPip(window.appId, window.title)
+                    : window.title === tile.windowTitle))
         }
         return []
     }

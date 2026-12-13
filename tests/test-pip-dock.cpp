@@ -364,8 +364,26 @@ class TestPipDock : public QObject
     void aParentLauncherGivesTheEntry()
     {
         QFETCH(QString, appId);
-        world({{appId, QStringList{"firefox"}}}, {window(appId, "Picture-in-Picture")});
-        QCOMPARE(ask("entryId", appId, "Picture-in-Picture"), QString("firefox"));
+        world({{appId, QStringList{"firefox"}}}, {window(appId, "Downloads")});
+        QCOMPARE(ask("entryId", appId, "Downloads"), QString("firefox"));
+    }
+
+    void pictureInPictureKeepsItsOwnIconEvenWithAParentBrowser_data()
+    {
+        QTest::addColumn<QString>("appId");
+        QTest::addColumn<QString>("title");
+        QTest::newRow("chrome nameless") << "" << "Picture in picture";
+        QTest::newRow("firefox own app id") << "firefox" << "Picture-in-Picture";
+        QTest::newRow("firefox Toolkit") << "Toolkit" << "Picture-in-Picture";
+    }
+
+    void pictureInPictureKeepsItsOwnIconEvenWithAParentBrowser()
+    {
+        QFETCH(QString, appId);
+        QFETCH(QString, title);
+        world({{appId, QStringList{"firefox"}}}, {window("firefox", "Mozilla Firefox"), window(appId, title)});
+        QCOMPARE(ask("entryId", appId, title), QString(""));
+        QCOMPARE(ask("icon", appId, title), PIP_ICON);
     }
 
     void withoutAParentTheIconIsPictureInPicture_data()
@@ -480,15 +498,23 @@ class TestPipDock : public QObject
         const QVariantList windows{window("", "Picture-in-Picture"), window("", "Picture-in-Picture"),
                                    window("", "Untitled"), window("foo", "Foo")};
         QCOMPARE(ask("running", QVariantMap(), windows), QString("pip Picture-in-Picture, program foo"));
-        QCOMPARE(ask("running", QVariantMap{{"", QStringList{"firefox"}}}, QVariantList{windows.first()}),
-                 QString("entry firefox"));
+        // picture-in-picture keeps its own dock tile even with its browser open
+        QCOMPARE(ask("running", QVariantMap{{"", QStringList{"firefox"}}},
+                     QVariantList{window("firefox", "Mozilla Firefox"), windows.first()}),
+                 QString("entry firefox, pip Picture-in-Picture"));
+        QCOMPARE(ask("running", QVariantMap(),
+                     QVariantList{window("firefox", "Mozilla Firefox"), window("firefox", "Picture-in-Picture")}),
+                 QString("entry firefox, pip Picture-in-Picture"));
     }
 
     void aMinimizedWindowKeepsWhatNamesIt()
     {
         const QVariantMap pip = window("", "Picture-in-Picture");
         QCOMPARE(ask("minimized", QVariantMap{{" Picture-in-Picture", QStringList{"firefox"}}}, pip),
-                 QString("firefox||Picture-in-Picture|true"));
+                 QString("||Picture-in-Picture|true"));
+        const QVariantMap other = window("", "Downloads");
+        QCOMPARE(ask("minimized", QVariantMap{{" Downloads", QStringList{"firefox"}}}, other),
+                 QString("firefox||Downloads|true"));
     }
 
     void thePictureInPictureIconIsShipped()

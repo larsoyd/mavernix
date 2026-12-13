@@ -71,8 +71,12 @@ Singleton {
         return pip.test((title ?? "").trim()) || pip.test((appId ?? "").trim())
     }
 
-    // the title tells apart windows that have no app ID
+    // the title tells apart windows that have no app ID, picture-in-picture
+    // keeps its own dock tile instead of folding into its browser
     function entry(appId, title) {
+        if (isPip(appId, title)) {
+            return null
+        }
         if (appId === "") {
             return launcher(appId, title)
         }
@@ -101,6 +105,9 @@ Singleton {
     }
 
     function name(appId, title) {
+        if (isPip(appId, title)) {
+            return (title ?? "") !== "" ? title : appId
+        }
         const id = steamId(appId)
         const shown = title || (ToplevelManager.toplevels.values.find(window => window.appId === appId)?.title ?? "")
         return (id !== "" ? games.steamName(id) : "") || gameName(appId) || (known(appId)?.name ?? "")
@@ -108,6 +115,9 @@ Singleton {
     }
 
     function icon(appId, title) {
+        if (isPip(appId, title)) {
+            return "mavernix-pip"
+        }
         const id = steamId(appId)
         const wishes = id !== "" ? ["steam_icon_" + id, games.steamIcon(id)] : []
         const candidates = wishes.concat(games.lutrisIcon(gameName(appId)), known(appId)?.icon ?? "",
