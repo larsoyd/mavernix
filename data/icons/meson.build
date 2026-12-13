@@ -10,4 +10,4 @@ endforeach
 
 # the dock's clipboard history, by its name "mavernix-clipboard"
 install_data('mavernix-clipboard.svg', install_dir: hicolor / 'scalable' / 'apps')
-install_data('mavernix-pip.svg', install_dir: hicolor / 'scalable' / 'apps')
+install_data('mavernix-pip.png', install_dir: hicolor / '256x256' / 'apps')

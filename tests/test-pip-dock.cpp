@@ -519,8 +519,24 @@ class TestPipDock : public QObject
 
     void thePictureInPictureIconIsShipped()
     {
-        const QFileInfo icon(DATA_DIR "/icons/mavernix-pip.svg");
-        QVERIFY2(!QImage(icon.filePath()).isNull(), qPrintable("does not load: " + icon.filePath()));
+        const QFileInfo icon(DATA_DIR "/icons/mavernix-pip.png");
+        const QImage picture(icon.filePath());
+        QVERIFY2(!picture.isNull(), qPrintable("does not load: " + icon.filePath()));
+        int top = picture.height();
+        int bottom = -1;
+        for (int y = 0; y < picture.height(); ++y)
+        {
+            for (int x = 0; x < picture.width(); ++x)
+            {
+                if (qAlpha(picture.pixel(x, y)) > 32)
+                {
+                    top = qMin(top, y);
+                    bottom = qMax(bottom, y);
+                }
+            }
+        }
+        QVERIFY2(bottom > top, "icon has no visible pixels");
+        QVERIFY2((bottom - top + 1) * 100 >= picture.height() * 80, "icon is too short for the dock");
     }
 };
 
