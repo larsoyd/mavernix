@@ -467,6 +467,28 @@ dock_leaving_test = executable(
 )
 test('dock-leaving', dock_leaving_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
+pip_dock_test = executable(
+    'test-pip-dock',
+    [
+        'test-pip-dock.cpp',
+        test_sources / 'shell/native/window-games.cpp',
+        test_sources / 'shell/native/game-facts.cpp',
+        test_sources / 'shell/native/thumbnails.cpp',
+        test_sources / 'shell/native/compositor-socket.cpp',
+        qt.compile_moc(sources: 'test-pip-dock.cpp', dependencies: qt_test),
+        qt.compile_moc(headers: [test_sources / 'shell/native/window-games.hpp',
+                                test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+    ],
+    include_directories: include_directories(test_sources / 'shell/native'),
+    dependencies: [qt_test, qt_native, dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick'])],
+    cpp_args: [
+        '-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"',
+        '-DDATA_DIR="' + (meson.project_source_root() / 'data') + '"',
+    ],
+)
+test('pip-dock', pip_dock_test, env: {'QT_QPA_PLATFORM': 'offscreen', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent'},
+    timeout: 60)
+
 desktop_places_test = executable(
     'test-desktop-places',
     ['test-desktop-places.cpp', qt.compile_moc(sources: 'test-desktop-places.cpp', dependencies: qt_test)],
