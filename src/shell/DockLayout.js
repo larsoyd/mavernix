@@ -102,11 +102,64 @@ function shelfEdges(looks, tileSize, rowStart, rowEnd, now) {
     return { left: left, right: right }
 }
 
+function windowMatchesPlace(window, place) {
+    return window.appId === place.runsAs
+        && ((place.windowTitle ?? "") === "" || window.title === place.windowTitle)
+}
+
+// the key of a place that is no window, separator or trash
+function placeKey(place) {
+    if ((place.custom ?? null) !== null) {
+        return "custom " + JSON.stringify(place.custom)
+    }
+    if ((place.windowTitle ?? "") !== "") {
+        return "pip " + place.windowTitle
+    }
+    if ((place.appId ?? "") !== "") {
+        return "program " + place.appId
+    }
+    return "entry " + place.entry.id
+}
+
+// the places of open windows that no kept place stands for, entries are added to listed
+// a program without a desktop entry goes by its app ID, a nameless picture-in-picture by its title
+function runningPlaces(windows, listed, entryOf, isPip) {
+    const places = []
+    const keys = []
+    for (const window of windows) {
+        const entry = entryOf(window.appId, window.title)
+        if (entry !== null) {
+            if (!listed.includes(entry)) {
+                places.push({ isSeparator: false, entry: entry, window: null, isTrash: false,
+                              kept: false, listedAs: entry.id, runsAs: window.appId })
+                listed.push(entry)
+            }
+            continue
+        }
+        const pip = window.appId === "" && isPip(window.appId, window.title)
+        if (window.appId === "" && !pip) {
+            continue
+        }
+        const place = { isSeparator: false, entry: null, window: null, isTrash: false, kept: false,
+                        appId: window.appId, windowTitle: pip ? window.title : "", runsAs: window.appId }
+        if (!keys.includes(placeKey(place))) {
+            keys.push(placeKey(place))
+            places.push(place)
+        }
+    }
+    return places
+}
+
+function minimizedPlace(window, entry) {
+    return { isSeparator: false, entry: entry, window: window, isWindow: true, isTrash: false,
+             appId: window.appId, windowTitle: window.title }
+}
+
 // the row to show: live plus the places that left it and still shrink away
 // an unkept program with no window left, or a closed minimised window
 function withLeaving(shown, live, leaves, openWindows) {
     const goes = place => place.isWindow ? !openWindows.includes(place.window)
-        : place.kept === false && !openWindows.some(window => window.appId === place.runsAs)
+        : place.kept === false && !openWindows.some(window => windowMatchesPlace(window, place))
     const result = live.slice()
     let after = -1
     for (const place of shown) {

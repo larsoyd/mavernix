@@ -29,6 +29,7 @@ struct Shortcut
     // the file name of each word of its command
     QStringList programs;
     QStringList types;
+    QStringList categories;
 };
 
 QString launchedShortcut(const QByteArray& environment, qint64 pid, const QStringList& installedFolders);
@@ -37,4 +38,7 @@ QList<Shortcut> shortcutsFor(const QString& appId, const QList<Shortcut>& shortc
 
 QString programOfMaps(const QString& appId, const QByteArray& maps);
 bool opensWindowsPrograms(const Shortcut& entry);
+bool isTerminal(const Shortcut& entry);
+// the id of the installed entry that names a program, empty for an interpreter
+QString entryOfProgram(const QString& program, const QList<Shortcut>& entries);
 }

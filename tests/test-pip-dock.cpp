@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -105,6 +106,9 @@ const QList<QPair<QString, QByteArray>> MOCKS{
      "  property int revision: 0\n"
      "  property string shortcutFolder\n"
      "  function launcherEntries(appId) { return World.launchers[appId] ?? [] }\n"
+     "  function windowLauncherEntries(appId, title) {\n"
+     "    return World.launchers[appId + ' ' + title] ?? World.launchers[appId] ?? []\n"
+     "  }\n"
      "  function steamId() { return '' }\n"
      "  function gameName() { return '' }\n"
      "  function steamName() { return '' }\n"
@@ -167,6 +171,16 @@ Item {
                         windowTitle: "Picture-in-Picture" }
         const places = DockLayout.withLeaving([place], [], true, open)
         return places.length === 1 && places[0].leaving === true
+    }
+    function running(launchers, windows) {
+        world(launchers, windows)
+        const places = DockLayout.runningPlaces(windows, [], WindowPrograms.entry, WindowPrograms.isPip)
+        return places.map(DockLayout.placeKey).join(", ")
+    }
+    function minimized(launchers, window) {
+        world(launchers, [window])
+        const place = DockLayout.minimizedPlace(window, WindowPrograms.entry(window.appId, window.title))
+        return [place.entry?.id ?? "", place.appId, place.windowTitle, place.window === window].join("|")
     }
 }
 )";
@@ -242,11 +256,11 @@ class TestPipDock : public QObject
                                           Q_ARG(QVariant, windows)));
     }
 
-    QString ask(const char* function, const QString& appId, const QString& title)
+    QString ask(const char* function, const QVariant& first, const QVariant& second)
     {
         QVariant answer;
         if (!QMetaObject::invokeMethod(harness.get(), function, Q_RETURN_ARG(QVariant, answer),
-                                       Q_ARG(QVariant, appId), Q_ARG(QVariant, title)))
+                                       Q_ARG(QVariant, first), Q_ARG(QVariant, second)))
         {
             return "harness call failed";
         }
@@ -417,10 +431,70 @@ class TestPipDock : public QObject
         QCOMPARE(answer.toBool(), leaving);
     }
 
+    void twoNamelessWindowsKeepTheirOwnLauncher()
+    {
+        Compositor compositor;
+        QVERIFY(compositor.start());
+        QProcess known;
+        QProcess unknown;
+        QVERIFY(runs(known, browser()));
+        QVERIFY(runs(unknown, "/usr/bin/sleep"));
+        compositor.send("view-mapped", 5, "", "Other", unknown.processId());
+        compositor.send("view-mapped", 6, "", "Picture-in-Picture", known.processId());
+        const WindowGames& games = *compositor.games;
+        QTRY_COMPARE_WITH_TIMEOUT(games.windowLauncherEntries("", "Picture-in-Picture", games.revision()),
+                                  QStringList{"firefox"}, 1000);
+        QTest::qWait(100);
+        QCOMPARE(games.windowLauncherEntries("", "Other", games.revision()), QStringList());
+        QCOMPARE(games.windowLauncherEntries("", "Not yet told", games.revision()), QStringList());
+    }
+
+    void aProgramNamesItsEntry_data()
+    {
+        QTest::addColumn<QString>("program");
+        QTest::addColumn<QString>("id");
+        QTest::newRow("desktop id") << "org.chromium" << "org.chromium";
+        QTest::newRow("command") << "chrome" << "org.chromium";
+        QTest::newRow("a terminal") << "konsole" << "";
+        QTest::newRow("a loader") << "wine" << "";
+        QTest::newRow("an interpreter") << "python3" << "";
+        QTest::newRow("unknown") << "nothing" << "";
+    }
+
+    void aProgramNamesItsEntry()
+    {
+        QFETCH(QString, program);
+        QFETCH(QString, id);
+        using game_facts::shortcutOf;
+        const QList<game_facts::Shortcut> entries{
+            shortcutOf("/a/org.chromium.desktop", "[Desktop Entry]\nExec=/usr/bin/chrome %U\n"),
+            shortcutOf("/a/konsole.desktop", "[Desktop Entry]\nExec=konsole\nCategories=System;TerminalEmulator;\n"),
+            shortcutOf("/a/wine.desktop", "[Desktop Entry]\nExec=wine %f\nMimeType=application/x-msdownload;\n"),
+            shortcutOf("/a/tool.desktop", "[Desktop Entry]\nExec=python3 /opt/tool.py\n"),
+        };
+        QCOMPARE(game_facts::entryOfProgram(program, entries), id);
+    }
+
+    void runningWindowsGetTheirPlaces()
+    {
+        const QVariantList windows{window("", "Picture-in-Picture"), window("", "Picture-in-Picture"),
+                                   window("", "Untitled"), window("foo", "Foo")};
+        QCOMPARE(ask("running", QVariantMap(), windows), QString("pip Picture-in-Picture, program foo"));
+        QCOMPARE(ask("running", QVariantMap{{"", QStringList{"firefox"}}}, QVariantList{windows.first()}),
+                 QString("entry firefox"));
+    }
+
+    void aMinimizedWindowKeepsWhatNamesIt()
+    {
+        const QVariantMap pip = window("", "Picture-in-Picture");
+        QCOMPARE(ask("minimized", QVariantMap{{" Picture-in-Picture", QStringList{"firefox"}}}, pip),
+                 QString("firefox||Picture-in-Picture|true"));
+    }
+
     void thePictureInPictureIconIsShipped()
     {
         const QFileInfo icon(DATA_DIR "/icons/mavernix-pip.svg");
-        QVERIFY2(icon.isFile() && icon.size() > 0, qPrintable("missing or empty: " + icon.filePath()));
+        QVERIFY2(!QImage(icon.filePath()).isNull(), qPrintable("does not load: " + icon.filePath()));
     }
 };
 

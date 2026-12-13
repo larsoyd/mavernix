@@ -1,5 +1,6 @@
 #include "game-facts.hpp"
 
+#include <QFileInfo>
 #include <QRegularExpression>
 
 namespace game_facts
@@ -195,7 +196,7 @@ QString launchedShortcut(const QByteArray& environment, qint64 pid, const QStrin
 
 Shortcut shortcutOf(const QString& path, const QString& contents)
 {
-    Shortcut shortcut{path, {}, {}, {}, {}, {}};
+    Shortcut shortcut{path, {}, {}, {}, {}, {}, {}};
     bool inEntry = false;
     for (const QString& line : contents.split('\n'))
     {
@@ -226,6 +227,10 @@ Shortcut shortcutOf(const QString& path, const QString& contents)
         else if (key == "MimeType")
         {
             shortcut.types = value.split(';', Qt::SkipEmptyParts);
+        }
+        else if (key == "Categories")
+        {
+            shortcut.categories = value.split(';', Qt::SkipEmptyParts);
         }
         else if (key == "Exec")
         {
@@ -262,6 +267,38 @@ bool opensWindowsPrograms(const Shortcut& entry)
                                      "application/vnd.microsoft.portable-executable", "application/x-msi"};
     return std::any_of(windows.begin(), windows.end(),
                        [&entry](const QString& type) { return entry.types.contains(type); });
+}
+
+bool isTerminal(const Shortcut& entry)
+{
+    return entry.categories.contains("TerminalEmulator");
+}
+
+QString entryOfProgram(const QString& program, const QList<Shortcut>& entries)
+{
+    static const QRegularExpression runner("^(sh|bash|zsh|dash|env|sleep|java|node|electron\\d*|perl[\\d.]*|python[\\d.]*)$");
+    if (runner.match(program).hasMatch())
+    {
+        return {};
+    }
+    QString byCommand;
+    for (const Shortcut& entry : entries)
+    {
+        if (isTerminal(entry) || opensWindowsPrograms(entry))
+        {
+            continue;
+        }
+        const QString id = QFileInfo(entry.path).completeBaseName();
+        if (id == program)
+        {
+            return id;
+        }
+        if (byCommand.isEmpty() && entry.programs.value(0) == program)
+        {
+            byCommand = id;
+        }
+    }
+    return byCommand;
 }
 
 // wine names a window after its exe in lower case and maps that file

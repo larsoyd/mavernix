@@ -623,19 +623,8 @@ PanelWindow {
 
         // A running program without a desktop entry still gets a tile, by its
         // windows' app ID; it cannot be kept, having nothing to start again.
-        const listedAppIds = []
-        for (const window of ToplevelManager.toplevels.values) {
-            const entry = WindowPrograms.entry(window.appId)
-            if (entry !== null && !listed.includes(entry)) {
-                groups[0].push({ isSeparator: false, entry: entry, window: null, isTrash: false,
-                                 kept: false, listedAs: entry.id, runsAs: window.appId })
-                listed.push(entry)
-            } else if (entry === null && window.appId !== "" && !listedAppIds.includes(window.appId)) {
-                groups[0].push({ isSeparator: false, entry: null, window: null, isTrash: false,
-                                 kept: false, appId: window.appId, runsAs: window.appId })
-                listedAppIds.push(window.appId)
-            }
-        }
+        groups[0].push(...DockLayout.runningPlaces(ToplevelManager.toplevels.values, listed,
+                                                   WindowPrograms.entry, WindowPrograms.isPip))
         for (const id of Object.keys(launchingEntries)) {
             const entry = installed.find(candidate => candidate.id === id)
             if (entry !== undefined && !listed.includes(entry)) {
@@ -666,13 +655,8 @@ PanelWindow {
         // a minimised window gets a tile by the trash unless it folds into its program's icon
         if (!minimizeIntoAppIcon) {
             for (const window of minimizedWindows) {
-                lastGroup.push({
-                    isSeparator: false,
-                    entry: WindowPrograms.entry(window.appId),
-                    window: window,
-                    isWindow: true,
-                    isTrash: false
-                })
+                lastGroup.push(DockLayout.minimizedPlace(window,
+                                                         WindowPrograms.entry(window.appId, window.title)))
             }
         }
         if (showsTrash) {
@@ -693,12 +677,8 @@ PanelWindow {
                 place.key = "trash"
             } else if (place.window !== null) {
                 place.key = "window " + windowNumber(place.window)
-            } else if ((place.custom ?? null) !== null) {
-                place.key = "custom " + JSON.stringify(place.custom)
-            } else if ((place.appId ?? "") !== "") {
-                place.key = "program " + place.appId
             } else {
-                place.key = "entry " + place.entry.id
+                place.key = DockLayout.placeKey(place)
             }
         }
         return all
@@ -803,7 +783,7 @@ PanelWindow {
         // Read so that bindings follow the pictures.
         windowPictures.revision
         const picture = windowPictures.tileFor(window.appId, window.title, sameNamedBefore(window),
-                                               entry !== null ? themeIcons.nameFor(entry) : WindowPrograms.icon(window.appId))
+                                               entry !== null ? themeIcons.nameFor(entry) : WindowPrograms.icon(window.appId, window.title))
         const number = windowNumber(window)
         if (picture !== "") {
             lastPictures[number] = picture
@@ -1147,11 +1127,12 @@ PanelWindow {
                 // animation fires — before QML reacts to window.minimized
                 // changing. So the hint must be pre-set to the app's icon for
                 // every window, not only after it is already minimised.
-                const appEntry = WindowPrograms.entry(window.appId)
+                const appEntry = WindowPrograms.entry(window.appId, window.title)
                 const appIndex = places.findIndex(place =>
                     !place.isSeparator && !place.isTrash && place.window === null &&
                     ((appEntry !== null && place.entry === appEntry) ||
-                     (appEntry === null && window.appId !== "" && (place.appId ?? "") === window.appId)))
+                     (appEntry === null && (window.appId !== "" ? (place.appId ?? "") === window.appId
+                                            : window.title !== "" && (place.windowTitle ?? "") === window.title))))
                 if (appIndex >= 0) {
                     tile = row.tiles[appIndex]
                 }
@@ -1939,6 +1920,7 @@ PanelWindow {
                 onLeftDock: dock.dropLeft(modelData)
                 entry: place.entry
                 appId: place.appId ?? ""
+                windowTitle: place.windowTitle ?? ""
                 choices: dock.choices
                 minimizedWindow: place.window
                 custom: place.custom ?? null
@@ -2044,7 +2026,7 @@ PanelWindow {
             return
         }
         for (const window of ToplevelManager.toplevels.values) {
-            if (WindowPrograms.entry(window.appId) === entry) {
+            if (WindowPrograms.entry(window.appId, window.title) === entry) {
                 return
             }
         }
@@ -2060,7 +2042,7 @@ PanelWindow {
         const now = Date.now()
         const runningIds = {}
         for (const window of ToplevelManager.toplevels.values) {
-            const entry = WindowPrograms.entry(window.appId)
+            const entry = WindowPrograms.entry(window.appId, window.title)
             if (entry !== null) {
                 runningIds[entry.id] = true
             }

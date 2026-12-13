@@ -66,7 +66,16 @@ Singleton {
         return games.gameName(appId, games.revision)
     }
 
-    function entry(appId) {
+    function isPip(appId, title) {
+        const pip = /^picture[- ]in[- ]picture$/i
+        return pip.test((title ?? "").trim()) || pip.test((appId ?? "").trim())
+    }
+
+    // the title tells apart windows that have no app ID
+    function entry(appId, title) {
+        if (appId === "") {
+            return launcher(appId, title)
+        }
         const own = DesktopEntries.heuristicLookup(appId)
         if (own !== null) {
             return own
@@ -77,13 +86,13 @@ Singleton {
             const id = steamEntries[steam] ?? namedEntries[game]
             return id !== undefined ? DesktopEntries.byId(id) : null
         }
-        return launcher(appId)
+        return launcher(appId, title)
     }
 
     // the entry that started the window's process, unless that is a terminal running something else
-    function launcher(appId) {
-        for (const id of games.launcherEntries(appId, games.revision)) {
-            const found = DesktopEntries.byId(id)
+    function launcher(appId, title) {
+        for (const id of games.windowLauncherEntries(appId, title ?? "", games.revision)) {
+            const found = DesktopEntries.byId(id) ?? DesktopEntries.heuristicLookup(id)
             if (found !== null) {
                 return found.categories.includes("TerminalEmulator") ? null : found
             }
@@ -91,19 +100,20 @@ Singleton {
         return null
     }
 
-    function name(appId) {
+    function name(appId, title) {
         const id = steamId(appId)
-        const title = ToplevelManager.toplevels.values.find(window => window.appId === appId)?.title ?? ""
+        const shown = title || (ToplevelManager.toplevels.values.find(window => window.appId === appId)?.title ?? "")
         return (id !== "" ? games.steamName(id) : "") || gameName(appId) || (known(appId)?.name ?? "")
-            || games.shortcutName(appId, games.revision) || title || appId
+            || games.shortcutName(appId, games.revision) || shown || appId
     }
 
-    function icon(appId) {
+    function icon(appId, title) {
         const id = steamId(appId)
         const wishes = id !== "" ? ["steam_icon_" + id, games.steamIcon(id)] : []
         const candidates = wishes.concat(games.lutrisIcon(gameName(appId)), known(appId)?.icon ?? "",
                                          games.shortcutIcon(appId, games.revision),
                                          games.programIcon(appId, games.revision))
-        return candidates.find(candidate => icons.find(candidate) !== "") ?? appId
+        return candidates.find(candidate => icons.find(candidate) !== "")
+            ?? (isPip(appId, title) ? "mavernix-pip" : appId)
     }
 }

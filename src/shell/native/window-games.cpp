@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFutureWatcher>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QtConcurrent>
 
@@ -19,18 +20,54 @@ QByteArray contents(const QString& path)
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
+
+// app ids that say what a window is and not whose it is
+bool isGeneric(const QString& appId)
+{
+    static const QRegularExpression generic("^(|toolkit|picture[- ]in[- ]picture)$",
+                                            QRegularExpression::CaseInsensitiveOption);
+    return generic.match(appId).hasMatch();
+}
+
+QList<Shortcut> installedEntries()
+{
+    QList<Shortcut> entries;
+    QStringList seen;
+    for (const QString& path : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation))
+    {
+        const QDir folder(path);
+        for (const QString& name : folder.entryList({"*.desktop"}, QDir::Files))
+        {
+            if (!seen.contains(name))
+            {
+                seen << name;
+                entries << shortcutOf(folder.filePath(name), QString::fromUtf8(contents(folder.filePath(name))));
+            }
+        }
+    }
+    return entries;
+}
 }
 
 WindowGames::WindowGames(QObject* parent) : QObject(parent)
 {
     connect(&compositor, &CompositorSocket::connected, this, &WindowGames::startWatching);
     connect(&compositor, &CompositorSocket::eventReceived, this, [this](const QJsonObject& event) {
-        if (event.value("event").toString() == "view-mapped")
+        const QString name = event.value("event").toString();
+        const QJsonObject view = event.value("view").toObject();
+        if (name == "view-mapped")
         {
-            takeWindow(event.value("view").toObject());
-            takeLauncher(event.value("view").toObject());
-            takeShortcut(event.value("view").toObject());
-            takeProgram(event.value("view").toObject());
+            takeView(view);
+            resolveLaunchers();
+        }
+        else if (name == "view-unmapped")
+        {
+            views.remove(view.value("id").toInt(-1));
+            resolveLaunchers();
+        }
+        else if (name == "view-app-id-changed" || name == "view-title-changed")
+        {
+            changeView(view);
         }
     });
     compositor.open();
@@ -43,16 +80,15 @@ int WindowGames::revision() const
 
 void WindowGames::startWatching()
 {
-    const QJsonObject wanted{{"events", QJsonArray{"view-mapped"}}};
+    const QJsonObject wanted{
+        {"events", QJsonArray{"view-mapped", "view-unmapped", "view-app-id-changed", "view-title-changed"}}};
     compositor.request("window-rules/events/watch", wanted, [](const QJsonObject&) {});
     compositor.request("window-rules/list-views", {}, [this](const QJsonObject& answer) {
         for (const QJsonValue& window : answer.value("list").toArray())
         {
-            takeWindow(window.toObject());
-            takeLauncher(window.toObject());
-            takeShortcut(window.toObject());
-            takeProgram(window.toObject());
+            takeView(window.toObject());
         }
+        resolveLaunchers();
     });
 }
 
@@ -72,39 +108,136 @@ void WindowGames::takeWindow(const QJsonObject& description)
     emit changed();
 }
 
-// the desktop entry whose launch made the window's systemd unit
-void WindowGames::takeLauncher(const QJsonObject& description)
+void WindowGames::takeView(const QJsonObject& description)
 {
-    const QString appId = description.value("app-id").toString();
-    const int pid = description.value("pid").toInt(-1);
-    // a withdrawn x11 window has no pid and says nothing about the launch
-    if (pid <= 0)
+    takeWindow(description);
+    takeShortcut(description);
+    takeProgram(description);
+    if (description.value("role").toString("toplevel") != "toplevel")
     {
         return;
     }
-    QStringList ids = entryIdsOfCgroup(contents(QString("/proc/%1/cgroup").arg(pid)));
-    for (const QString& id : ids)
+    View view{description.value("app-id").toString(), description.value("title").toString(),
+              description.value("pid").toInt(-1), {}, false, false, false, {}};
+    inspect(view);
+    views.insert(description.value("id").toInt(-1), view);
+}
+
+void WindowGames::changeView(const QJsonObject& description)
+{
+    const auto view = views.find(description.value("id").toInt(-1));
+    if (view == views.end())
+    {
+        return;
+    }
+    const QString appId = description.value("app-id").toString(view->appId);
+    const QString title = description.value("title").toString(view->title);
+    if (appId == view->appId && title == view->title)
+    {
+        return;
+    }
+    const bool renamed = appId != view->appId;
+    view->appId = appId;
+    view->title = title;
+    if (renamed)
+    {
+        const QJsonObject named{{"app-id", appId}, {"pid", view->pid}};
+        takeWindow(named);
+        takeShortcut(named);
+        takeProgram(named);
+    }
+    resolveLaunchers();
+}
+
+void WindowGames::inspect(View& view) const
+{
+    // a withdrawn x11 window has no pid and says nothing about the launch
+    if (view.pid <= 0)
+    {
+        return;
+    }
+    view.unit = entryIdsOfCgroup(contents(QString("/proc/%1/cgroup").arg(view.pid)));
+    for (const QString& id : std::as_const(view.unit))
     {
         const QString file = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id + ".desktop");
         if (file.isEmpty())
         {
             continue;
         }
-        if (opensWindowsPrograms(shortcutOf(file, QString::fromUtf8(contents(file)))))
+        const Shortcut entry = shortcutOf(file, QString::fromUtf8(contents(file)));
+        view.installed = true;
+        view.terminal = isTerminal(entry);
+        view.loader = opensWindowsPrograms(entry);
+        if (view.loader)
         {
-            qDebug().noquote() << "[games] app=" + appId << "launcher=" + id << "skipped=loader";
-            ids.clear();
+            qDebug().noquote() << "[games] app=" + view.appId << "launcher=" + id << "skipped=loader";
+            view.unit.clear();
         }
         break;
     }
-    if (ids == launchers.value(appId))
+    if (view.loader || (view.installed && !view.terminal))
     {
         return;
     }
-    qDebug().noquote() << "[games] app=" + appId << "launcher=" + ids.join(',');
-    launchers.insert(appId, ids);
-    changes += 1;
-    emit changed();
+    QString program = QFileInfo(QString("/proc/%1/exe").arg(view.pid)).symLinkTarget().section('/', -1);
+    program.remove(" (deleted)");
+    view.program = entryOfProgram(program, installedEntries());
+}
+
+// from the unit, else a sibling window, else the program
+QStringList WindowGames::entriesOf(int id) const
+{
+    const View view = views.value(id);
+    if (view.loader || (view.installed && !(view.terminal && isGeneric(view.appId))))
+    {
+        return view.unit;
+    }
+    for (auto other = views.begin(); other != views.end(); ++other)
+    {
+        const bool sharesUnit = !view.terminal && !view.unit.isEmpty() && other->unit == view.unit;
+        if (other.key() != id && !other->loader && !isGeneric(other->appId) && (other->pid == view.pid || sharesUnit))
+        {
+            return other->installed && !other->terminal ? other->unit : QStringList{other->appId};
+        }
+    }
+    return view.program.isEmpty() ? view.unit : QStringList{view.program};
+}
+
+void WindowGames::resolveLaunchers()
+{
+    QHash<QString, QStringList> byApp;
+    QHash<QPair<QString, QString>, QStringList> byWindow;
+    // in the order of their ids, so the newest window speaks for its app id
+    for (auto view = views.cbegin(); view != views.cend(); ++view)
+    {
+        if (view->pid > 0)
+        {
+            const QStringList ids = entriesOf(view.key());
+            byApp.insert(view->appId, ids);
+            byWindow.insert({view->appId, view->title}, ids);
+        }
+    }
+    bool differs = false;
+    for (auto window = byWindow.cbegin(); window != byWindow.cend(); ++window)
+    {
+        differs = differs || windowLaunchers.value(window.key()) != window.value();
+    }
+    // a closed window is no news, its toplevel may outlive it for a moment
+    windowLaunchers = byWindow;
+    for (auto app = byApp.cbegin(); app != byApp.cend(); ++app)
+    {
+        if (launchers.value(app.key()) != app.value())
+        {
+            qDebug().noquote() << "[games] app=" + app.key() << "launcher=" + app.value().join(',');
+            launchers.insert(app.key(), app.value());
+            differs = true;
+        }
+    }
+    if (differs)
+    {
+        changes += 1;
+        emit changed();
+    }
 }
 
 // the desktop launcher a window came from when no installed entry names it
@@ -257,4 +390,15 @@ QString WindowGames::programIcon(const QString& appId, int) const
 QStringList WindowGames::launcherEntries(const QString& appId, int) const
 {
     return launchers.value(appId);
+}
+
+QStringList WindowGames::windowLauncherEntries(const QString& appId, const QString& title, int) const
+{
+    const auto found = windowLaunchers.constFind({appId, title});
+    if (found != windowLaunchers.constEnd())
+    {
+        return *found;
+    }
+    // the title may be ahead of the compositor's word, nameless windows share nothing
+    return appId.isEmpty() ? QStringList() : launchers.value(appId);
 }

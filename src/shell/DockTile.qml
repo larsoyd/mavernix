@@ -24,7 +24,11 @@ Item {
     required property var entry
     // For a running program that has no desktop entry: its windows' app ID.
     property string appId: ""
+    // stands for a window that has no app ID
+    property string windowTitle: ""
     property var minimizedWindow: null
+    readonly property string effectiveAppId: appId !== "" ? appId : (minimizedWindow?.appId ?? "")
+    readonly property string effectiveTitle: minimizedWindow !== null ? (minimizedWindow.title ?? "") : windowTitle
     // For a tile that is neither an application nor a window.
     property string picture: ""
     property bool pictureComing: false
@@ -160,8 +164,9 @@ Item {
         if (picture !== "") {
             return picture
         }
-        const name = entry !== null ? themeIcons.nameFor(entry) : WindowPrograms.icon(appId)
-        if (entry === null && appId === "") {
+        const name = entry !== null ? themeIcons.nameFor(entry)
+            : WindowPrograms.icon(effectiveAppId, effectiveTitle)
+        if (entry === null && name === "") {
             return ""
         }
         return themeIcons.fitted(name, "application-x-executable")
@@ -172,10 +177,11 @@ Item {
     readonly property var windows: {
         if (entry !== null) {
             return ToplevelManager.toplevels.values.filter(
-                window => WindowPrograms.entry(window.appId) === tile.entry)
+                window => WindowPrograms.entry(window.appId, window.title) === tile.entry)
         }
-        if (appId !== "") {
-            return ToplevelManager.toplevels.values.filter(window => window.appId === tile.appId)
+        if (appId !== "" || windowTitle !== "") {
+            return ToplevelManager.toplevels.values.filter(window => window.appId === tile.appId
+                && (tile.windowTitle === "" || window.title === tile.windowTitle))
         }
         return []
     }
@@ -313,7 +319,7 @@ Item {
         if (minimizedWindow !== null) {
             return minimizedWindow.title
         }
-        return ApplicationName.of(entry, choices) ?? WindowPrograms.name(appId)
+        return ApplicationName.of(entry, choices) ?? WindowPrograms.name(effectiveAppId, effectiveTitle)
     }
     // Set by the dock, which tracks the pointer across all tiles for
     // magnification; a hover handler here would hide it from the dock.
@@ -423,7 +429,8 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         enabled: !tile.leaving
-                 && (tile.entry !== null || tile.appId !== "" || tile.minimizedWindow !== null
+                 && (tile.entry !== null || tile.appId !== "" || tile.windowTitle !== ""
+                     || tile.minimizedWindow !== null
                      || tile.command.length > 0
                      || tile.shellAction !== "" || tile.opensFolder)
 
