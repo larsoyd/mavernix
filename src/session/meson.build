@@ -29,6 +29,7 @@ install_data(
     'check_theme.py',
     'extensions.py',
     'keep_icon_cache.py',
+    'keep_wine_entries.py',
     'link_gimp_style.py',
     'link_libreoffice_style.py',
     'link_mozilla_style.py',

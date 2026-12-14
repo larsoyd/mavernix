@@ -4271,7 +4271,7 @@ class TestWineMenuBridge(unittest.TestCase):
         settings.write_text(json.dumps({"config": {"session": {"users_autostart": False}}}))
         names = ["place_launchers_once", "hand_login_to_wallet", "tell_services", "start_xsettings",
                  "set_up_steam_buttons", "start_listed_programs", "offer_new_theme_imports", "wait_for_x11_primary",
-                 "start_icon_cache_keeper", "start_wine_menu"]
+                 "start_icon_cache_keeper", "start_wine_entries_keeper", "start_wine_menu"]
         patchers = [unittest.mock.patch(f"at_login.{name}") for name in names]
         mocks = [patcher.start() for patcher in patchers]
         for patcher in patchers:
@@ -4280,13 +4280,20 @@ class TestWineMenuBridge(unittest.TestCase):
                 unittest.mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("DESKTOP_NESTED", None)
             self.at_login.main()
-        mocks[-1].assert_called_once_with()
-        mocks[-2].assert_called_once_with()
+        for mock in mocks[-3:]:
+            mock.assert_called_once_with()
 
     def test_keeper_of_the_icon_cache_is_started(self):
         with unittest.mock.patch("at_login.start") as start:
             self.at_login.start_icon_cache_keeper()
         keeper = SESSION_SOURCE_DIR / "keep_icon_cache.py"
+        self.assertTrue(keeper.is_file())
+        start.assert_called_once_with([sys.executable, str(keeper)])
+
+    def test_keeper_of_the_wine_entries_is_started(self):
+        with unittest.mock.patch("at_login.start") as start:
+            self.at_login.start_wine_entries_keeper()
+        keeper = SESSION_SOURCE_DIR / "keep_wine_entries.py"
         self.assertTrue(keeper.is_file())
         start.assert_called_once_with([sys.executable, str(keeper)])
 
@@ -4365,7 +4372,7 @@ class TestAutostartWaitsForTray(unittest.TestCase):
             self.addCleanup(patcher.stop)
         for name in ("hand_login_to_wallet", "tell_services", "start_xsettings", "wait_for_x11_primary",
                      "start_listed_programs", "offer_new_theme_imports", "set_up_steam_buttons",
-                     "start_icon_cache_keeper"):
+                     "start_icon_cache_keeper", "start_wine_entries_keeper"):
             patcher = unittest.mock.patch(f"at_login.{name}")
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -4426,7 +4433,7 @@ class TestAutostartWaitsForTray(unittest.TestCase):
         for name in ("wait_for_x11_primary", "start_xsettings", "start_wine_menu", "start_listed_programs",
                      "start_users_programs", "wait_for_tray", "hand_login_to_wallet", "tell_services",
                      "offer_new_theme_imports", "set_up_steam_buttons", "place_launchers_once",
-                     "start_icon_cache_keeper"):
+                     "start_icon_cache_keeper", "start_wine_entries_keeper"):
             patcher = unittest.mock.patch(f"at_login.{name}", getattr(calls, name))
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -5521,7 +5528,8 @@ class TestSteamButtonsAtLogin(unittest.TestCase):
         self.settings.write_text(json.dumps({"config": {"steam": {"window_buttons": True}}}))
         for name in ("set_up_steam_buttons", "start_listed_programs", "start_users_programs", "wait_for_tray",
                      "place_launchers_once", "hand_login_to_wallet", "tell_services", "start_xsettings",
-                     "offer_new_theme_imports", "wait_for_x11_primary", "start_icon_cache_keeper"):
+                     "offer_new_theme_imports", "wait_for_x11_primary", "start_icon_cache_keeper",
+                     "start_wine_entries_keeper"):
             patcher = unittest.mock.patch(f"at_login.{name}", getattr(calls, name))
             patcher.start()
             self.addCleanup(patcher.stop)

@@ -229,6 +229,11 @@ def start_icon_cache_keeper():
     start([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keep_icon_cache.py")])
 
 
+def start_wine_entries_keeper():
+    """Takes the menu entries and file handlers of deleted Wine prefixes away while the session runs."""
+    start([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keep_wine_entries.py")])
+
+
 def set_up_steam_buttons(config, settings_path):
     """Steam's window buttons in the theme's look, patched in before Steam can start."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -442,6 +447,7 @@ def main():
     wait_for_x11_primary(config)
     start_xsettings(sys.argv[1])
     start_icon_cache_keeper()
+    start_wine_entries_keeper()
     start_wine_menu()
     set_up_steam_buttons(config, sys.argv[1])
     start_listed_programs(config)

@@ -122,6 +122,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - On NVIDIA the compositor and Xwayland no longer grow by gigabytes over days: they skip GPU job timings the driver collects and never reads back. Browsers, terminals and other programs drawing through EGL grow the same way, more slowly. `stop_job_timing` under `[nvidia]` picks who skips them: `"compositor"` (the default), `"global"` for every program, or `"off"` for the driver's own behaviour.
 - System Settings opens at once: each pane loads when it is first shown.
 - The icon caches of your own icons and of the Sea Lion icons are kept up to date, so programs find icons quickly. Icons a program installs under a name with spaces or accents are renamed, and the program's shortcuts follow the new name.
+- When a Wine prefix is deleted, its programs, menu folders, file handlers and file types leave the app grid and Open With, at login or within seconds while the desktop runs. Programs in a prefix that still exists, or on a drive that is not plugged in, are left alone. What was taken is kept under `~/.local/state/mavernix/removed-wine-entries`.
 
 ## Keeping this page current
 
