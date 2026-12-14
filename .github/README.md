@@ -38,6 +38,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - The dock separator's menu and Apple menu > Dock have Mavericks' entries: hiding, magnification, the position and Dock Preferences. Minimizing into the program's icon is set in Settings, Dock.
 - Digging at the bottom edge of any screen brings the dock to that screen, sliding it out of the old one as on OS X 10.9. This also works over full screen windows.
 - An unkept program's tile grows in, bounces once, and shrinks away when the program quits. A closed minimised window's tile shrinks away too.
+- A program that ends before it shows a window stops bouncing at once, instead of bouncing until the theme's time limit.
 - Dock icons are scaled down with Lanczos, and a program's own icon is fitted to the theme's proportions.
 - Steam games, Lutris games and Minecraft show their own names and icons.
 - A program started from a desktop shortcut, such as a Windows program under Wine, shows the shortcut's name and icon in the dock, the app switcher and the menu bar, even when no installed app matches it.

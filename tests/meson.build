@@ -467,6 +467,14 @@ dock_leaving_test = executable(
 )
 test('dock-leaving', dock_leaving_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
+dock_launching_test = executable(
+    'test-dock-launching',
+    ['test-dock-launching.cpp', qt.compile_moc(sources: 'test-dock-launching.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('dock-launching', dock_launching_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
 pip_dock_test = executable(
     'test-pip-dock',
     [

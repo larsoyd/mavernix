@@ -3744,6 +3744,38 @@ class TestStartProgram(unittest.TestCase):
         result = self.run_it(False, "--in", self.folder.name, "pwd", "pwd")
         self.assertEqual(result.stdout.strip(), str(Path(self.folder.name).resolve()))
 
+    def loaded(self):
+        """The script as a module whose journal lines are kept here, not sent."""
+        loader = importlib.machinery.SourceFileLoader("start_program", str(self.script))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        self.journal = []
+        module.syslog = unittest.mock.Mock(syslog=lambda priority, line: self.journal.append(line))
+        return module
+
+    def ends(self):
+        path = Path(self.folder.name) / "mavernix-program-ends"
+        return path.read_text() if path.exists() else "\t"
+
+    def test_an_end_is_told_to_the_dock(self):
+        module = self.loaded()
+        with unittest.mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.folder.name, "EXIT_CODE": "exited",
+                                                   "EXIT_STATUS": "1"}):
+            module.ended("wine-Programs-Atari-RollerCoaster Tycoon 3", "1797283886")
+            module.ended("firefox", "1797283890")
+        self.assertEqual(self.ends(), "1797283886\twine-Programs-Atari-RollerCoaster Tycoon 3\n1797283890\tfirefox\n")
+        self.assertTrue(self.journal[0].startswith("wine-Programs-Atari-RollerCoaster Tycoon 3 ended with exit code 1"))
+
+    def test_a_program_that_cannot_start_is_told_to_the_dock(self):
+        module = self.loaded()
+        before = int(time.time())
+        with unittest.mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.folder.name}), \
+                self.assertRaises(SystemExit):
+            module.start("gone", ["/nonexistent/gone"])
+        started, name = self.ends().rstrip("\n").split("\t")
+        self.assertEqual(name, "gone")
+        self.assertLessEqual(before, int(started))
+
     def test_ids_are_escaped_for_unit_names(self):
         loader = importlib.machinery.SourceFileLoader("start_program", str(self.script))
         module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))

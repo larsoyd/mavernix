@@ -90,7 +90,7 @@ Item {
             // opensSlot is bound only after the tile is made
             Qt.callLater(bounceIn)
         }
-        if (isLaunching && !running) {
+        if (launching && !running) {
             bounceAnimation.start()
         }
     }
@@ -197,12 +197,10 @@ Item {
     // 0 to 1, how far up its bounce the icon is
     property real bounced: 0
 
-    // Until the first window appears or bounce.longest_ms has passed.
+    // set by the dock, which owns when a launch ends
     property bool launching: false
-    property bool externallyLaunching: false
-    readonly property bool isLaunching: launching || externallyLaunching
-    onIsLaunchingChanged: {
-        if (isLaunching && !running) {
+    onLaunchingChanged: {
+        if (launching && !running) {
             bounceAnimation.start()
         }
     }
@@ -225,18 +223,6 @@ Item {
         interval: tile.bounce.longest_ms
         onTriggered: done = true
     }
-    onRunningChanged: {
-        if (running) {
-            launching = false
-        }
-    }
-
-    Timer {
-        interval: tile.bounce.longest_ms
-        running: tile.launching
-        onTriggered: tile.launching = false
-    }
-
     // One bounce is a parabola, repeated while launching or asking for
     // attention, and always finished.
     SequentialAnimation {
@@ -257,7 +243,7 @@ Item {
             easing.type: Easing.InQuad
         }
         onFinished: {
-            if (tile.isLaunching || tile.bouncesForAttention) {
+            if (tile.launching || tile.bouncesForAttention) {
                 bounceAnimation.start()
             }
         }
@@ -407,22 +393,14 @@ Item {
         if (entry === null) {
             return
         }
+        // the dock hears of the start and bounces the tile
         StartProgram.start(Quickshell, entry, null)
-        startBouncing()
     }
 
     // Runs one of the program's own entries (a desktop entry action, such as
     // "New Window"). One that starts the program bounces like a launch.
     function runAction(action) {
         StartProgram.start(Quickshell, entry, action)
-        if (!running) {
-            startBouncing()
-        }
-    }
-
-    function startBouncing() {
-        launching = true
-        bounceAnimation.start()
     }
 
     MouseArea {

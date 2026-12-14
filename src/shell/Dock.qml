@@ -1964,7 +1964,7 @@ PanelWindow {
                 // window, which shows that window, not the program.
                 wantsAttention: minimizedWindow === null && !windows.some(window => window.activated)
                                 && windows.some(window => attention.asks(window.appId, attention.revision))
-                externallyLaunching: place.entry !== null && dock.launchingEntries[place.entry.id] !== undefined
+                launching: place.entry !== null && dock.launchingEntries[place.entry.id] !== undefined
                 onMenuDragged: (windowX, windowY) => {
                     const point = dock.toScreen(windowX, windowY)
                     placeMenu.markAt(point.x, point.y)
@@ -2019,8 +2019,7 @@ PanelWindow {
         }
     }
 
-    // Programs launched anywhere in the shell (Launchpad, Spotlight, folders,
-    // menu bar) bounce on the dock until their first window opens.
+    // a start bounces until a window opens, the start ends or bounce.longest_ms passes
     property var launchingEntries: ({})
     function markLaunching(entry) {
         if (!entry || !entry.id) {
@@ -2032,7 +2031,8 @@ PanelWindow {
             }
         }
         const next = Object.assign({}, launchingEntries)
-        next[entry.id] = Date.now() + (looks.launch_bounce?.longest_ms ?? 10000)
+        const now = Date.now()
+        next[entry.id] = { since: now, until: now + (looks.launch_bounce?.longest_ms ?? 10000) }
         launchingEntries = next
     }
     function pruneLaunching() {
@@ -2040,7 +2040,6 @@ PanelWindow {
         if (ids.length === 0) {
             return
         }
-        const now = Date.now()
         const runningIds = {}
         for (const window of ToplevelManager.toplevels.values) {
             const entry = WindowPrograms.entry(window.appId, window.title)
@@ -2048,18 +2047,19 @@ PanelWindow {
                 runningIds[entry.id] = true
             }
         }
-        let changed = false
-        const next = {}
-        for (const id of ids) {
-            if (runningIds[id] || launchingEntries[id] <= now) {
-                changed = true
-            } else {
-                next[id] = launchingEntries[id]
-            }
-        }
-        if (changed) {
+        const next = DockLayout.stillLaunching(launchingEntries, runningIds, programEnds.text(), Date.now())
+        if (Object.keys(next).length !== ids.length) {
             launchingEntries = next
         }
+    }
+    // mavernix-start-program adds a line here whenever a program it started ends
+    FileView {
+        id: programEnds
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mavernix-program-ends"
+        blockLoading: true
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
     }
     Timer {
         interval: 500

@@ -150,6 +150,29 @@ function runningPlaces(windows, listed, entryOf, isPip) {
     return places
 }
 
+// launching holds { since, until } in ms per id, endsText a line "SECONDS<tab>ID" per end
+function stillLaunching(launching, runningIds, endsText, now) {
+    const lastEnd = {}
+    for (const line of endsText.split("\n")) {
+        const tab = line.indexOf("\t")
+        const started = Number(line.slice(0, tab)) * 1000
+        if (Number.isFinite(started)) {
+            const id = line.slice(tab + 1)
+            lastEnd[id] = Math.max(lastEnd[id] ?? 0, started)
+        }
+    }
+    const left = {}
+    for (const id of Object.keys(launching)) {
+        const launch = launching[id]
+        // a start is told in whole seconds and comes a moment after the dock marked it
+        const ended = (lastEnd[id] ?? -Infinity) >= launch.since - 1000
+        if (!runningIds[id] && launch.until > now && !ended) {
+            left[id] = launch
+        }
+    }
+    return left
+}
+
 function minimizedPlace(window, entry) {
     return { isSeparator: false, entry: entry, window: window, isWindow: true, isTrash: false,
              appId: window.appId, windowTitle: window.title }

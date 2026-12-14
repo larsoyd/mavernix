@@ -94,12 +94,27 @@ def ended(name, started):
         line, priority = f"{name} ended ({result or 'no reason given'}){after}", syslog.LOG_WARNING
     syslog.openlog(TAG)
     syslog.syslog(priority, line)
+    tell_dock(name, started)
+
+
+def tell_dock(name, started):
+    """The dock stops bouncing a program whose start ended without a window, from the line added here."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return
+    try:
+        # one short append is one write, so ends at the same time never mix
+        with open(os.path.join(runtime, "mavernix-program-ends"), "a") as file:
+            file.write(f"{started}\t{name}\n")
+    except OSError as error:
+        print(f"mavernix-start-program: could not tell the dock {name} ended: {error}", file=sys.stderr)
 
 
 def start(name, command):
     if shutil.which(command[0]) is None:
         syslog.openlog(TAG)
         syslog.syslog(syslog.LOG_WARNING, f"{name} could not be started: {command[0]} was not found")
+        tell_dock(name, int(time.time()))
         sys.exit(f"mavernix-start-program: {command[0]} was not found")
     if wanted() and shutil.which("systemd-run"):
         unit = f"app-mavernix-{unit_part(name)}@{uuid.uuid4().hex}.service"
