@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
 
 REGISTRAR = "com.canonical.AppMenu.Registrar"
 REGISTRAR_PATH = "/com/canonical/AppMenu/Registrar"
@@ -65,10 +66,21 @@ def private_environment(home):
     environment = dict(os.environ, KDE_DEBUG="1", WINEPREFIX=os.path.join(home, "prefix"), WINEDEBUG="-all",
                        WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv=d", ALSA_CONFIG_PATH=alsa,
                        PULSE_SERVER="unix:/nonexistent", XDG_CACHE_HOME=os.path.join(home, "cache"),
+                       # wineboot writes menu entries and file handlers for the prefix, which goes with the run
+                       HOME=home, XDG_DATA_HOME=os.path.join(home, "data"), XDG_CONFIG_HOME=os.path.join(home, "config"),
                        # the bridge stops with the session it is given, so it gets this run and not the caller's
                        DESKTOP_SESSION_PID=str(os.getpid()))
     environment.pop("WAYLAND_DISPLAY", None)
     return environment
+
+
+def leaked_entries(environment, home):
+    """Desktop entries in the caller's own data folder that name this run's folder, which is deleted after.
+    wineboot leaves winemenubuilder running behind it, so it is run here to the end first."""
+    subprocess.run(["wine", "winemenubuilder", "-a", "-r"], env=environment, capture_output=True, timeout=120)
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return [str(path) for path in (data / "applications").rglob("*.desktop")
+            if home in path.read_text(errors="replace")]
 
 
 def start_display(environment):
@@ -227,6 +239,8 @@ def run(bridge_path, agents, app_path, narrow_app_path, home):
     try:
         prefix_up = wine(environment, "wineboot", "-i")
         check(prefix_up.returncode == 0, f"wineboot failed: {prefix_up.stderr[-400:]}")
+        leaked = leaked_entries(environment, home)
+        check(not leaked, f"wine wrote entries for this run's prefix into the caller's menus: {leaked[:3]}")
         before = wine(environment, "reg", "query", r"HKCU\Environment", "/v", "QT_QPA_PLATFORM")
         check("menus=native" not in before.stdout, "a fresh prefix already asks Qt for native menus")
 

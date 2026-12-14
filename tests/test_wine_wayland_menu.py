@@ -18,7 +18,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from test_wine_global_menu import MENU, REGISTRAR, REGISTRAR_PATH, REGISTRAR_XML, Lines, private_environment, stop
+from test_wine_global_menu import (MENU, REGISTRAR, REGISTRAR_PATH, REGISTRAR_XML, Lines, leaked_entries,
+                                   private_environment, stop)
 
 
 def start_compositor(environment, runtime):
@@ -144,6 +145,8 @@ def run(bridge_path, agents, app_path, wine_path, home):
         booted = subprocess.run(["wine", "wineboot", "-i"], env=environment, capture_output=True, text=True,
                                 timeout=120)
         check(booted.returncode == 0, f"wineboot failed: {booted.stderr[-400:]}")
+        leaked = leaked_entries(environment, home)
+        check(not leaked, f"wine wrote entries for this run's prefix into the caller's menus: {leaked[:3]}")
         server = subprocess.run(["wineserver", "-p"], env=environment, timeout=15)
         check(server.returncode == 0, f"wineserver -p failed rc={server.returncode}")
         own_registrar(True)
