@@ -226,6 +226,11 @@ PICKED, PICKED_ASLEEP = (0, 0, 200, 255), (200, 100, 0, 255)
 THUMB = (128, 0, 128, 255)
 STEP_UP, STEP_DOWN = (0, 160, 0, 255), (160, 80, 0, 255)
 CAP_LEFT, CAP_RIGHT = (0, 128, 128, 255), (128, 128, 0, 255)
+TAB_HEIGHT = 24
+GROUP = (90, 30, 160, 255)
+TOOL, TOOL_ASLEEP = (30, 160, 160, 255), (160, 160, 30, 255)
+LABEL, LABEL_LINE = (200, 0, 50, 255), (0, 220, 0, 255)
+LABEL_ASLEEP, LABEL_LINE_ASLEEP = (100, 0, 200, 255), (220, 220, 0, 255)
 STATES_THEME = (THEME.replace('on = { normal = "images/controls/box.png" }',
                              'on = { normal = "images/controls/box.png", inactive = "images/controls/box-asleep.png" }') + """
 [controls.text_field]
@@ -259,6 +264,27 @@ selected = "images/controls/tab.png"
 separator = "images/controls/divider.png"
 pane = "images/controls/pane.png"
 pane_slice = [4, 4, 4, 4]
+
+[controls.group_box]
+slice = [6, 6, 6, 6]
+picture = "images/controls/group.png"
+
+[controls.tool_button]
+slice = [3, 6, 4, 6]
+normal = "images/controls/tool.png"
+pressed = "images/controls/tool.png"
+disabled = "images/controls/tool.png"
+normal_inactive = "images/controls/tool-asleep.png"
+
+[controls.tool_button.label]
+normal = ["#f00000", "#a00064"]
+normal_inactive = ["#6400c8", "#6400c8"]
+pressed = ["#f00000", "#a00064"]
+pressed_inactive = ["#6400c8", "#6400c8"]
+disabled = ["#f00000", "#a00064"]
+disabled_inactive = ["#6400c8", "#6400c8"]
+shadow = "#00dc00"
+shadow_inactive = "#dcdc00"
 
 [controls.spinner]
 size = 32
@@ -301,7 +327,7 @@ def write_states_theme(folder):
         for name, size, colour in (("field", (40, 22), FIELD), ("default", (48, 22), DEFAULT),
                                    ("default-asleep", (48, 22), DEFAULT_ASLEEP),
                                    ("default-pulsed", (48, 22), DEFAULT_PULSED), ("segment", (34, 24), FIELD),
-                                   ("pane", (20, 20), FIELD),
+                                   ("pane", (20, 20), FIELD), ("group", (34, 34), GROUP),
                                    ("scroll-track", (15, 30), FIELD), ("scroll-track-across", (30, 15), FIELD),
                                    ("scroll-thumb", (15, 30), THUMB), ("scroll-thumb-across", (30, 15), THUMB)):
             framed(size, colour, density).save(pictures / f"{name}{suffix}.png")
@@ -310,6 +336,9 @@ def write_states_theme(folder):
                                                outline=OUTLINE, width=density)
         pill.save(pictures / f"search{suffix}.png")
         Image.new("RGBA", (18 * density, 18 * density), CHECK_ASLEEP).save(pictures / f"box-asleep{suffix}.png")
+        # no outline, so a push button's outline inside a tool bar button shows
+        for name, colour in (("tool", TOOL), ("tool-asleep", TOOL_ASLEEP)):
+            Image.new("RGBA", (32 * density, 23 * density), colour).save(pictures / f"{name}{suffix}.png")
         divider = Image.new("RGBA", (24 * density, 24 * density), FIELD)
         ImageDraw.Draw(divider).rectangle((12 * density, 0, 13 * density - 1, 24 * density - 1), fill=OUTLINE)
         divider.save(pictures / f"divider{suffix}.png")
@@ -382,7 +411,31 @@ def render_states(version, folder):
         after = Gtk.ToggleButton(icon_name="edit-find")
         joined.append(search)
         joined.append(after)
-    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined):
+    pages = {name: book.get_nth_page(0) for name, book in books.items()}
+    # gimp's toolbox header is a frame with no shadow, which stock leaves undrawn
+    boxes = {}
+    for name, flat in (("frame-flat", True), ("frame-etched", False)):
+        boxes[name] = Gtk.Frame()
+        inside = Gtk.Box()
+        inside.set_size_request(120, 20)
+        if version == "3":
+            boxes[name].set_shadow_type(Gtk.ShadowType.NONE if flat else Gtk.ShadowType.ETCHED_IN)
+            boxes[name].add(inside)
+        else:
+            boxes[name].set_child(inside)
+            if flat:
+                boxes[name].add_css_class("flat")
+    tools = None
+    if version == "3":
+        # geany's tool bar: a button whose label the style hides, and one with a menu arrow beside it
+        tools = Gtk.Toolbar(halign=Gtk.Align.START)
+        tools.set_icon_size(Gtk.IconSize.SMALL_TOOLBAR)
+        tools.insert(Gtk.ToolButton(icon_name="document-new", label="New"), -1)
+        tools.insert(Gtk.MenuToolButton(icon_name="document-open", label="Open"), -1)
+        # an important item shows its label beside the icon
+        tools.insert(Gtk.ToolButton(icon_name="document-save", label="Save MMMM", is_important=True), -1)
+    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined,
+                   *boxes.values(), *([tools] if tools else [])):
         add(widget)
     window = Gtk.Window()
     window.set_decorated(False)
@@ -407,7 +460,11 @@ def render_states(version, folder):
     frames = {}
     for name, widget in (("entry", entry), ("push", push), ("check", check), ("switcher", switcher), ("tree", tree),
                          ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin),
-                         *books.items(), ("search", search), ("after", after)):
+                         *books.items(), ("search", search), ("after", after),
+                         *((f"page-{name}", page) for name, page in pages.items()), *boxes.items(),
+                         *(((f"tool-{index}", item.get_child() if index == 0 else item.get_child().get_children()[0])
+                            for index, item in enumerate(tools.get_children()[:2])) if tools else ()),
+                         *((("labelled", tools.get_children()[2].get_child()),) if tools else ())):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
             frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
@@ -533,6 +590,28 @@ def check_states(folder):
         beside = [x for x in range(rights[-1] + 1 if rights else 0, row.width)
                   if not near(row.getpixel((x, 0)), WINDOW, 3)]
         expect(not beside, f"tab row={name} frame_pixels_beside_tabs={len(beside)} first={beside[:3]} want=0")
+        # the tabs lie across the pane's top edge, and the page starts below them
+        page_top, tabs_bottom = frames[f"page-{name}"][1], frames[name][1] + TAB_HEIGHT
+        expect(page_top >= tabs_bottom, f"tab row={name} page top={page_top} want>={tabs_bottom}, below the tabs")
+    flat, etched = shown("active", "frame-flat", GROUP, 2), shown("active", "frame-etched", GROUP, 2)
+    expect(flat == 0, f"frame without a shadow group box pixels={flat} want=0")
+    expect(etched > 100, f"frame with a shadow group box pixels={etched} want>100")
+    for name in [name for name in frames if name.startswith("tool-")]:
+        # gtk 3 counts a css margin inside the allocation, so the size comes from the drawn art
+        drawn = colour_box(part("active", name), TOOL)
+        width, height = (drawn[2] - drawn[0] + 1, drawn[3] - drawn[1] + 1) if drawn else (0, 0)
+        tool, push = shown("active", name, TOOL), shown("active", name, OUTLINE)
+        expect((width, height) == (32, 23), f"tool bar button={name} drawn={width}x{height} want=32x23")
+        expect(tool > 100 and push == 0, f"tool bar button={name} tool_pixels={tool} want>100"
+                                         f" push_button_outline_pixels={push} want=0")
+        asleep = shown("backdrop", name, TOOL_ASLEEP)
+        expect(asleep > 100, f"tool bar button={name} in an inactive window pixels={asleep} want>100")
+    if "labelled" in frames:
+        # the label takes the middle of its top and bottom colours, over its light line, both per window state
+        for shot, ink, line in (("active", LABEL, LABEL_LINE), ("backdrop", LABEL_ASLEEP, LABEL_LINE_ASLEEP)):
+            inked, lined = shown(shot, "labelled", ink), shown(shot, "labelled", line)
+            # the glyphs cover most of their own line
+            expect(inked > 30 and lined > 8, f"tool bar label in {shot} window ink={inked} want>30 line={lined} want>8")
     return failures
 
 
@@ -617,7 +696,7 @@ def run_states(root, environment):
 def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     reader, writer = os.pipe()
-    server = subprocess.Popen(["Xvfb", "-displayfd", str(writer), "-screen", "0", "1280x800x24", "-nolisten", "tcp"],
+    server = subprocess.Popen(["Xvfb", "-displayfd", str(writer), "-screen", "0", "1280x1200x24", "-nolisten", "tcp"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(writer,),
                               start_new_session=True)
     os.close(writer)

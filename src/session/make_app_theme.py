@@ -68,6 +68,8 @@ KVANTUM_FRAME_PARTS = [
 # Our own element names: the stock theme's are shared with other controls
 # that keep the stock look.
 KVANTUM_TOOL_BAR_ELEMENT = "desktoptoolbar"
+# the space Kvantum leaves between tool bar buttons in qt programs
+TOOL_BUTTON_SPACING = 2
 KVANTUM_TEXT_FIELD_ELEMENT = "desktopfield"
 KVANTUM_POPUP_ELEMENT = "desktoppopup"
 KVANTUM_TAB_ELEMENT = "desktoptab"
@@ -1228,6 +1230,57 @@ def text_selection_lines(controls, version):
             rule([":backdrop", ":backdrop" + focus], selection.get("color_inactive", selection["color"])), ""]
 
 
+def tool_button_rules(tool_button, stretching_rule, picture_size):
+    """Tool bar buttons drawn as the tool bar art Qt programs get, one picture per state.
+
+    GTK 3 calls a tool bar button whose label the bar style hides a text button, so it took the push button art.
+    Stock flat buttons outrank a plain selector, so each state is also written with the flat class.
+    """
+    width, height = picture_size(tool_button["normal"])
+    top, right, bottom, left = tool_button["slice"]
+    more = ["padding: 0;", f"min-width: {width - left - right}px;", f"min-height: {height - top - bottom}px;",
+            "margin: 0;", "outline-style: none;", "-gtk-icon-shadow: none;"]
+    buttons = ("toolbar toolbutton > button", "toolbar toolbutton > box > button")
+    looks = (("normal", ("",)), ("normal_inactive", (":backdrop",)),
+             ("pressed", (":active", ":hover:active", ":checked", ":hover:checked")),
+             ("disabled", (":disabled", ":backdrop:disabled")))
+    found = []
+    for look, states in looks:
+        if look in tool_button:
+            selector = ", ".join(f"{button}{flat}{state}" for button in buttons for flat in ("", ".flat")
+                                 for state in states)
+            found += stretching_rule(selector, tool_button[look], tool_button["slice"], more)
+    # stock pads image buttons and spaces tool items with selectors that outrank the ones above
+    bar = "toolbar:not(.inline-toolbar):not(.osd)"
+    padded = ", ".join(f"{bar} toolbutton {button}" for button in
+                       ("button.image-button", "button.image-button.text-button", "box > button"))
+    found += [f"{padded} {{ padding: 0; }}",
+              f"{bar} > toolbutton:not(.toggle):not(.popup) > * {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}", ""]
+    return found + tool_label_rules(tool_button.get("label"), buttons)
+
+
+def tool_label_rules(label, buttons):
+    """Raised tool bar labels: the middle of the theme's top to bottom colours over a light line one pixel down.
+
+    GTK 3 cannot fill text with a gradient, and the middle is what the eye takes from a short one.
+    """
+    if label is None:
+        return []
+    found = []
+    for key, states in (("normal", ("",)), ("normal_inactive", (":backdrop",)),
+                        ("pressed", (":active", ":checked")), ("pressed_inactive", (":backdrop:active", ":backdrop:checked")),
+                        ("disabled", (":disabled",)), ("disabled_inactive", (":backdrop:disabled",))):
+        if key not in label:
+            continue
+        top, bottom = (color_tuple(colour) for colour in label[key])
+        middle = "#" + "".join(f"{(a + b) // 2:02x}" for a, b in zip(top[:3], bottom[:3])) + f"{top[3]:02x}"
+        shadow = label.get("shadow_inactive" if "inactive" in key else "shadow")
+        selector = ", ".join(f"{button}{state} label" for button in buttons for state in states)
+        found.append(f"{selector} {{ color: {css_color(middle)};"
+                     f" text-shadow: {f'0 1px {css_color(shadow)}' if shadow else 'none'}; }}")
+    return found + [""]
+
+
 def steady_text_lines(controls):
     """Labels keep their colour in a window behind others, where stock greys them."""
     if controls.get("dims_inactive_text", True) or "text_color" not in controls:
@@ -1962,6 +2015,9 @@ def gtk_css(theme, theme_directory, version):
         if "pane" in tabs:
             lines += stretching_rule("notebook > stack:not(:only-child)", tabs["pane"], tabs["pane_slice"],
                                      ["background-color: transparent;"])
+            # the page starts where the tabs end, not under their lower half
+            lines += [f"{steady('notebook > header.top + stack')} {{"
+                      f" padding-top: {max(height // 2 - tabs['pane_slice'][0], 0)}px; }}", ""]
             # the pane is the box, stock draws another around the tabs too
             lines += [f"{steady('notebook.frame')} {{ border: none; }}", ""]
 
@@ -2042,7 +2098,14 @@ def gtk_css(theme, theme_directory, version):
 
     group_box = controls.get("group_box")
     if group_box is not None:
-        lines += stretching_rule("frame > border", group_box["picture"], group_box["slice"], ["background-color: transparent;"])
+        # a frame without a shadow is only a container, as gimp's toolbox header
+        selector = "frame > border:not(.flat)" if version == "gtk-3.0" else "frame:not(.flat)"
+        lines += stretching_rule(selector, group_box["picture"], group_box["slice"], ["background-color: transparent;"])
+
+    tool_button = controls.get("tool_button")
+    # older imports hold tool bar settings without the pictures
+    if tool_button is not None and "normal" in tool_button and version == "gtk-3.0":
+        lines += tool_button_rules(tool_button, stretching_rule, picture_size)
 
     slider = controls.get("slider")
     if slider is not None:
