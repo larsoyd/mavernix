@@ -2689,7 +2689,8 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         from PIL import Image
 
         data = element.get("{http://www.w3.org/1999/xlink}href").split(",", 1)[1]
-        return Image.open(BytesIO(base64.b64decode(data))).convert("RGBA").getpixel((0, 0))[0]
+        with Image.open(BytesIO(base64.b64decode(data))).convert("RGBA") as image:
+            return image.getpixel((image.width // 2, image.height // 2))[0]
 
     def test_tool_bar_button_labels_are_raised_text(self):
         _, settings = self.kvantum_output(self.themed_with_tool_buttons())
@@ -2912,6 +2913,7 @@ print(f"combo={s.width()}x{s.height()}")
         self.assertEqual(ch, 22, got)
 
     def test_tool_bar_buttons_carry_separators_and_mavericks_dropdown_arrow(self):
+        import base64
         from PIL import Image
 
         theme = self.themed_with_tool_buttons()
@@ -2922,8 +2924,10 @@ print(f"combo={s.width()}x{s.height()}")
             Image.new("RGBA", (1 * density, 20 * density), (210, 210, 210, 255)).save(
                 pictures / f"tb-sep-inactive{suffix}.png")
             tri = Image.new("RGBA", (29 * density, 17 * density), (0, 0, 0, 0))
-            tri.paste((40, 40, 40, 180), (16 * density, 6 * density, 23 * density, 11 * density))
+            tri.paste((40, 40, 40, 180), (16 * density, 6 * density, 23 * density, 13 * density))
             tri.save(pictures / f"down{suffix}.png")
+            Image.new("RGBA", (24 * density, 23 * density), (180, 180, 180, 255)).save(
+                pictures / f"combo{suffix}.png")
         toml = theme / "theme.toml"
         text = re.sub(r'^back_forward_separator\s*=.*$',
                       'back_forward_separator = { image = "images/controls/tb-sep.png" }\n'
@@ -2935,13 +2939,62 @@ slice = [1, 1, 1, 1]
 normal = "images/controls/bezel.png"
 separator = "images/controls/tb-sep.png"
 down = "images/controls/down.png"
+
+[controls.combo_box]
+slice = [3, 6, 4, 3]
+button = "images/controls/combo.png"
 """)
-        elements, _ = self.kvantum_output(theme)
+        elements, raw_settings = self.kvantum_output(theme)
+        settings = self.kvantum_sections(raw_settings)
         for ending in ("", "-top", "-bottom", "-inactive", "-inactive-top", "-inactive-bottom"):
             with self.subTest(sep=ending):
                 self.assertIn(f"desktoptoolbutton-separator{ending}", elements)
-        self.assertEqual(elements["desktoptoolarrow-down-normal"].get("width"), "7")
+        self.assertEqual(settings["PanelButtonTool"]["indicator.size"], "11")
+        self.assertEqual(settings["DropDownButton"]["indicator.size"], "11")
+        down_el = elements["desktoptoolarrow-down-normal"]
+        # padded to the shared indicator square so Kvantum never scales the 7x5 triangle up to 11x11
+        self.assertEqual((down_el.get("width"), down_el.get("height")), ("11", "11"))
         self.assertIn("desktoptoolarrow-down-normal-inactive", elements)
+        href = next(v for k, v in down_el.attrib.items() if k.endswith("href"))
+        with Image.open(io.BytesIO(base64.b64decode(href.split(",", 1)[1]))) as rendered:
+            self.assertEqual(rendered.size, (22, 22))
+            x0, y0, x1, y1 = rendered.getchannel("A").getbbox()
+            self.assertLessEqual(x1 - x0, 14)
+            self.assertLessEqual(y1 - y0, 10)
+        left_el = elements["desktoptoolarrow-left-normal"]
+        self.assertEqual((left_el.get("width"), left_el.get("height")), ("11", "11"))
+
+    def test_gtk3_headerbar_uses_mavericks_tool_buttons_and_joined_linked_groups(self):
+        from PIL import Image
+
+        theme = self.themed_with_tool_buttons()
+        pictures = theme / "images" / "controls"
+        for suffix, density in (("", 1), ("@2x", 2)):
+            tri = Image.new("RGBA", (29 * density, 17 * density), (0, 0, 0, 0))
+            tri.paste((40, 40, 40, 180), (16 * density, 6 * density, 23 * density, 13 * density))
+            tri.save(pictures / f"down{suffix}.png")
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace(
+            "[controls]\n",
+            '[controls]\nfocus_ring = ["#79abdc", "#c6d7e7"]\n', 1) + """
+[controls.list_header]
+slice = [1, 1, 1, 1]
+normal = "images/controls/bezel.png"
+separator = "images/controls/bezel.png"
+down = "images/controls/down.png"
+""")
+        output = self.home / "app-theme-hb3"
+        self.run_script("make_app_theme.py", theme, output)
+        gtk3 = output / "share" / "themes" / "DesktopTheme" / "gtk-3.0"
+        css = (gtk3 / "gtk.css").read_text()
+        self.assertIn("headerbar { min-height: 36px; }", css)
+        self.assertIn("headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)", css)
+        self.assertIn("-join-first.png", css)
+        self.assertIn("-join-middle.png", css)
+        self.assertIn("-join-last.png", css)
+        self.assertIn("headerbar .linked:not(.vertical) > button", css)
+        self.assertTrue((gtk3 / "assets" / "bezel-join-middle.png").is_file())
+        self.assertNotIn("background-image: linear-gradient(to bottom, #f6f6f6, #e8e8e8);", css)
 
     def test_gtk4_writes_libadwaita_overlay_and_mavericks_controls(self):
         from PIL import Image

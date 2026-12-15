@@ -400,30 +400,71 @@ def label_shadow_keys(label):
             "text.inactive.shadow.color": label.get("shadow_inactive", label["shadow"])}
 
 
+def center_in_square(image, logical_w, logical_h, square):
+    """Centers an indicator image inside a transparent square canvas so Kvantum never stretches it."""
+    density = max(1, image.width // logical_w)
+    canvas = Image.new("RGBA", (square * density, square * density), (0, 0, 0, 0))
+    offset_x = (square * density - image.width) // 2
+    offset_y = (square * density - image.height) // 2
+    canvas.paste(image, (offset_x, offset_y), image)
+    return canvas
+
+
+def toolbar_down_arrow(path, density=None):
+    """Mavericks' compact 7x5 toolbar dropdown triangle derived from the theme's down arrow."""
+    glyph, box = glyph_of(path)
+    logical_w, logical_h = box[2] - box[0], box[3] - box[1]
+    src_density = max(1, glyph.width // logical_w)
+    out_density = src_density if density is None else density
+    target_w, target_h = min(logical_w, 7), min(logical_h, 5)
+    resized = glyph.resize((target_w * out_density, target_h * out_density), Image.LANCZOS)
+    # strengthen dark fill alpha to match Mavericks Finder's crisp charcoal toolbar triangle
+    pixels = list(resized.getdata())
+    boosted = []
+    for r, g, b, a in pixels:
+        if a > 0 and max(r, g, b) < 120:
+            boosted.append((r, g, b, min(215, round(a * 1.9))))
+        else:
+            boosted.append((r, g, b, a))
+    resized.putdata(boosted)
+    return resized, (target_w, target_h)
+
+
 def add_tool_button_arrows(picture, tool_button, theme_directory, down_glyph=None):
     """Adds tool buttons' own left and right arrows, dimmed when disabled or in a window behind others,
-    and Mavericks' downward triangle when given, else the stock up and down ones. Returns the arrows' size."""
+    and Mavericks' compact 7x5 downward triangle when given, padded to the shared indicator square."""
     sides = {side: tool_button[f"{side}_arrow"] for side in ("left", "right") if f"{side}_arrow" in tool_button}
     if not sides and down_glyph is None:
         return 0
     size = 0
-    for side, art in sides.items():
-        for state in ("normal", "focused", "pressed", "toggled"):
-            picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}", theme_directory / art["normal"])
-            picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}-inactive", theme_directory / art["dimmed"])
-        picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-disabled", theme_directory / art["dimmed"])
+    for art in sides.values():
         size = max(size, *Image.open(theme_directory / art["normal"]).size)
+    down_img = None
+    down_size = (0, 0)
     if down_glyph is not None:
-        picture.copy_as(r"arrow-up-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
-        glyph, box = glyph_of(theme_directory / down_glyph)
-        logical_w, logical_h = box[2] - box[0], box[3] - box[1]
-        dimmed = glyph.copy()
-        dimmed.putalpha(dimmed.getchannel("A").point(lambda a: round(a * 0.58)))
+        down_img, down_size = toolbar_down_arrow(theme_directory / down_glyph)
+        size = max(size, *down_size)
+    for side, art in sides.items():
+        normal_path = theme_directory / art["normal"]
+        dimmed_path = theme_directory / art["dimmed"]
+        nw, nh = Image.open(normal_path).size
+        dw, dh = Image.open(dimmed_path).size
+        normal_sq = center_in_square(Image.open(double_density(normal_path)).convert("RGBA"), nw, nh, size)
+        dimmed_sq = center_in_square(Image.open(double_density(dimmed_path)).convert("RGBA"), dw, dh, size)
         for state in ("normal", "focused", "pressed", "toggled"):
-            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-{state}", glyph, logical_w, logical_h)
-            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-{state}-inactive", dimmed, logical_w, logical_h)
-        picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-disabled", dimmed, logical_w, logical_h)
-        size = max(size, logical_w, logical_h)
+            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}", normal_sq, size, size)
+            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}-inactive", dimmed_sq, size, size)
+        picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-disabled", dimmed_sq, size, size)
+    if down_img is not None:
+        picture.copy_as(r"arrow-up-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
+        dimmed = down_img.copy()
+        dimmed.putalpha(dimmed.getchannel("A").point(lambda a: round(a * 0.58)))
+        normal_sq = center_in_square(down_img, down_size[0], down_size[1], size)
+        dimmed_sq = center_in_square(dimmed, down_size[0], down_size[1], size)
+        for state in ("normal", "focused", "pressed", "toggled"):
+            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-{state}", normal_sq, size, size)
+            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-{state}-inactive", dimmed_sq, size, size)
+        picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-disabled", dimmed_sq, size, size)
     else:
         picture.copy_as(r"arrow-(up|down)-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
     return size
@@ -669,7 +710,9 @@ def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
         nothing_picture(picture, f"{KVANTUM_COMBO_BUTTON_ELEMENT}nomark",
                         ("down-normal", "down-focused", "down-pressed", "down-toggled", "down-disabled"))
         section["indicator.element"] = f"{KVANTUM_COMBO_BUTTON_ELEMENT}nomark"
-        section["indicator.size"] = "1"
+        # keep toolbar arrow size when tool_button set it so MenuButtonPopup tool buttons keep full width
+        if "ToolbarButton" not in settings or settings["ToolbarButton"].get("indicator.element") != KVANTUM_TOOL_ARROW_ELEMENT:
+            section["indicator.size"] = "1"
         general["combo_as_lineedit"] = "true"
         general["combo_lineedit_button"] = "true"
 
@@ -867,6 +910,9 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
             if arrow_size:
                 section["indicator.element"] = KVANTUM_TOOL_ARROW_ELEMENT
                 section["indicator.size"] = str(arrow_size)
+        if arrow_size:
+            # SC_ToolButtonMenu for MenuButtonPopup sizes its slot from DropDownButton
+            settings["DropDownButton"]["indicator.size"] = str(arrow_size)
 
     for kind, kvantum_name in (("checkbox", "checkbox"), ("radio", "radio")):
         indicator = controls.get(kind)
@@ -1406,9 +1452,8 @@ def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=Non
               f"{bar} toolbutton box > button:last-child {{ padding: 0; min-width: 0; }}",
               f"{bar} > toolbutton:not(.toggle):not(.popup) > * {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}"]
     if down_glyph is not None and theme_directory is not None:
-        glyph = f"{Path(down_glyph).stem}-glyph.png"
-        box = Image.open(theme_directory / down_glyph).convert("RGBA").getchannel("A").getbbox()
-        gw, gh = (box[2] - box[0], box[3] - box[1]) if box else (7, 7)
+        glyph = f"{Path(down_glyph).stem}-tool-glyph.png"
+        _, (gw, gh) = toolbar_down_arrow(theme_directory / down_glyph)
         found += [f"toolbar toolbutton > box > button:last-child image {{ color: transparent;"
                   f" background: {gtk_picture('gtk-3.0', glyph)} center / {gw}px {gh}px no-repeat;"
                   " margin: 0 -2px 0 -4px; }",
@@ -1489,12 +1534,9 @@ def joined_field_lines(controls, version):
     if ring is None:
         return []
     row = ".linked:not(.vertical) >"
-    # the button keeps the stock corner on the side that faced the field
+    # keep the button's real Mavericks art with rounded corners instead of falling back to stock CSS
     lines = [f"{row} entry:dir(ltr):not(:last-child) {{ margin-right: {len(ring) + 3}px; }}",
-             f"{steady(f'{row} entry + button:dir(ltr):not(:first-child)')}"
-             " { border-image: none; border-width: 1px; border-color: @borders; border-radius: 5px;"
-             " background-image: linear-gradient(to bottom, #f6f6f6, #e8e8e8);"
-             " min-height: 16px; padding: 2px 6px; }"]
+             f"{steady(f'{row} entry + button:dir(ltr):not(:first-child)')} {{ border-radius: 5px; }}"]
     if version == "gtk-3.0":
         # gtk 3 paints the focused field's edge onto its neighbour in the selection blue
         focused = f"{row} entry:focus + button"
@@ -1778,19 +1820,22 @@ def write_halves(theme_directory, assets_directory, file_name):
         image.crop((0, cut, image.width, image.height)).save(assets_directory / f"{stem}-lower{suffix}.png")
 
 
-def gtk4_headerbar_tool_button_rules(tool_button, stretching_rule, picture_size):
-    """GTK 4 and libadwaita header bar buttons drawn as Mavericks tool bar buttons."""
+def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, version,
+                                down_glyph=None, theme_directory=None):
+    """GTK 3, GTK 4 and libadwaita header bar buttons drawn as Mavericks tool bar buttons."""
     _, height = picture_size(tool_button["normal"])
     top, right, bottom, left = tool_button["slice"]
     pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - left)
     pad_right = max(0, TOOL_BUTTON_SIDE_PADDING - right)
     min_width = max(0, TOOL_BUTTON_MIN_WIDTH - left - right - pad_left - pad_right)
-    # 7 px vertical margin inside a 36 px headerbar gives a 23 px tall tool button
+    # 6 px top + 7 px bottom inside 36 px GTK 3 headerbar gives exact 23 px height (7 px each in GTK 4)
+    margin_decl = "margin: 6px 0 7px 0;" if version == "gtk-3.0" else "margin: 7px 0;"
     more = [f"padding: 0 {pad_right}px 0 {pad_left}px;", f"min-width: {min_width}px;",
-            f"min-height: {height - top - bottom}px;", "margin: 7px 0;", "outline-style: none;",
+            f"min-height: {height - top - bottom}px;", margin_decl, "outline-style: none;",
             "-gtk-icon-shadow: none;", "font-weight: normal;"]
-    base = ("headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
-            ":not(.suggested-action):not(.destructive-action)")
+    btn = ("button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
+           ":not(.suggested-action):not(.destructive-action)")
+    base = f"headerbar {btn}"
     looks = (("normal", ("",)), ("normal_inactive", (":backdrop",)),
              ("pressed", (":active", ":hover:active", ":checked", ":hover:checked")),
              ("disabled", (":disabled", ":backdrop:disabled")))
@@ -1800,6 +1845,50 @@ def gtk4_headerbar_tool_button_rules(tool_button, stretching_rule, picture_size)
             continue
         selector = ", ".join(f"{base}{state}" for state in states)
         found += stretching_rule(selector, tool_button[look], tool_button["slice"], more)
+    # join adjacent buttons inside headerbar .linked groups while leaving entry + button standalone
+    linked = "headerbar .linked:not(.vertical) >"
+    first_sel = f"{linked} {btn}:first-child:not(:last-child)"
+    mid_sel = f"{linked} {btn} + {btn}:not(:last-child)"
+    last_sel = f"{linked} {btn} + {btn}:last-child"
+    first_slice = [top, 1, bottom, left]
+    mid_slice = [top, 1, bottom, 1]
+    last_slice = [top, right, bottom, 1]
+    first_more = [f"padding: 0 {TOOL_BUTTON_SIDE_PADDING - 1}px 0 {pad_left}px;",
+                  f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - left - 1 - pad_left - (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
+                  f"min-height: {height - top - bottom}px;", margin_decl,
+                  "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
+    mid_more = [f"padding: 0 {TOOL_BUTTON_SIDE_PADDING - 1}px;",
+                f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - 2 - 2 * (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
+                f"min-height: {height - top - bottom}px;", margin_decl,
+                "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
+    last_more = [f"padding: 0 {pad_right}px 0 {TOOL_BUTTON_SIDE_PADDING - 1}px;",
+                 f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - right - 1 - pad_right - (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
+                 f"min-height: {height - top - bottom}px;", margin_decl,
+                 "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
+    for look, states in looks:
+        if look not in tool_button:
+            continue
+        stem = Path(tool_button[look]).stem
+        size = picture_size(tool_button[look])
+        found += stretching_rule(", ".join(f"{first_sel}{state}" for state in states),
+                                 f"{stem}-join-first.png", first_slice, first_more, size)
+        found += stretching_rule(", ".join(f"{mid_sel}{state}" for state in states),
+                                 f"{stem}-join-middle.png", mid_slice, mid_more, size)
+        found += stretching_rule(", ".join(f"{last_sel}{state}" for state in states),
+                                 f"{stem}-join-last.png", last_slice, last_more, size)
+    # joined split-menu dropdown button (e.g. Lutris's view switcher + dropdown arrow)
+    popup_last = f"{linked} {btn} + {btn}.popup:last-child"
+    arrow_w = max(0, 17 - right - 1 - 4)
+    found += [f"{popup_last} {{ min-width: {arrow_w}px; padding: 0 2px; }}", ""]
+    if version == "gtk-3.0" and down_glyph is not None and theme_directory is not None:
+        glyph_name = f"{Path(down_glyph).stem}-tool-glyph.png"
+        _, (gw, gh) = toolbar_down_arrow(theme_directory / down_glyph)
+        found += [f"{popup_last} > image {{",
+                  "  color: transparent;",
+                  f"  background: {gtk_picture(version, glyph_name)} center / {gw}px {gh}px no-repeat;",
+                  "  margin: 0 -4px;",
+                  "}",
+                  f"{popup_last}:backdrop > image, {popup_last}:disabled > image {{ opacity: 0.58; }}", ""]
     return found + tool_label_rules(tool_button.get("label"), (base,))
 
 
@@ -1893,6 +1982,9 @@ def write_joined_tool_parts(theme, theme_directory, assets_directory):
                 if rows:
                     first.paste(rim, (image.width - density, rows[0], image.width, rows[-1] + 1))
             first.save(assets_directory / f"{stem}-join-first{suffix}.png")
+            middle = first.copy()
+            middle.paste(plain.resize((left, image.height), Image.NEAREST), (0, 0))
+            middle.save(assets_directory / f"{stem}-join-middle{suffix}.png")
             last = image.copy()
             last.paste(plain.resize((left, image.height), Image.NEAREST), (0, 0))
             last.save(assets_directory / f"{stem}-join-last{suffix}.png")
@@ -1943,6 +2035,12 @@ def write_made_pictures(theme, theme_directory, assets_directory):
         for key in ("up", "down"):
             if key in list_header:
                 write_cropped(theme_directory, assets_directory, list_header[key])
+        if "down" in list_header:
+            down_path = theme_directory / list_header["down"]
+            stem = Path(list_header["down"]).stem
+            for density, suffix in ((1, ""), (2, "@2x")):
+                img, _ = toolbar_down_arrow(down_path, density=density)
+                img.save(assets_directory / f"{stem}-tool-glyph{suffix}.png")
 
 
 def gtk_css(theme, theme_directory, version, libadwaita=False):
@@ -2100,11 +2198,8 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
                   " border-image: none; border-width: 1px; border-radius: 4px;"
                   " background-image: none; background-color: transparent; padding: 2px 4px; }", ""]
         if version == "gtk-3.0":
-            # GtkButtonBox defaults to 27 px tall buttons and Adwaita headerbars stretch buttons to 34 px
-            lines += [f"buttonbox {{ -GtkButtonBox-child-min-height: {button_height}; -GtkButtonBox-child-min-width: 69; }}",
-                      f"headerbar {{ min-height: {button_height + 12}px; }}",
-                      f"headerbar button:not(.titlebutton):not(.flat) {{ min-height: {button_height - button_slice[0] - button_slice[2]}px;"
-                      f" padding: 0 {icon_pad + 2}px; }}", ""]
+            # GtkButtonBox defaults to 27 px tall buttons
+            lines += [f"buttonbox {{ -GtkButtonBox-child-min-height: {button_height}; -GtkButtonBox-child-min-width: 69; }}", ""]
         default = "button.suggested-action:not(.flat), button.default:not(.flat)"
         lines += button_rule(default, "default")
         lines += button_rule("button.suggested-action:not(.flat):active, button.default:not(.flat):active",
@@ -2473,12 +2568,12 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
     tool_button = controls.get("tool_button")
     # older imports hold tool bar settings without the pictures
     if tool_button is not None and "normal" in tool_button:
+        down_glyph = controls.get("list_header", {}).get("down")
         if version == "gtk-3.0":
-            down_glyph = controls.get("list_header", {}).get("down")
             lines += tool_button_rules(tool_button, stretching_rule, picture_size,
                                        down_glyph=down_glyph, theme_directory=theme_directory)
-        else:
-            lines += gtk4_headerbar_tool_button_rules(tool_button, stretching_rule, picture_size)
+        lines += headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, version,
+                                             down_glyph=down_glyph, theme_directory=theme_directory)
     lines += switch_lines(controls)
 
     slider = controls.get("slider")

@@ -345,11 +345,15 @@ def write_states_theme(folder):
                                    ("scroll-track", (15, 30), FIELD), ("scroll-track-across", (30, 15), FIELD),
                                    ("scroll-thumb", (15, 30), THUMB), ("scroll-thumb-across", (30, 15), THUMB)):
             framed(size, colour, density).save(pictures / f"{name}{suffix}.png")
-        # 6 px clear side margins on push buttons, matching Sea Lion's button-box.png
+        # 6 px clear side margins and rounded corners on push buttons, matching Sea Lion's button-box.png
         for name, colour in (("button", FIELD), ("default", DEFAULT),
                              ("default-asleep", DEFAULT_ASLEEP), ("default-pulsed", DEFAULT_PULSED)):
             canvas = Image.new("RGBA", (48 * density, 22 * density), (0, 0, 0, 0))
-            canvas.paste(framed((36, 22), colour, density), (6 * density, 0))
+            btn = Image.new("RGBA", (36 * density, 22 * density), (0, 0, 0, 0))
+            ImageDraw.Draw(btn).rounded_rectangle(
+                (0, 0, 36 * density - 1, 22 * density - 1), 3 * density,
+                fill=colour, outline=OUTLINE, width=density)
+            canvas.paste(btn, (6 * density, 0))
             canvas.save(pictures / f"{name}{suffix}.png")
         pill = Image.new("RGBA", (40 * density, 22 * density), (0, 0, 0, 0))
         ImageDraw.Draw(pill).rounded_rectangle((0, 0, 40 * density - 1, 22 * density - 1), 11 * density, fill=FIELD,
@@ -473,7 +477,28 @@ def render_states(version, folder):
         flat_btn.set_relief(Gtk.ReliefStyle.NONE)
         for widget in (bbox, icon_btn, flat_btn):
             row.pack_start(widget, False, False, 0)
-        extra_buttons = {"stock-apply": stock_apply, "icon-btn": icon_btn, "flat-btn": flat_btn}
+        # GTK 3 headerbar like Lutris: standalone button, search + filter, and linked view + dropdown arrow
+        hbar3 = Gtk.HeaderBar()
+        hb3_add = Gtk.Button(image=Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
+        hbar3.pack_start(hb3_add)
+        hb3_search_box = Gtk.Box()
+        hb3_search_box.get_style_context().add_class("linked")
+        hb3_search = Gtk.SearchEntry(width_chars=8)
+        hb3_filter = Gtk.ToggleButton(image=Gtk.Image.new_from_icon_name("edit-find-symbolic", Gtk.IconSize.BUTTON))
+        hb3_search_box.pack_start(hb3_search, True, True, 0)
+        hb3_search_box.pack_start(hb3_filter, False, False, 0)
+        hbar3.set_custom_title(hb3_search_box)
+        hb3_linked = Gtk.Box()
+        hb3_linked.get_style_context().add_class("linked")
+        hb3_view = Gtk.Button(image=Gtk.Image.new_from_icon_name("view-grid-symbolic", Gtk.IconSize.BUTTON))
+        hb3_menu = Gtk.MenuButton()
+        hb3_linked.pack_start(hb3_view, False, False, 0)
+        hb3_linked.pack_start(hb3_menu, False, False, 0)
+        hbar3.pack_end(hb3_linked)
+        add(hbar3)
+        extra_buttons = {"stock-apply": stock_apply, "icon-btn": icon_btn, "flat-btn": flat_btn,
+                         "hb3-add": hb3_add, "hb3-filter": hb3_filter, "hb3-linked": hb3_linked,
+                         "hb3-view": hb3_view, "hb3-menu": hb3_menu}
         add(row)
         # geany's tool bar: a button whose label the style hides, and one with a menu arrow beside it
         tools = Gtk.Toolbar(halign=Gtk.Align.START)
@@ -712,6 +737,29 @@ def check_states(folder):
             inked, lined = shown(shot, "labelled", ink), shown(shot, "labelled", line)
             # the glyphs cover most of their own line
             expect(inked > 30 and lined > 8, f"tool bar label in {shot} window ink={inked} want>30 line={lined} want>8")
+    if "hb3-add" in frames:
+        for name in ("hb3-add", "hb3-filter"):
+            drawn = colour_box(part("active", name), TOOL)
+            w, h = (drawn[2] - drawn[0] + 1, drawn[3] - drawn[1] + 1) if drawn else (0, 0)
+            expect((w, h) == (32, 23), f"gtk3 headerbar {name} drawn={w}x{h} want=32x23")
+            img = part("active", name)
+            expect(shown("active", name, CAP_LEFT) >= 6 and shown("active", name, CAP_RIGHT) >= 6,
+                   f"gtk3 headerbar {name} missing standalone outer caps")
+        hb_view = frames["hb3-view"]
+        hb_menu = frames["hb3-menu"]
+        expect(hb_view[0] + hb_view[2] == hb_menu[0],
+               f"gtk3 headerbar linked gap={hb_menu[0] - (hb_view[0] + hb_view[2])} want=0")
+        menu_drawn = colour_box(part("active", "hb3-menu"), TOOL)
+        mw = (menu_drawn[2] - menu_drawn[0] + 1) if menu_drawn else 0
+        mh = (menu_drawn[3] - menu_drawn[1] + 1) if menu_drawn else 0
+        expect(mh == 23 and mw <= 20, f"gtk3 headerbar split arrow drawn={mw}x{mh} want<=20x23")
+        linked_img = part("active", "hb3-linked")
+        lefts, rights = (sorted({x for y in range(linked_img.height) for x in range(linked_img.width)
+                                 if near(linked_img.getpixel((x, y)), colour, 3)}) for colour in (CAP_LEFT, CAP_RIGHT))
+        expect(len(lefts) == 6 and len(rights) == 6 and lefts[-1] < rights[0],
+               f"gtk3 headerbar linked caps left={lefts} right={rights} want 6 each at outer ends only")
+        sep_px = shown("active", "hb3-linked", TOOL_SEP)
+        expect(sep_px >= 15, f"gtk3 headerbar linked divider pixels={sep_px} want>=15")
     if "hbar-btn" in frames:
         expect(frames["btn4"][3] == 22, f"gtk4 button beside flat height={frames['btn4'][3]} want=22")
         expect(frames["drop4"][3] == 22, f"gtk4 dropdown height={frames['drop4'][3]} want=22")
