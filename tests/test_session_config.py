@@ -2957,10 +2957,11 @@ button = "images/controls/combo.png"
         self.assertIn("desktoptoolarrow-down-normal-inactive", elements)
         href = next(v for k, v in down_el.attrib.items() if k.endswith("href"))
         with Image.open(io.BytesIO(base64.b64decode(href.split(",", 1)[1]))) as rendered:
+            # padded to the shared indicator square so Kvantum never scales the 7x7 glyph up to 11x11
             self.assertEqual(rendered.size, (22, 22))
             x0, y0, x1, y1 = rendered.getchannel("A").getbbox()
             self.assertLessEqual(x1 - x0, 14)
-            self.assertLessEqual(y1 - y0, 10)
+            self.assertLessEqual(y1 - y0, 14)
         left_el = elements["desktoptoolarrow-left-normal"]
         self.assertEqual((left_el.get("width"), left_el.get("height")), ("11", "11"))
 
@@ -3228,6 +3229,63 @@ fill_speed = 30
             with self.subTest(arrow="down", state=state):
                 stock = dict(elements[f"arrow-down-{state}"].attrib, id=None)
                 self.assertEqual(dict(elements[f"desktoptoolarrow-down-{state}"].attrib, id=None), stock)
+
+    def test_kvantum_disables_hover_flash_and_dotted_button_focus_frame(self):
+        _, settings = self.kvantum_output(self.themed_with_mavericks_controls())
+        parser = self.kvantum_sections(settings)
+        self.assertEqual(parser["%General"].get("animate_states"), "false")
+        self.assertEqual(parser["Focus"].get("frame"), "false")
+
+    def test_toolbar_down_arrow_keeps_full_seven_by_seven_charcoal_triangle(self):
+        # Mavericks Finder draws a 7x5 dark charcoal triangle plus emboss, never squished to 5x3
+        from PIL import Image
+        theme = self.themed_with_mavericks_controls()
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace(
+            "[controls.list_header]\n", '[controls.list_header]\ndown = "images/controls/list-down.png"\n', 1))
+        down = theme / "images" / "controls" / "list-down.png"
+        down2 = theme / "images" / "controls" / "list-down@2x.png"
+        src = Image.new("RGBA", (29, 17), (0, 0, 0, 0))
+        for dy, width in enumerate((7, 5, 3, 3, 1)):
+            start = 16 + (7 - width) // 2
+            for x in range(start, start + width):
+                src.putpixel((x, 6 + dy), (0, 0, 0, 102 if dy == 0 else 64))
+        src.putpixel((19, 11), (255, 255, 255, 89))
+        src.putpixel((19, 12), (255, 255, 255, 77))
+        src.save(down)
+        src.resize((58, 34), Image.NEAREST).save(down2)
+        output = self.home / "arrow-out"
+        self.run_script("make_app_theme.py", theme, output)
+        glyph = Image.open(output / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "assets" /
+                           f"{down.stem}-tool-glyph.png").convert("RGBA")
+        self.assertEqual(glyph.size, (7, 7))
+        dark_ys = [y for y in range(glyph.height) for x in range(glyph.width)
+                   if glyph.getpixel((x, y))[3] >= 140 and max(glyph.getpixel((x, y))[:3]) < 120]
+        self.assertEqual((min(dark_ys), max(dark_ys)), (0, 4))
+        self.assertGreaterEqual(glyph.getpixel((3, 0))[3], 220)
+        self.assertGreaterEqual(glyph.getpixel((3, 2))[3], 155)
+
+    def test_gtk_buttons_disable_hover_transitions_and_menu_tool_buttons_have_no_inner_divider(self):
+        theme = self.themed_with_mavericks_controls()
+        output = self.home / "gtk-no-flash"
+        self.run_script("make_app_theme.py", theme, output)
+        for version in ("gtk-3.0", "gtk-4.0"):
+            css = (output / "share" / "themes" / "DesktopTheme" / version / "gtk.css").read_text()
+            btn_block = re.search(r"button:not\(\.flat\)[^{]*\{[^}]*\}", css)
+            self.assertIsNotNone(btn_block, version)
+            self.assertIn("transition: none;", btn_block.group(0), version)
+        tb_theme = self.themed_with_tool_buttons()
+        tb_out = self.home / "gtk-tb-no-div"
+        self.run_script("make_app_theme.py", tb_theme, tb_out)
+        css3 = (tb_out / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "gtk.css").read_text()
+        tb_block = re.search(r"toolbar toolbutton > button[^{]*\{[^}]*\}", css3)
+        self.assertIsNotNone(tb_block)
+        self.assertIn("transition: none;", tb_block.group(0))
+        self.assertIn("-seam-first.png", css3)
+        self.assertIn("mavernix-seg-first", css3)
+        self.assertIn("mavernix-seg-middle", css3)
+        self.assertIn("mavernix-seg-last", css3)
+
 
     def test_tabs_that_are_not_joined_have_no_line(self):
         self.assertEqual(self.tab_separators(self.themed_with_tabs(False)), {})

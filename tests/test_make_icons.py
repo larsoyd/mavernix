@@ -69,6 +69,26 @@ class ActionIconTests(unittest.TestCase):
                 self.assertLess(below[3], 255)
                 self.assertEqual(picture.getpixel((0, 0))[3], 0)
 
+    def test_action_icon_centres_dark_glyph_ignoring_bottom_emboss(self):
+        # emboss adds a light row below the glyph and must not pull the dark shape up
+        self.shape(201, (14, 14), 1)
+        self.shape(201, (28, 28), 2)
+        self.shape(202, (10, 10), 1)
+        self.shape(202, (20, 20), 2)
+        make_icons.write_action_icons(self.work, self.theme, {"media-playback-start": 201, "view-split": 202}, {})
+        for name, folder, square, want_top, want_bot in (
+            ("media-playback-start", "16x16", 16, 1, 14),
+            ("media-playback-start", "16x16@2", 32, 2, 29),
+            ("view-split", "16x16", 16, 3, 12),
+            ("view-split", "16x16@2", 32, 6, 25),
+        ):
+            with self.subTest(name=name, folder=folder):
+                im = Image.open(self.theme / folder / "actions" / f"{name}.png").convert("RGBA")
+                ys = [y for y in range(square) for x in range(square)
+                      if im.getpixel((x, y))[3] > 40 and sum(im.getpixel((x, y))[:3]) // 3 < 160]
+                self.assertEqual((min(ys), max(ys)), (want_top, want_bot))
+
+
     def test_picture_larger_than_the_square_is_shrunk_from_its_finest_art(self):
         # qt would otherwise shrink the whole 22 px square into a menu's 16 and leave the glyph faint
         self.shape(188, (18, 18), 1)

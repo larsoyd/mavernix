@@ -884,9 +884,17 @@ def write_file_icons(theme_directory):
         shutil.copyfile(artwork, target)
 
 
-def centred(drawing, square_size):
+def centred(drawing, square_size, emboss_rows=0):
+    box = drawing.getchannel("A").getbbox()
+    if box is not None and emboss_rows:
+        _, top, _, bottom = box
+        body_height = max(1, bottom - top - emboss_rows)
+        y = max(-top, min(square_size - bottom, (square_size - body_height) // 2 - top))
+    else:
+        body_height = max(1, drawing.height - emboss_rows)
+        y = max(0, min(square_size - drawing.height, (square_size - body_height) // 2))
     square = Image.new("RGBA", (square_size, square_size), (0, 0, 0, 0))
-    square.paste(drawing, ((square_size - drawing.width) // 2, (square_size - drawing.height) // 2))
+    square.paste(drawing, ((square_size - drawing.width) // 2, y))
     return square
 
 
@@ -1044,7 +1052,7 @@ def write_action_icons(work, theme_directory, templates, pictures, mirrors=None,
                     continue
                 target = theme_directory / folder_name(size, scale) / "actions" / f"{name}.png"
                 target.parent.mkdir(parents=True, exist_ok=True)
-                centred(picture, square).save(target)
+                centred(picture, square, emboss_rows=density * scale if painted else 0).save(target)
                 written.add((size, scale))
     for name, turned in (mirrors or {}).items():
         for size, scale in written:

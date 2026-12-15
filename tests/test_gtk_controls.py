@@ -500,18 +500,30 @@ def render_states(version, folder):
                          "hb3-add": hb3_add, "hb3-filter": hb3_filter, "hb3-linked": hb3_linked,
                          "hb3-view": hb3_view, "hb3-menu": hb3_menu}
         add(row)
-        # geany's tool bar: a button whose label the style hides, and one with a menu arrow beside it
+        # geany's tool bar: standalone items between separators plus joined adjacent pairs
         tools = Gtk.Toolbar(halign=Gtk.Align.START)
+        tools.set_show_arrow(False)
         tools.set_icon_size(Gtk.IconSize.SMALL_TOOLBAR)
         tools.insert(Gtk.ToolButton(icon_name="document-new", label="New"), -1)
+        tools.insert(Gtk.SeparatorToolItem(), -1)
         tools.insert(Gtk.MenuToolButton(icon_name="document-open", label="Open"), -1)
+        tools.insert(Gtk.SeparatorToolItem(), -1)
         # an important item shows its label beside the icon
         tools.insert(Gtk.ToolButton(icon_name="document-save", label="Save MMMM", is_important=True), -1)
+        tools.insert(Gtk.SeparatorToolItem(), -1)
         # a narrow 10 px glyph like Calendar's "+" gets the 28 px minimum width
         narrow_icon = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 10, 10))
         narrow_item = Gtk.ToolButton(icon_widget=narrow_icon, label="Add")
         narrow_item.set_homogeneous(False)
         tools.insert(narrow_item, -1)
+        tools.insert(Gtk.SeparatorToolItem(), -1)
+        # adjacent pair like Geany's Back and Forward joins into one Mavericks segmented control
+        tools.insert(Gtk.ToolButton(icon_name="go-previous", label="Back"), -1)
+        tools.insert(Gtk.ToolButton(icon_name="go-next", label="Forward"), -1)
+        tools.insert(Gtk.SeparatorToolItem(), -1)
+        # adjacent MenuToolButton + ToolButton: no divider before down arrow, divider between buttons
+        tools.insert(Gtk.MenuToolButton(icon_name="document-new", label="Build"), -1)
+        tools.insert(Gtk.ToolButton(icon_name="document-save", label="Run"), -1)
     else:
         # GTK 4 headerbar tool button, trimmed dropdown, and compact flat button beside a normal button
         hbar = Gtk.HeaderBar()
@@ -556,12 +568,16 @@ def render_states(version, folder):
                          ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin),
                          *books.items(), ("search", search), ("after", after),
                          *((f"page-{name}", page) for name, page in pages.items()), *boxes.items(),
-                         *(((f"tool-{index}", item.get_child() if index == 0 else item.get_child().get_children()[0])
-                            for index, item in enumerate(tools.get_children()[:2])) if tools else ()),
-                         *((("tool-menu-box", tools.get_children()[1].get_child()),
-                            ("tool-menu-arrow", tools.get_children()[1].get_child().get_children()[1]),
-                            ("labelled", tools.get_children()[2].get_child()),
-                            ("tool-narrow", tools.get_children()[3].get_child())) if tools else ()),
+                         *((("tool-0", tools.get_children()[0].get_child()),
+                            ("tool-1", tools.get_children()[2].get_child().get_children()[0]),
+                            ("tool-menu-box", tools.get_children()[2].get_child()),
+                            ("tool-menu-arrow", tools.get_children()[2].get_child().get_children()[1]),
+                            ("labelled", tools.get_children()[4].get_child()),
+                            ("tool-narrow", tools.get_children()[6].get_child()),
+                            ("seg-back", tools.get_children()[8].get_child()),
+                            ("seg-fwd", tools.get_children()[9].get_child()),
+                            ("seg-menu-box", tools.get_children()[11].get_child()),
+                            ("seg-run", tools.get_children()[12].get_child())) if tools else ()),
                          *extra_buttons.items()):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
@@ -702,7 +718,7 @@ def check_states(folder):
     flat, etched = shown("active", "frame-flat", GROUP, 2), shown("active", "frame-etched", GROUP, 2)
     expect(flat == 0, f"frame without a shadow group box pixels={flat} want=0")
     expect(etched > 100, f"frame with a shadow group box pixels={etched} want>100")
-    for name in [name for name in frames if name.startswith("tool-") and name not in ("tool-menu-box", "tool-menu-arrow")]:
+    for name in [name for name in frames if name.startswith("tool-") and name not in ("tool-1", "tool-menu-box", "tool-menu-arrow")]:
         # gtk 3 counts a css margin inside the allocation, so the size comes from the drawn art
         drawn = colour_box(part("active", name), TOOL)
         width, height = (drawn[2] - drawn[0] + 1, drawn[3] - drawn[1] + 1) if drawn else (0, 0)
@@ -714,7 +730,7 @@ def check_states(folder):
         asleep = shown("backdrop", name, TOOL_ASLEEP)
         expect(asleep > 100, f"tool bar button={name} in an inactive window pixels={asleep} want>100")
     if "tool-menu-box" in frames:
-        # menu tool button: main half and arrow half joined into one control with a divider between them
+        # menu tool button: main half and arrow half form one seamless control with no inner divider
         m_main = frames["tool-1"]
         m_arrow = frames["tool-menu-arrow"]
         expect(m_main[0] + m_main[2] == m_arrow[0], f"menu tool button gap={m_arrow[0] - (m_main[0] + m_main[2])} want=0")
@@ -725,7 +741,26 @@ def check_states(folder):
         expect(len(lefts) == 6 and len(rights) == 6 and lefts[-1] < rights[0],
                f"menu tool button caps left={lefts} right={rights} want 6 each at outer ends only")
         sep_px = shown("active", "tool-menu-box", TOOL_SEP)
-        expect(sep_px >= 15, f"menu tool button divider pixels={sep_px} want>=15")
+        expect(sep_px == 0, f"menu tool button inner divider pixels={sep_px} want=0")
+    if "seg-back" in frames:
+        # adjacent toolbar buttons between separators join into one segmented control with a divider
+        b_rect, f_rect = frames["seg-back"], frames["seg-fwd"]
+        expect(b_rect[0] + b_rect[2] == f_rect[0], f"back/forward gap={f_rect[0] - (b_rect[0] + b_rect[2])} want=0")
+        pair = shots["active"].crop((b_rect[0], b_rect[1], f_rect[0] + f_rect[2], b_rect[1] + b_rect[3]))
+        lefts, rights = (sorted({x for y in range(3) for x in range(pair.width)
+                                 if near(pair.getpixel((x, y)), colour, 3)}) for colour in (CAP_LEFT, CAP_RIGHT))
+        expect(len(lefts) == 6 and len(rights) == 6 and lefts[-1] < rights[0],
+               f"back/forward caps left={lefts} right={rights} want 6 each at outer ends only")
+        sep_px = count_near(pair, TOOL_SEP)
+        expect(sep_px >= 15, f"back/forward divider pixels={sep_px} want>=15")
+        # adjacent menu tool button + plain button: zero inner divider before arrow, divider between items
+        sm_rect, sr_rect = frames["seg-menu-box"], frames["seg-run"]
+        expect(sm_rect[0] + sm_rect[2] == sr_rect[0],
+               f"menu+run gap={sr_rect[0] - (sm_rect[0] + sm_rect[2])} want=0")
+        inner_sep = count_near(part("active", "seg-menu-box").crop((0, 0, sm_rect[2] - 2, sm_rect[3])), TOOL_SEP)
+        expect(inner_sep == 0, f"joined menu tool button inner divider pixels={inner_sep} want=0")
+        pair2 = shots["active"].crop((sm_rect[0], sm_rect[1], sr_rect[0] + sr_rect[2], sm_rect[1] + sm_rect[3]))
+        expect(count_near(pair2, TOOL_SEP) >= 15, f"menu+run divider pixels={count_near(pair2, TOOL_SEP)} want>=15")
     if "labelled" in frames:
         # 8 px from the button's drawn right edge to the label's last column, same as icon buttons
         drawn = colour_box(part("active", "labelled"), TOOL)
@@ -790,6 +825,10 @@ def run(root, display):
     if made.returncode != 0:
         return [f"make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}"]
     failures = run_states(root, environment)
+    gtk_module = os.environ.get("GTK_MODULE")
+    if gtk_module:
+        environment["GTK3_MODULES"] = gtk_module
+        environment["MAVERNIX_GLOBAL_MENU"] = "0"
     for version in ("3", "4"):
         for scale in (1, 2):
             folder = root / f"gtk{version}-{scale}x"
@@ -831,6 +870,10 @@ def run_states(root, environment):
     if made.returncode != 0:
         return [f"states make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}"]
     failures = []
+    gtk_module = os.environ.get("GTK_MODULE")
+    if gtk_module:
+        environment["GTK3_MODULES"] = gtk_module
+        environment["MAVERNIX_GLOBAL_MENU"] = "0"
     for version in ("3", "4"):
         folder = root / f"states-gtk{version}"
         folder.mkdir()

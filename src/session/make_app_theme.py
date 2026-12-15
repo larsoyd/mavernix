@@ -411,23 +411,25 @@ def center_in_square(image, logical_w, logical_h, square):
 
 
 def toolbar_down_arrow(path, density=None):
-    """Mavericks' compact 7x5 toolbar dropdown triangle derived from the theme's down arrow."""
+    """Mavericks' crisp 7x5 dark charcoal toolbar dropdown triangle plus emboss from the theme's down arrow."""
     glyph, box = glyph_of(path)
     logical_w, logical_h = box[2] - box[0], box[3] - box[1]
     src_density = max(1, glyph.width // logical_w)
     out_density = src_density if density is None else density
-    target_w, target_h = min(logical_w, 7), min(logical_h, 5)
-    resized = glyph.resize((target_w * out_density, target_h * out_density), Image.LANCZOS)
+    if out_density != src_density:
+        resized = glyph.resize((logical_w * out_density, logical_h * out_density), Image.LANCZOS)
+    else:
+        resized = glyph.copy()
     # strengthen dark fill alpha to match Mavericks Finder's crisp charcoal toolbar triangle
     pixels = list(resized.getdata())
     boosted = []
     for r, g, b, a in pixels:
         if a > 0 and max(r, g, b) < 120:
-            boosted.append((r, g, b, min(215, round(a * 1.9))))
+            boosted.append((r, g, b, min(235, round(a * 2.55))))
         else:
             boosted.append((r, g, b, a))
     resized.putdata(boosted)
-    return resized, (target_w, target_h)
+    return resized, (logical_w, logical_h)
 
 
 def add_tool_button_arrows(picture, tool_button, theme_directory, down_glyph=None):
@@ -544,6 +546,11 @@ def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
             image, logical = cropped_picture(theme_directory / file_name, (x0, 0, x1, height))
             picture.add_nine_parts_of(f"button-default-{state}", image, logical, kv_slice)
         settings["PanelButtonCommand"]["focusFrame"] = "false"
+        # Mavericks buttons never cross-fade on hover and never draw a dotted focus box
+        general["animate_states"] = "false"
+        if "Focus" not in settings:
+            settings["Focus"] = {}
+        settings["Focus"]["frame"] = "false"
         if "default_pulsed" in button:
             general["default_button_pulse"] = str(button.get("pulse_ms", 1000))
 
@@ -1410,47 +1417,91 @@ def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=Non
     """Tool bar buttons drawn as the tool bar art Qt programs get, one picture per state.
 
     GTK 3 calls a tool bar button whose label the bar style hides a text button, so it took the push button art.
-    Menu tool buttons join their main button and dropdown arrow into one segmented control.
+    Menu tool buttons join their main button and dropdown arrow seamlessly with no inner divider, and adjacent
+    tool buttons tagged by the GTK module join into Mavericks segmented controls with a 1 px divider.
     """
     _, height = picture_size(tool_button["normal"])
     top, right, bottom, left = tool_button["slice"]
     pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - left)
     pad_right = max(0, TOOL_BUTTON_SIDE_PADDING - right)
-    pad_right_join = max(0, TOOL_BUTTON_SIDE_PADDING - 1)
+    pad_side_join = max(0, TOOL_BUTTON_SIDE_PADDING - 1)
     min_width = max(0, TOOL_BUTTON_MIN_WIDTH - left - right - pad_left - pad_right)
+    seg_first_min_w = max(0, TOOL_BUTTON_MIN_WIDTH - left - 1 - pad_left - pad_side_join)
+    seg_mid_min_w = max(0, TOOL_BUTTON_MIN_WIDTH - 2 - 2 * pad_side_join)
+    seg_last_min_w = max(0, TOOL_BUTTON_MIN_WIDTH - 1 - right - pad_side_join - pad_right)
     padding = f"0 {pad_right}px 0 {pad_left}px"
-    join_first_padding = f"0 {pad_right_join}px 0 {pad_left}px"
-    common = [f"min-height: {height - top - bottom}px;", "margin: 0;", "outline-style: none;", "-gtk-icon-shadow: none;"]
+    seg_first_pad = f"0 {pad_side_join}px 0 {pad_left}px"
+    seg_mid_pad = f"0 {pad_side_join}px"
+    seg_last_pad = f"0 {pad_right}px 0 {pad_side_join}px"
+    menu_first_pad = f"0 2px 0 {pad_left}px"
+    menu_mid_pad = f"0 2px 0 {pad_side_join}px"
+    common = [f"min-height: {height - top - bottom}px;", "margin: 0;", "outline-style: none;",
+              "-gtk-icon-shadow: none;", "transition: none;"]
     plain_more = [f"padding: {padding};", f"min-width: {min_width}px;"] + common
-    first_more = [f"padding: {join_first_padding};", "min-width: 0;"] + common
-    last_more = ["padding: 0;", "min-width: 0;"] + common
+    seg_first_more = [f"padding: {seg_first_pad};", f"min-width: {seg_first_min_w}px;"] + common
+    seg_mid_more = [f"padding: {seg_mid_pad};", f"min-width: {seg_mid_min_w}px;"] + common
+    seg_last_more = [f"padding: {seg_last_pad};", f"min-width: {seg_last_min_w}px;"] + common
+    menu_first_more = [f"padding: {menu_first_pad};", "min-width: 0;"] + common
+    menu_mid_more = [f"padding: {menu_mid_pad};", "min-width: 0;"] + common
+    arrow_more = ["padding: 0;", "min-width: 0;"] + common
     looks = (("normal", ("",)), ("normal_inactive", (":backdrop",)),
              ("pressed", (":active", ":hover:active", ":checked", ":hover:checked")),
              ("disabled", (":disabled", ":backdrop:disabled")))
     found = []
+
+    def sels(pattern, states):
+        return ", ".join(pattern.format(flat=flat, state=state)
+                         for flat in (":not(.flat)", ".flat") for state in states)
+
     for look, states in looks:
         if look not in tool_button:
             continue
         size = picture_size(tool_button[look])
-        plain_sel = ", ".join(f"toolbar toolbutton > button{flat}{state}"
-                              for flat in (":not(.flat)", ".flat") for state in states)
-        found += stretching_rule(plain_sel, tool_button[look], tool_button["slice"], plain_more, size)
-        first_sel = ", ".join(f"toolbar toolbutton > box > button{flat}:first-child{state}"
-                              for flat in (":not(.flat)", ".flat") for state in states)
-        found += stretching_rule(first_sel, joined_name(tool_button[look], "first"),
-                                 [top, 1, bottom, left], first_more, size)
-        last_sel = ", ".join(f"toolbar toolbutton > box > button{flat}:last-child{state}"
-                             for flat in (":not(.flat)", ".flat") for state in states)
-        found += stretching_rule(last_sel, joined_name(tool_button[look], "last"),
-                                 [top, right, bottom, 1], last_more, size)
+        stem = Path(tool_button[look]).stem
+        found += stretching_rule(sels("toolbar toolbutton > button{flat}{state}", states),
+                                 tool_button[look], tool_button["slice"], plain_more, size)
+        found += stretching_rule(sels("toolbar toolbutton.mavernix-seg-first > button{flat}{state}", states),
+                                 joined_name(tool_button[look], "first"), [top, 1, bottom, left], seg_first_more, size)
+        found += stretching_rule(sels("toolbar toolbutton.mavernix-seg-middle > button{flat}{state}", states),
+                                 joined_name(tool_button[look], "middle"), [top, 1, bottom, 1], seg_mid_more, size)
+        found += stretching_rule(sels("toolbar toolbutton.mavernix-seg-last > button{flat}{state}", states),
+                                 joined_name(tool_button[look], "last"), [top, right, bottom, 1], seg_last_more, size)
+        # MenuToolButton: no inner divider before the arrow, outer divider between groups
+        found += stretching_rule(sels("toolbar toolbutton > box > button{flat}:first-child{state}", states),
+                                 f"{stem}-seam-first.png", [top, 1, bottom, left], menu_first_more, size)
+        found += stretching_rule(
+            sels("toolbar toolbutton.mavernix-seg-middle > box > button{flat}:first-child{state}", states) + ", " +
+            sels("toolbar toolbutton.mavernix-seg-last > box > button{flat}:first-child{state}", states),
+            f"{stem}-seam-middle.png", [top, 1, bottom, 1], menu_mid_more, size)
+        found += stretching_rule(sels("toolbar toolbutton > box > button{flat}:last-child{state}", states),
+                                 joined_name(tool_button[look], "last"), [top, right, bottom, 1], arrow_more, size)
+        found += stretching_rule(
+            sels("toolbar toolbutton.mavernix-seg-first > box > button{flat}:last-child{state}", states) + ", " +
+            sels("toolbar toolbutton.mavernix-seg-middle > box > button{flat}:last-child{state}", states),
+            joined_name(tool_button[look], "middle"), [top, 1, bottom, 1], arrow_more, size)
     # stock pads image buttons and spaces tool items with selectors that outrank the ones above
     bar = "toolbar:not(.inline-toolbar):not(.osd)"
     padded = ", ".join(f"{bar} toolbutton > {button}" for button in
                        ("button.image-button", "button.image-button.text-button"))
+    seg_first_padded = ", ".join(f"{bar} toolbutton.mavernix-seg-first > {button}" for button in
+                                 ("button.image-button", "button.image-button.text-button"))
+    seg_mid_padded = ", ".join(f"{bar} toolbutton.mavernix-seg-middle > {button}" for button in
+                               ("button.image-button", "button.image-button.text-button"))
+    seg_last_padded = ", ".join(f"{bar} toolbutton.mavernix-seg-last > {button}" for button in
+                                ("button.image-button", "button.image-button.text-button"))
     found += [f"{padded} {{ padding: {padding}; min-width: {min_width}px; }}",
-              f"{bar} toolbutton box > button:first-child {{ padding: {join_first_padding}; min-width: 0; }}",
+              f"{seg_first_padded} {{ padding: {seg_first_pad}; min-width: {seg_first_min_w}px; }}",
+              f"{seg_mid_padded} {{ padding: {seg_mid_pad}; min-width: {seg_mid_min_w}px; }}",
+              f"{seg_last_padded} {{ padding: {seg_last_pad}; min-width: {seg_last_min_w}px; }}",
+              f"{bar} toolbutton box > button:first-child {{ padding: {menu_first_pad}; min-width: 0; }}",
+              f"{bar} toolbutton.mavernix-seg-middle box > button:first-child,"
+              f" {bar} toolbutton.mavernix-seg-last box > button:first-child"
+              f" {{ padding: {menu_mid_pad}; min-width: 0; }}",
               f"{bar} toolbutton box > button:last-child {{ padding: 0; min-width: 0; }}",
-              f"{bar} > toolbutton:not(.toggle):not(.popup) > * {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}"]
+              f"{bar} > toolbutton:not(.toggle):not(.popup):not(.mavernix-seg-first):not(.mavernix-seg-middle) > *"
+              f" {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}",
+              f"{bar} > toolbutton.mavernix-seg-first:not(.toggle):not(.popup) > *,"
+              f" {bar} > toolbutton.mavernix-seg-middle:not(.toggle):not(.popup) > * {{ margin: 0; }}"]
     if down_glyph is not None and theme_directory is not None:
         glyph = f"{Path(down_glyph).stem}-tool-glyph.png"
         _, (gw, gh) = toolbar_down_arrow(theme_directory / down_glyph)
@@ -1832,7 +1883,7 @@ def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, vers
     margin_decl = "margin: 6px 0 7px 0;" if version == "gtk-3.0" else "margin: 7px 0;"
     more = [f"padding: 0 {pad_right}px 0 {pad_left}px;", f"min-width: {min_width}px;",
             f"min-height: {height - top - bottom}px;", margin_decl, "outline-style: none;",
-            "-gtk-icon-shadow: none;", "font-weight: normal;"]
+            "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
     btn = ("button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
            ":not(.suggested-action):not(.destructive-action)")
     base = f"headerbar {btn}"
@@ -1856,15 +1907,15 @@ def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, vers
     first_more = [f"padding: 0 {TOOL_BUTTON_SIDE_PADDING - 1}px 0 {pad_left}px;",
                   f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - left - 1 - pad_left - (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
                   f"min-height: {height - top - bottom}px;", margin_decl,
-                  "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
+                  "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
     mid_more = [f"padding: 0 {TOOL_BUTTON_SIDE_PADDING - 1}px;",
                 f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - 2 - 2 * (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
                 f"min-height: {height - top - bottom}px;", margin_decl,
-                "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
+                "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
     last_more = [f"padding: 0 {pad_right}px 0 {TOOL_BUTTON_SIDE_PADDING - 1}px;",
                  f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - right - 1 - pad_right - (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
                  f"min-height: {height - top - bottom}px;", margin_decl,
-                 "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
+                 "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
     for look, states in looks:
         if look not in tool_button:
             continue
@@ -1966,8 +2017,13 @@ def write_joined_tool_parts(theme, theme_directory, assets_directory):
             density = image.width // logical[0]
             left, right = edges[3] * density, edges[1] * density
             plain = image.crop((left, 0, left + density, image.height))
-            first = image.copy()
-            first.paste(plain.resize((right, image.height), Image.NEAREST), (image.width - right, 0))
+            seam_first = image.copy()
+            seam_first.paste(plain.resize((right, image.height), Image.NEAREST), (image.width - right, 0))
+            seam_first.save(assets_directory / f"{stem}-seam-first{suffix}.png")
+            seam_middle = seam_first.copy()
+            seam_middle.paste(plain.resize((left, image.height), Image.NEAREST), (0, 0))
+            seam_middle.save(assets_directory / f"{stem}-seam-middle{suffix}.png")
+            first = seam_first.copy()
             if line_source is not None:
                 art = Image.open(double_density(line_source) if suffix else line_source).convert("RGBA")
                 strip = divider_column(art, density)
@@ -2185,7 +2241,7 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
             more = [f"padding: 0 {pad_right}px 0 {pad_left}px;",
                     f"color: {controls.get('text_color', '#000000')};",
                     f"min-height: {button_height - button_slice[0] - button_slice[2]}px;",
-                    "min-width: 0;", "font-weight: normal;", *extra]
+                    "min-width: 0;", "font-weight: normal;", "transition: none;", *extra]
             return stretching_rule(selector, button_asset(state), button_slice, more, trimmed_size)
 
         lines += button_rule("button:not(.flat)", "normal")

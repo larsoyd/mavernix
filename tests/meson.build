@@ -596,7 +596,11 @@ test(
     'gtk-controls',
     python,
     args: [files('test_gtk_controls.py')],
-    env: {'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session'},
+    env: {
+        'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session',
+        'GTK_MODULE': gtk_menu_module.full_path(),
+    },
+    depends: gtk_menu_module,
     timeout: 300,
 )
 test(
