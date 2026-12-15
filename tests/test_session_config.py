@@ -2724,6 +2724,64 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         # a click makes the window active, so a pressed button keeps its own look
         self.assertNotIn("desktoptoolbutton-pressed-inactive", elements)
 
+    def test_tool_bar_buttons_follow_the_unified_size_rule(self):
+        # 8 px from outer edge to content (Kvantum subtracts 1 px from PanelButtonTool margins),
+        # at least 28 px wide (Calendar's "+"), and even min_height so odd 23 px art is not rounded to 24
+        theme = self.themed_with_tool_buttons()
+        toml = theme / "theme.toml"
+        original = toml.read_text()
+        for base, slice_edges, want_pad in (("KvFlatLight", [3, 6, 4, 6], "3"), ("KvMojaveLight", [3, 5, 4, 5], "4")):
+            text = original.replace('kvantum_base = "KvFlatLight"', f'kvantum_base = "{base}"')
+            text = text.replace("slice = [3, 6, 4, 6]", f"slice = {slice_edges}")
+            toml.write_text(text)
+            _, settings = self.kvantum_output(theme)
+            parser = self.kvantum_sections(settings)
+            for section in ("PanelButtonTool", "ToolbarButton"):
+                with self.subTest(base=base, section=section):
+                    self.assertEqual(parser[section].get("text.margin"), "true")
+                    self.assertEqual(parser[section].get("text.margin.left"), want_pad)
+                    self.assertEqual(parser[section].get("text.margin.right"), want_pad)
+                    self.assertEqual(parser[section].get("text.margin.top"), "0")
+                    self.assertEqual(parser[section].get("text.margin.bottom"), "0")
+                    self.assertEqual(parser[section].get("min_width"), "28")
+                    self.assertEqual(parser[section].get("min_height"), "22")
+        # real Kvantum sizes: 32x23 for 16 px icon, 28 wide for 10 px glyph, 23 tall for text
+        output = self.home / "app-theme-qt"
+        toml.write_text(original.replace('kvantum_base = "KvFlatLight"', 'kvantum_base = "KvMojaveLight"'))
+        self.run_script("make_app_theme.py", theme, output)
+        config = self.home / "qt-cfg"
+        (config / "Kvantum").mkdir(parents=True, exist_ok=True)
+        shutil.copytree(output / "share" / "themes" / "DesktopTheme" / "Kvantum",
+                        config / "Kvantum" / "DesktopTheme", dirs_exist_ok=True)
+        (config / "Kvantum" / "kvantum.kvconfig").write_text("[General]\ntheme=DesktopTheme\n")
+        probe = """
+import sys
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import QApplication, QMainWindow, QToolButton
+app = QApplication(sys.argv)
+w = QMainWindow(); tb = w.addToolBar("t")
+b16 = QToolButton(); pm16 = QPixmap(16, 16); pm16.fill(Qt.black)
+b16.setIcon(QIcon(pm16)); tb.addWidget(b16)
+b10 = QToolButton(); pm10 = QPixmap(10, 10); pm10.fill(Qt.black)
+b10.setIcon(QIcon(pm10)); b10.setIconSize(QSize(10, 10))
+btxt = QToolButton(); btxt.setText("Show All"); tb.addWidget(btxt)
+w.show(); app.processEvents()
+for name, b in (("i16", b16), ("i10", b10), ("txt", btxt)):
+    s = b.sizeHint()
+    print(f"{name}={s.width()}x{s.height()}")
+"""
+        env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(config),
+                   XDG_RUNTIME_DIR=str(self.home / "run"), QT_QPA_PLATFORM="offscreen",
+                   QT_STYLE_OVERRIDE="kvantum", KDE_DEBUG="1", PULSE_SERVER="unix:/nonexistent")
+        (self.home / "run").mkdir(exist_ok=True)
+        ran = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        got = dict(line.split("=", 1) for line in ran.stdout.splitlines() if "=" in line)
+        self.assertEqual(got.get("i16"), "32x23", got)
+        self.assertTrue(got.get("i10", "").startswith("28x"), got)
+        self.assertTrue(got.get("txt", "").endswith("x23"), got)
+
     def themed_with_mavericks_controls(self):
         """The plain theme with a default button, stepper, combo button, scroll bar, list header and field states,
         each picture one grey so its element can be told by its colour."""

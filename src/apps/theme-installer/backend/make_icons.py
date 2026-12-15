@@ -1193,6 +1193,8 @@ def index_text(contexts_by_size, theme_name=ICON_THEME_NAME):
         f"Comment={comment}",
         FOLLOWS_COLOURS,
         f"Inherits={','.join(INHERITS)}",
+        "MainToolbarDefault=16",
+        "ToolbarDefault=16",
         f"Directories={','.join(directories)}",
     ])
     return head + "\n\n" + "\n\n".join(sections) + "\n"

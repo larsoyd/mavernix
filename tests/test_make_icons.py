@@ -639,6 +639,11 @@ class ProgramIconTests(unittest.TestCase):
                 self.assertEqual(picture.size, (size, size), f"size={size}")
             self.assertEqual({size for size, _ in written}, {16, 32, 48, 64, 128, 256, 512})
 
+    def test_index_sets_sixteen_pixel_toolbar_icons(self):
+        text = make_icons.index_text({(16, 1): {"actions"}})
+        self.assertIn("\nMainToolbarDefault=16\n", text)
+        self.assertIn("\nToolbarDefault=16\n", text)
+
 
 if __name__ == "__main__":
     unittest.main()

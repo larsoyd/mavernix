@@ -70,6 +70,9 @@ KVANTUM_FRAME_PARTS = [
 KVANTUM_TOOL_BAR_ELEMENT = "desktoptoolbar"
 # the space Kvantum leaves between tool bar buttons in qt programs
 TOOL_BUTTON_SPACING = 2
+# Mavericks tool bar buttons: 8 px from outer edge to content, at least 28 px wide (Calendar's "+")
+TOOL_BUTTON_SIDE_PADDING = 8
+TOOL_BUTTON_MIN_WIDTH = 28
 KVANTUM_TEXT_FIELD_ELEMENT = "desktopfield"
 KVANTUM_POPUP_ELEMENT = "desktoppopup"
 KVANTUM_TAB_ELEMENT = "desktoptab"
@@ -737,6 +740,10 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
                                        theme_directory / tool_button_pictures["normal_inactive"],
                                        tool_button_pictures["slice"])
         arrow_size = add_tool_button_arrows(picture, tool_button_pictures, theme_directory)
+        _, tool_height = Image.open(theme_directory / tool_button_pictures["normal"]).size
+        _, tool_right, _, tool_left = tool_button_pictures["slice"]
+        pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - tool_left)
+        pad_right = max(0, TOOL_BUTTON_SIDE_PADDING - tool_right)
         # Buttons inside a tool bar use "ToolbarButton", others
         # "PanelButtonTool"; stock themes give the first its own picture.
         for section_name in ("PanelButtonTool", "ToolbarButton"):
@@ -745,8 +752,15 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
             section.pop("frame.expandedElement", None)
             section.pop("interior.expandedElement", None)
             section["interior"] = "true"
-            for side in ("top", "bottom", "left", "right"):
-                section[f"text.margin.{side}"] = "0"
+            section["text.margin"] = "true"
+            section["text.margin.top"] = "0"
+            section["text.margin.bottom"] = "0"
+            # Kvantum's ThemeConfig subtracts 1 px from PanelButtonTool text margins for compactness
+            section["text.margin.left"] = str(pad_left + 1 if pad_left else 0)
+            section["text.margin.right"] = str(pad_right + 1 if pad_right else 0)
+            # override PanelButtonCommand's +4 increment and keep an even floor below odd art height
+            section["min_width"] = str(TOOL_BUTTON_MIN_WIDTH)
+            section["min_height"] = str(tool_height - tool_height % 2)
             for state in ("normal", "focus", "press", "toggle"):
                 section[f"text.{state}.color"] = kvantum_color(controls.get("text_color", "#000000"))
             if "label" in tool_button_pictures:
@@ -1236,9 +1250,13 @@ def tool_button_rules(tool_button, stretching_rule, picture_size):
     GTK 3 calls a tool bar button whose label the bar style hides a text button, so it took the push button art.
     Stock flat buttons outrank a plain selector, so each state is also written with the flat class.
     """
-    width, height = picture_size(tool_button["normal"])
+    _, height = picture_size(tool_button["normal"])
     top, right, bottom, left = tool_button["slice"]
-    more = ["padding: 0;", f"min-width: {width - left - right}px;", f"min-height: {height - top - bottom}px;",
+    pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - left)
+    pad_right = max(0, TOOL_BUTTON_SIDE_PADDING - right)
+    min_width = max(0, TOOL_BUTTON_MIN_WIDTH - left - right - pad_left - pad_right)
+    padding = f"0 {pad_right}px 0 {pad_left}px"
+    more = [f"padding: {padding};", f"min-width: {min_width}px;", f"min-height: {height - top - bottom}px;",
             "margin: 0;", "outline-style: none;", "-gtk-icon-shadow: none;"]
     buttons = ("toolbar toolbutton > button", "toolbar toolbutton > box > button")
     looks = (("normal", ("",)), ("normal_inactive", (":backdrop",)),
@@ -1254,7 +1272,7 @@ def tool_button_rules(tool_button, stretching_rule, picture_size):
     bar = "toolbar:not(.inline-toolbar):not(.osd)"
     padded = ", ".join(f"{bar} toolbutton {button}" for button in
                        ("button.image-button", "button.image-button.text-button", "box > button"))
-    found += [f"{padded} {{ padding: 0; }}",
+    found += [f"{padded} {{ padding: {padding}; min-width: {min_width}px; }}",
               f"{bar} > toolbutton:not(.toggle):not(.popup) > * {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}", ""]
     return found + tool_label_rules(tool_button.get("label"), buttons)
 

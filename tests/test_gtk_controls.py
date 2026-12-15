@@ -359,7 +359,7 @@ def render_states(version, folder):
     import json
     import gi
     gi.require_version("Gtk", f"{version}.0")
-    from gi.repository import GLib, Gtk
+    from gi.repository import GdkPixbuf, GLib, Gtk
 
     def settle(seconds):
         end = GLib.get_monotonic_time() + seconds * 1e6
@@ -434,6 +434,11 @@ def render_states(version, folder):
         tools.insert(Gtk.MenuToolButton(icon_name="document-open", label="Open"), -1)
         # an important item shows its label beside the icon
         tools.insert(Gtk.ToolButton(icon_name="document-save", label="Save MMMM", is_important=True), -1)
+        # a narrow 10 px glyph like Calendar's "+" gets the 28 px minimum width
+        narrow_icon = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 10, 10))
+        narrow_item = Gtk.ToolButton(icon_widget=narrow_icon, label="Add")
+        narrow_item.set_homogeneous(False)
+        tools.insert(narrow_item, -1)
     for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined,
                    *boxes.values(), *([tools] if tools else [])):
         add(widget)
@@ -464,7 +469,8 @@ def render_states(version, folder):
                          *((f"page-{name}", page) for name, page in pages.items()), *boxes.items(),
                          *(((f"tool-{index}", item.get_child() if index == 0 else item.get_child().get_children()[0])
                             for index, item in enumerate(tools.get_children()[:2])) if tools else ()),
-                         *((("labelled", tools.get_children()[2].get_child()),) if tools else ())):
+                         *((("labelled", tools.get_children()[2].get_child()),
+                            ("tool-narrow", tools.get_children()[3].get_child())) if tools else ())):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
             frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
@@ -601,12 +607,18 @@ def check_states(folder):
         drawn = colour_box(part("active", name), TOOL)
         width, height = (drawn[2] - drawn[0] + 1, drawn[3] - drawn[1] + 1) if drawn else (0, 0)
         tool, push = shown("active", name, TOOL), shown("active", name, OUTLINE)
-        expect((width, height) == (32, 23), f"tool bar button={name} drawn={width}x{height} want=32x23")
+        want_size = (28, 23) if name == "tool-narrow" else (32, 23)
+        expect((width, height) == want_size, f"tool bar button={name} drawn={width}x{height} want={want_size[0]}x{want_size[1]}")
         expect(tool > 100 and push == 0, f"tool bar button={name} tool_pixels={tool} want>100"
                                          f" push_button_outline_pixels={push} want=0")
         asleep = shown("backdrop", name, TOOL_ASLEEP)
         expect(asleep > 100, f"tool bar button={name} in an inactive window pixels={asleep} want>100")
     if "labelled" in frames:
+        # 8 px from the button's drawn right edge to the label's last column, same as icon buttons
+        drawn = colour_box(part("active", "labelled"), TOOL)
+        ink_box = colour_box(part("active", "labelled"), LABEL)
+        right_pad = (drawn[2] - ink_box[2]) if drawn and ink_box else 0
+        expect(right_pad >= 8, f"labelled tool button right_pad={right_pad} want>=8")
         # the label takes the middle of its top and bottom colours, over its light line, both per window state
         for shot, ink, line in (("active", LABEL, LABEL_LINE), ("backdrop", LABEL_ASLEEP, LABEL_LINE_ASLEEP)):
             inked, lined = shown(shot, "labelled", ink), shown(shot, "labelled", line)
