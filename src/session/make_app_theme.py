@@ -546,11 +546,6 @@ def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
             image, logical = cropped_picture(theme_directory / file_name, (x0, 0, x1, height))
             picture.add_nine_parts_of(f"button-default-{state}", image, logical, kv_slice)
         settings["PanelButtonCommand"]["focusFrame"] = "false"
-        # Mavericks buttons never cross-fade on hover and never draw a dotted focus box
-        general["animate_states"] = "false"
-        if "Focus" not in settings:
-            settings["Focus"] = {}
-        settings["Focus"]["frame"] = "false"
         if "default_pulsed" in button:
             general["default_button_pulse"] = str(button.get("pulse_ms", 1000))
 
@@ -1436,7 +1431,7 @@ def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=Non
     menu_first_pad = f"0 2px 0 {pad_left}px"
     menu_mid_pad = f"0 2px 0 {pad_side_join}px"
     common = [f"min-height: {height - top - bottom}px;", "margin: 0;", "outline-style: none;",
-              "-gtk-icon-shadow: none;", "transition: none;"]
+              "-gtk-icon-shadow: none;"]
     plain_more = [f"padding: {padding};", f"min-width: {min_width}px;"] + common
     seg_first_more = [f"padding: {seg_first_pad};", f"min-width: {seg_first_min_w}px;"] + common
     seg_mid_more = [f"padding: {seg_mid_pad};", f"min-width: {seg_mid_min_w}px;"] + common
@@ -1566,8 +1561,13 @@ def focus_ring_lines(controls, version):
     selector = ", ".join(f"{field}{focus}:not(:backdrop)" for field in fields)
     # a spin button's ring goes round its field and leaves the stepper out
     spin = f"{fields[1]}{focus}:not(:backdrop)"
-    return [f"{', '.join(fields)} {{ outline-style: none; }}", f"{selector} {{ box-shadow: {shadow}; }}",
-            f"{spin} {{ box-shadow: none; }}", f"{spin} > {inner} {{ box-shadow: {shadow}; }}", ""]
+    lines = [f"{', '.join(fields)} {{ outline-style: none; }}", f"{selector} {{ box-shadow: {shadow}; }}",
+             f"{spin} {{ box-shadow: none; }}", f"{spin} > {inner} {{ box-shadow: {shadow}; }}"]
+    if version != "gtk-3.0":
+        # GTK 4 :focus-visible matches keyboard navigation only, matching Mavericks Full Keyboard Access
+        lines.append(f"button:not(.flat):focus-visible:not(:backdrop) {{"
+                     f" outline-style: none; border-radius: 4px; box-shadow: {shadow}; }}")
+    return lines + [""]
 
 
 def search_ring_lines(height, version):
@@ -1883,7 +1883,7 @@ def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, vers
     margin_decl = "margin: 6px 0 7px 0;" if version == "gtk-3.0" else "margin: 7px 0;"
     more = [f"padding: 0 {pad_right}px 0 {pad_left}px;", f"min-width: {min_width}px;",
             f"min-height: {height - top - bottom}px;", margin_decl, "outline-style: none;",
-            "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
+            "-gtk-icon-shadow: none;", "font-weight: normal;"]
     btn = ("button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
            ":not(.suggested-action):not(.destructive-action)")
     base = f"headerbar {btn}"
@@ -1907,15 +1907,15 @@ def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, vers
     first_more = [f"padding: 0 {TOOL_BUTTON_SIDE_PADDING - 1}px 0 {pad_left}px;",
                   f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - left - 1 - pad_left - (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
                   f"min-height: {height - top - bottom}px;", margin_decl,
-                  "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
+                  "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
     mid_more = [f"padding: 0 {TOOL_BUTTON_SIDE_PADDING - 1}px;",
                 f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - 2 - 2 * (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
                 f"min-height: {height - top - bottom}px;", margin_decl,
-                "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
+                "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
     last_more = [f"padding: 0 {pad_right}px 0 {TOOL_BUTTON_SIDE_PADDING - 1}px;",
                  f"min-width: {max(0, TOOL_BUTTON_MIN_WIDTH - right - 1 - pad_right - (TOOL_BUTTON_SIDE_PADDING - 1))}px;",
                  f"min-height: {height - top - bottom}px;", margin_decl,
-                 "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;", "transition: none;"]
+                 "outline-style: none;", "-gtk-icon-shadow: none;", "font-weight: normal;"]
     for look, states in looks:
         if look not in tool_button:
             continue
@@ -2241,7 +2241,7 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
             more = [f"padding: 0 {pad_right}px 0 {pad_left}px;",
                     f"color: {controls.get('text_color', '#000000')};",
                     f"min-height: {button_height - button_slice[0] - button_slice[2]}px;",
-                    "min-width: 0;", "font-weight: normal;", "transition: none;", *extra]
+                    "min-width: 0;", "font-weight: normal;", *extra]
             return stretching_rule(selector, button_asset(state), button_slice, more, trimmed_size)
 
         lines += button_rule("button:not(.flat)", "normal")

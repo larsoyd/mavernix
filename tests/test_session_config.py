@@ -3230,11 +3230,13 @@ fill_speed = 30
                 stock = dict(elements[f"arrow-down-{state}"].attrib, id=None)
                 self.assertEqual(dict(elements[f"desktoptoolarrow-down-{state}"].attrib, id=None), stock)
 
-    def test_kvantum_disables_hover_flash_and_dotted_button_focus_frame(self):
+    def test_kvantum_keeps_state_animations_and_mavericks_focus_ring_enabled(self):
+        # hover cross-fade and button Aqua focus rings are adapted in Kvantum, never disabled in config
         _, settings = self.kvantum_output(self.themed_with_mavericks_controls())
         parser = self.kvantum_sections(settings)
-        self.assertEqual(parser["%General"].get("animate_states"), "false")
-        self.assertEqual(parser["Focus"].get("frame"), "false")
+        self.assertEqual(parser["%General"].get("animate_states"), "true")
+        self.assertEqual(parser["%General"].get("text_focus_ring"), "2")
+        self.assertNotIn("Focus", parser)
 
     def test_toolbar_down_arrow_keeps_full_seven_by_seven_charcoal_triangle(self):
         # Mavericks Finder draws a 7x5 dark charcoal triangle plus emboss, never squished to 5x3
@@ -3265,22 +3267,16 @@ fill_speed = 30
         self.assertGreaterEqual(glyph.getpixel((3, 0))[3], 220)
         self.assertGreaterEqual(glyph.getpixel((3, 2))[3], 155)
 
-    def test_gtk_buttons_disable_hover_transitions_and_menu_tool_buttons_have_no_inner_divider(self):
+    def test_gtk_menu_tool_buttons_have_no_inner_divider_and_gtk4_buttons_get_focus_ring(self):
         theme = self.themed_with_mavericks_controls()
-        output = self.home / "gtk-no-flash"
+        output = self.home / "gtk-focus-ring"
         self.run_script("make_app_theme.py", theme, output)
-        for version in ("gtk-3.0", "gtk-4.0"):
-            css = (output / "share" / "themes" / "DesktopTheme" / version / "gtk.css").read_text()
-            btn_block = re.search(r"button:not\(\.flat\)[^{]*\{[^}]*\}", css)
-            self.assertIsNotNone(btn_block, version)
-            self.assertIn("transition: none;", btn_block.group(0), version)
+        css4 = (output / "share" / "themes" / "DesktopTheme" / "gtk-4.0" / "gtk.css").read_text()
+        self.assertIn("button:not(.flat):focus-visible:not(:backdrop)", css4)
         tb_theme = self.themed_with_tool_buttons()
         tb_out = self.home / "gtk-tb-no-div"
         self.run_script("make_app_theme.py", tb_theme, tb_out)
         css3 = (tb_out / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "gtk.css").read_text()
-        tb_block = re.search(r"toolbar toolbutton > button[^{]*\{[^}]*\}", css3)
-        self.assertIsNotNone(tb_block)
-        self.assertIn("transition: none;", tb_block.group(0))
         self.assertIn("-seam-first.png", css3)
         self.assertIn("mavernix-seg-first", css3)
         self.assertIn("mavernix-seg-middle", css3)
