@@ -1549,11 +1549,15 @@ def field_box(slice_edges, height, controls):
 
 
 def focus_ring_lines(controls, version):
-    """The glow around the field being typed in, bands from the inside out, none in a window behind others."""
+    """Mavericks outer blue focus ring on active text fields and keyboard-focused controls."""
     ring = controls.get("focus_ring")
     if ring is None:
         return []
     shadow = ", ".join(f"0 0 0 {width}px {css_color(color)}" for width, color in enumerate(ring, 1))
+    btn = "button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
+    hb_btn = f"headerbar {btn}"
+    hb_linked = (f"headerbar .linked:not(.vertical) > {btn}"
+                 ":not(.suggested-action):not(.destructive-action)")
     if version == "gtk-3.0":
         fields, focus, inner = ["entry", "spinbutton:not(.vertical)"], ":focus", "entry"
     else:
@@ -1563,10 +1567,51 @@ def focus_ring_lines(controls, version):
     spin = f"{fields[1]}{focus}:not(:backdrop)"
     lines = [f"{', '.join(fields)} {{ outline-style: none; }}", f"{selector} {{ box-shadow: {shadow}; }}",
              f"{spin} {{ box-shadow: none; }}", f"{spin} > {inner} {{ box-shadow: {shadow}; }}"]
-    if version != "gtk-3.0":
+    if version == "gtk-3.0":
+        # GTK 3 only paints outline when focus-visible is true, giving non-module apps an Aqua ring
+        aqua = css_color(ring[0])
+        tb_btn = "toolbar:not(.inline-toolbar):not(.osd) toolbutton button"
+        lines += [
+            f"{btn}:focus:not(:backdrop), {tb_btn}:focus:not(:backdrop), {hb_btn}:focus:not(:backdrop),"
+            f" checkbutton:focus:not(:backdrop), radiobutton:focus:not(:backdrop), switch:focus:not(:backdrop) {{"
+            f" outline: 2px solid {aqua}; outline-offset: 0px; -gtk-outline-radius: 4px; }}",
+            # our GTK 3 module mirrors GtkWindow::focus-visible onto the window class (covers dialogs too)
+            f".mavernix-focus-visible {btn}:focus:not(:backdrop),"
+            f" .mavernix-focus-visible {tb_btn}:focus:not(:backdrop),"
+            f" .mavernix-focus-visible {hb_btn}:focus:not(:backdrop) {{"
+            f" outline-style: none; border-radius: 4px; box-shadow: {shadow}; }}",
+            f".mavernix-focus-visible {hb_linked}:focus:not(:backdrop) {{"
+            f" outline-style: none; box-shadow: {shadow}; }}",
+            ".mavernix-focus-visible checkbutton:focus:not(:backdrop),"
+            " .mavernix-focus-visible radiobutton:focus:not(:backdrop) { outline-style: none; }",
+            f".mavernix-focus-visible checkbutton:focus:not(:backdrop) check {{"
+            f" outline-style: none; border-radius: 3px; box-shadow: {shadow}; }}",
+            f".mavernix-focus-visible radiobutton:focus:not(:backdrop) radio {{"
+            f" outline-style: none; border-radius: 9999px; box-shadow: {shadow}; }}",
+            f".mavernix-focus-visible switch:focus:not(:backdrop) {{"
+            f" outline-style: none; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), {shadow}; }}",
+            f".mavernix-focus-visible switch:checked:focus:not(:backdrop) {{"
+            f" outline-style: none; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22), {shadow}; }}",
+            "switch slider { outline-style: none; }",
+        ]
+    else:
         # GTK 4 :focus-visible matches keyboard navigation only, matching Mavericks Full Keyboard Access
-        lines.append(f"button:not(.flat):focus-visible:not(:backdrop) {{"
-                     f" outline-style: none; border-radius: 4px; box-shadow: {shadow}; }}")
+        lines += [
+            f"{btn}, checkbutton, switch {{ outline-style: none; }}",
+            f"{btn}:focus-visible:not(:backdrop), {hb_btn}:focus-visible:not(:backdrop) {{"
+            f" outline-style: none; border-radius: 4px; box-shadow: {shadow}; }}",
+            f"{hb_linked}:focus-visible:not(:backdrop) {{"
+            f" outline-style: none; box-shadow: {shadow}; }}",
+            "checkbutton:focus-visible:not(:backdrop) { outline-style: none; }",
+            f"checkbutton:focus-visible:not(:backdrop) > check {{"
+            f" outline-style: none; border-radius: 3px; box-shadow: {shadow}; }}",
+            f"checkbutton:focus-visible:not(:backdrop) > radio {{"
+            f" outline-style: none; border-radius: 9999px; box-shadow: {shadow}; }}",
+            f"switch:focus-visible:not(:backdrop) {{"
+            f" outline-style: none; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), {shadow}; }}",
+            f"switch:checked:focus-visible:not(:backdrop) {{"
+            f" outline-style: none; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22), {shadow}; }}",
+        ]
     return lines + [""]
 
 
@@ -1957,14 +2002,17 @@ def switch_lines(controls):
         "}",
         f"{steady('switch:checked')} {{",
         f"  background-image: linear-gradient(to bottom, shade({accent}, 0.88), shade({accent}, 1.12));",
+        "  background-color: transparent;",
         f"  border-color: shade({accent}, 0.72);",
         "  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);",
         "}",
-        f"{steady('switch:checked:backdrop')} {{",
+        "switch:checked:backdrop, switch:checked:backdrop:hover {",
         "  background-image: linear-gradient(to bottom, #b8b8b8, #d2d2d2);",
+        "  background-color: transparent;",
         "  border-color: rgba(0, 0, 0, 0.25);",
         "}",
-        f"{steady('switch > slider')} {{",
+        "switch > slider, switch > slider:hover, switch:hover > slider,"
+        " switch:checked > slider, switch:checked:hover > slider, switch:backdrop > slider {",
         "  min-width: 16px; min-height: 16px; border-radius: 99px; margin: 0;",
         "  background-image: linear-gradient(to bottom, #ffffff, #e6e6e6);",
         "  border: 1px solid rgba(0, 0, 0, 0.32);",
@@ -2299,7 +2347,6 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
                                                text_field["normal"], text_field["slice"],
                                                field_box(text_field["slice"], picture_size(text_field["normal"])[1],
                                                          controls)))
-    lines += focus_ring_lines(controls, version)
     lines += joined_field_lines(controls, version)
 
     # [controls.tabs] is Kvantum-only: one border image per tab left gaps
@@ -2644,6 +2691,7 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
         if "button_pressed" in combo_box:
             lines += stretching_rule(f"{box}:active, {box}:checked", combo_box["button_pressed"], combo_box["slice"], more)
         lines += [f"{box} arrow {{ -gtk-icon-source: none; min-width: {picture_size(combo_box['button'])[0] - combo_box['slice'][1] - combo_box['slice'][3]}px; }}", ""]
+    lines += focus_ring_lines(controls, version)
     lines += gtk_window_buttons(theme, version)
     return "\n".join(lines) + "\n", middles
 

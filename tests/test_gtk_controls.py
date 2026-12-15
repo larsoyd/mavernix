@@ -408,6 +408,7 @@ def render_states(version, folder):
     entry = Gtk.Entry(text="MMMMMMMM")
     push = Gtk.Button(label="OK")
     check = Gtk.CheckButton(label="Check", active=True)
+    switch = Gtk.Switch(active=True, halign=Gtk.Align.START)
     stack = Gtk.Stack()
     for name in ("one", "two", "three"):
         stack.add_titled(Gtk.Label(label=name), name, name.title())
@@ -540,7 +541,7 @@ def render_states(version, folder):
         add(hbar)
         add(row4)
         extra_buttons = {"hbar-btn": hbar_btn, "btn4": btn4, "drop4": drop4}
-    for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined,
+    for widget in (entry, push, check, switch, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined,
                    *boxes.values(), *([tools] if tools else [])):
         add(widget)
     window = Gtk.Window()
@@ -564,7 +565,7 @@ def render_states(version, folder):
     entry.select_region(0, -1)
     settle(0.5)
     frames = {}
-    for name, widget in (("entry", entry), ("push", push), ("check", check), ("switcher", switcher), ("tree", tree),
+    for name, widget in (("entry", entry), ("push", push), ("check", check), ("switch", switch), ("switcher", switcher), ("tree", tree),
                          ("bar", bar), ("spinner", spinner), ("scrolled", scrolled), ("spin", spin),
                          *books.items(), ("search", search), ("after", after),
                          *((f"page-{name}", page) for name, page in pages.items()), *boxes.items(),
@@ -608,16 +609,44 @@ def render_states(version, folder):
     search.grab_focus()
     settle(0.3)
     capture("search")
+    window.set_focus_visible(False)
+    push.grab_focus()
+    settle(0.2)
+    capture("btn-mouse")
+    window.set_focus_visible(True)
+    push.grab_focus()
+    settle(0.2)
+    capture("btn-key")
+    window.set_focus_visible(True)
+    check.grab_focus()
+    settle(0.2)
+    capture("check-key")
+    switch.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+    settle(0.2)
+    capture("switch-hover")
+    switch.unset_state_flags(Gtk.StateFlags.PRELIGHT)
     window.set_state_flags(Gtk.StateFlags.BACKDROP, False)
     settle(0.5)
     capture("backdrop")
+    if version == "3":
+        dlg = Gtk.Dialog()
+        dlg.show_all()
+        settle(0.1)
+        dlg.set_focus_visible(True)
+        has_on = dlg.get_style_context().has_class("mavernix-focus-visible")
+        dlg.set_focus_visible(False)
+        has_off = dlg.get_style_context().has_class("mavernix-focus-visible")
+        dlg.destroy()
+        frames["dialog_focus_visible"] = [has_on, has_off]
+        (folder / "frames.json").write_text(json.dumps(frames))
 
 
 def check_states(folder):
     import json
+    from PIL import ImageChops
     frames = json.loads((folder / "frames.json").read_text())
     shots = {name: Image.open(folder / f"{name}.png").convert("RGBA")
-             for name in ("active", "later", "list", "search", "backdrop")}
+             for name in ("active", "later", "list", "search", "btn-mouse", "btn-key", "check-key", "switch-hover", "backdrop")}
 
     def part(shot, name, grow=0):
         x, y, width, height = frames[name]
@@ -658,6 +687,22 @@ def check_states(folder):
     ring, ring_asleep = shown("active", "entry", RING, 3), shown("backdrop", "entry", RING, 3)
     expect(ring > 2 * frames["entry"][2], f"focus ring pixels={ring} want>{2 * frames['entry'][2]}")
     expect(ring_asleep == 0, f"focus ring in an inactive window pixels={ring_asleep} want=0")
+    # keyboard focus draws the outer focus ring on buttons and the checkbox box only
+    btn_mouse_ring = shown("btn-mouse", "push", RING, 3)
+    btn_key_ring = shown("btn-key", "push", RING, 3)
+    expect(btn_mouse_ring == 0, f"button mouse focus ring pixels={btn_mouse_ring} want=0")
+    expect(btn_key_ring >= 40, f"button keyboard focus ring pixels={btn_key_ring} want>=40")
+    cx, cy, cw, ch = frames["check"]
+    check_box_ring = count_near(shots["check-key"].crop((cx - 3, cy - 3, cx + 24, cy + ch + 3)), RING)
+    check_label_ring = count_near(shots["check-key"].crop((cx + cw - 12, cy - 3, cx + cw + 3, cy + ch + 3)), RING)
+    expect(check_box_ring >= 25, f"checkbox keyboard focus ring pixels={check_box_ring} want>=25")
+    expect(check_label_ring == 0, f"checkbox label focus ring pixels={check_label_ring} want=0")
+    sw_diff = max(hi for _, hi in ImageChops.difference(
+        part("active", "switch").convert("RGB"), part("switch-hover", "switch").convert("RGB")).getextrema())
+    expect(sw_diff <= 2, f"switch hover max rgb diff={sw_diff} want<=2")
+    if "dialog_focus_visible" in frames:
+        expect(frames["dialog_focus_visible"] == [True, False],
+               f"dialog focus-visible class={frames['dialog_focus_visible']} want=[True, False]")
     # a joined button stands clear of the search field's ring, which goes round the pill
     sx, sy, sw, sh = frames["search"]
     ax, ay = frames["after"][:2]

@@ -5,6 +5,8 @@
 #define SEG_FIRST "mavernix-seg-first"
 #define SEG_MIDDLE "mavernix-seg-middle"
 #define SEG_LAST "mavernix-seg-last"
+#define FOCUS_VISIBLE "mavernix-focus-visible"
+#define FOCUS_WATCHED "mavernix-focus-watched"
 
 static void set_segment_class(GtkWidget* widget, const char* name, gboolean on)
 {
@@ -14,6 +16,28 @@ static void set_segment_class(GtkWidget* widget, const char* name, gboolean on)
         gtk_style_context_add_class(ctx, name);
     else if (!on && has)
         gtk_style_context_remove_class(ctx, name);
+}
+
+static void sync_focus_visible(GtkWindow* window)
+{
+    set_segment_class(GTK_WIDGET(window), FOCUS_VISIBLE, gtk_window_get_focus_visible(window));
+}
+
+static void on_focus_visible_notify(GObject* obj, GParamSpec* pspec, gpointer data)
+{
+    (void)pspec;
+    (void)data;
+    sync_focus_visible(GTK_WINDOW(obj));
+}
+
+static void watch_window_focus(GtkWindow* window)
+{
+    if (!g_object_get_data(G_OBJECT(window), FOCUS_WATCHED))
+    {
+        g_object_set_data(G_OBJECT(window), FOCUS_WATCHED, GINT_TO_POINTER(1));
+        g_signal_connect(window, "notify::focus-visible", G_CALLBACK(on_focus_visible_notify), NULL);
+    }
+    sync_focus_visible(window);
 }
 
 static void clear_segment(GtkWidget* widget)
@@ -79,7 +103,11 @@ static gboolean on_toolbar_or_item(GSignalInvocationHint* hint, guint n_params, 
     if (n_params < 1)
         return TRUE;
     GObject* obj = g_value_get_object(&params[0]);
-    if (GTK_IS_TOOLBAR(obj))
+    if (GTK_IS_WINDOW(obj))
+    {
+        watch_window_focus(GTK_WINDOW(obj));
+    }
+    else if (GTK_IS_TOOLBAR(obj))
     {
         update_toolbar(GTK_TOOLBAR(obj), NULL);
     }

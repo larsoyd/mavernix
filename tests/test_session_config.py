@@ -3267,20 +3267,34 @@ fill_speed = 30
         self.assertGreaterEqual(glyph.getpixel((3, 0))[3], 220)
         self.assertGreaterEqual(glyph.getpixel((3, 2))[3], 155)
 
-    def test_gtk_menu_tool_buttons_have_no_inner_divider_and_gtk4_buttons_get_focus_ring(self):
+    def test_gtk_menu_tool_buttons_have_no_inner_divider_and_focus_rings_cover_controls(self):
         theme = self.themed_with_mavericks_controls()
         output = self.home / "gtk-focus-ring"
         self.run_script("make_app_theme.py", theme, output)
+        css3 = (output / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "gtk.css").read_text()
         css4 = (output / "share" / "themes" / "DesktopTheme" / "gtk-4.0" / "gtk.css").read_text()
-        self.assertIn("button:not(.flat):focus-visible:not(:backdrop)", css4)
+        adw4 = (output / "share" / "themes" / "DesktopTheme" / "gtk-4.0" / "libadwaita.css").read_text()
+        for snippet in (".mavernix-focus-visible button:not(.titlebutton)",
+                        ".mavernix-focus-visible checkbutton:focus:not(:backdrop) check",
+                        ".mavernix-focus-visible radiobutton:focus:not(:backdrop) radio",
+                        ".mavernix-focus-visible switch:focus:not(:backdrop)",
+                        "switch:hover > slider"):
+            self.assertIn(snippet, css3)
+        for text in (css4, adw4):
+            for snippet in ("button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):focus-visible:not(:backdrop)",
+                            "checkbutton:focus-visible:not(:backdrop) > check",
+                            "checkbutton:focus-visible:not(:backdrop) > radio",
+                            "switch:focus-visible:not(:backdrop)",
+                            "switch:hover > slider"):
+                self.assertIn(snippet, text)
         tb_theme = self.themed_with_tool_buttons()
         tb_out = self.home / "gtk-tb-no-div"
         self.run_script("make_app_theme.py", tb_theme, tb_out)
-        css3 = (tb_out / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "gtk.css").read_text()
-        self.assertIn("-seam-first.png", css3)
-        self.assertIn("mavernix-seg-first", css3)
-        self.assertIn("mavernix-seg-middle", css3)
-        self.assertIn("mavernix-seg-last", css3)
+        tb_css3 = (tb_out / "share" / "themes" / "DesktopTheme" / "gtk-3.0" / "gtk.css").read_text()
+        self.assertIn("-seam-first.png", tb_css3)
+        self.assertIn("mavernix-seg-first", tb_css3)
+        self.assertIn("mavernix-seg-middle", tb_css3)
+        self.assertIn("mavernix-seg-last", tb_css3)
 
 
     def test_tabs_that_are_not_joined_have_no_line(self):
