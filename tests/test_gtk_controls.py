@@ -286,6 +286,12 @@ normal = "images/controls/pane.png"
 separator = "images/controls/divider.png"
 down = "images/controls/down-arrow.png"
 
+[controls.popup_button]
+slice = [5, 16, 7, 6]
+normal = "images/controls/popup.png"
+includes_arrows = true
+text_inset = 12
+
 [controls.tool_button.label]
 normal = ["#f00000", "#a00064"]
 normal_inactive = ["#6400c8", "#6400c8"]
@@ -361,6 +367,9 @@ def write_states_theme(folder):
         down = Image.new("RGBA", (29 * density, 17 * density), (0, 0, 0, 0))
         down.paste((40, 40, 40, 220), (16 * density, 6 * density, 23 * density, 13 * density))
         down.save(pictures / f"down-arrow{suffix}.png")
+        popup = Image.new("RGBA", (29 * density, 25 * density), (0, 0, 0, 0))
+        popup.paste(framed((24, 22), FIELD, density), (2 * density, 1 * density))
+        popup.save(pictures / f"popup{suffix}.png")
         divider = Image.new("RGBA", (24 * density, 24 * density), FIELD)
         ImageDraw.Draw(divider).rectangle((12 * density, 0, 13 * density - 1, 24 * density - 1), fill=OUTLINE)
         divider.save(pictures / f"divider{suffix}.png")
@@ -478,6 +487,22 @@ def render_states(version, folder):
         narrow_item = Gtk.ToolButton(icon_widget=narrow_icon, label="Add")
         narrow_item.set_homogeneous(False)
         tools.insert(narrow_item, -1)
+    else:
+        # GTK 4 headerbar tool button, trimmed dropdown, and compact flat button beside a normal button
+        hbar = Gtk.HeaderBar()
+        hbar_btn = Gtk.Button(icon_name="document-new")
+        hbar.pack_start(hbar_btn)
+        row4 = Gtk.Box(spacing=6, halign=Gtk.Align.START)
+        btn4 = Gtk.Button(label="Cancel")
+        flat4 = Gtk.Button(label="Flat")
+        flat4.add_css_class("flat")
+        drop4 = Gtk.DropDown.new_from_strings(["Sea Lion", "Plain"])
+        row4.append(btn4)
+        row4.append(flat4)
+        row4.append(drop4)
+        add(hbar)
+        add(row4)
+        extra_buttons = {"hbar-btn": hbar_btn, "btn4": btn4, "drop4": drop4}
     for widget in (entry, push, check, switcher, stack, tree, bar, spinner, scrolled, spin, *books.values(), joined,
                    *boxes.values(), *([tools] if tools else [])):
         add(widget)
@@ -687,6 +712,12 @@ def check_states(folder):
             inked, lined = shown(shot, "labelled", ink), shown(shot, "labelled", line)
             # the glyphs cover most of their own line
             expect(inked > 30 and lined > 8, f"tool bar label in {shot} window ink={inked} want>30 line={lined} want>8")
+    if "hbar-btn" in frames:
+        expect(frames["btn4"][3] == 22, f"gtk4 button beside flat height={frames['btn4'][3]} want=22")
+        expect(frames["drop4"][3] == 22, f"gtk4 dropdown height={frames['drop4'][3]} want=22")
+        hb_drawn = colour_box(part("active", "hbar-btn"), TOOL)
+        hb_w, hb_h = (hb_drawn[2] - hb_drawn[0] + 1, hb_drawn[3] - hb_drawn[1] + 1) if hb_drawn else (0, 0)
+        expect((hb_w, hb_h) == (32, 23), f"gtk4 headerbar tool button drawn={hb_w}x{hb_h} want=32x23")
     return failures
 
 

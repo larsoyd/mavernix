@@ -1210,7 +1210,8 @@ def gtk_window_buttons(theme, version):
     lines = []
     for name in ("close", "minimize", "maximize"):
         looks = buttons[name]
-        selectors = [f"button.titlebutton.{name}", f"windowcontrols button.{name}"]
+        selectors = [f"button.titlebutton.{name}", f"windowcontrols button.{name}",
+                     f"headerbar windowcontrols button.{name}"]
 
         def rule(suffix, declarations):
             return [", ".join(selector + suffix for selector in selectors) + " {",
@@ -1777,6 +1778,62 @@ def write_halves(theme_directory, assets_directory, file_name):
         image.crop((0, cut, image.width, image.height)).save(assets_directory / f"{stem}-lower{suffix}.png")
 
 
+def gtk4_headerbar_tool_button_rules(tool_button, stretching_rule, picture_size):
+    """GTK 4 and libadwaita header bar buttons drawn as Mavericks tool bar buttons."""
+    _, height = picture_size(tool_button["normal"])
+    top, right, bottom, left = tool_button["slice"]
+    pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - left)
+    pad_right = max(0, TOOL_BUTTON_SIDE_PADDING - right)
+    min_width = max(0, TOOL_BUTTON_MIN_WIDTH - left - right - pad_left - pad_right)
+    # 7 px vertical margin inside a 36 px headerbar gives a 23 px tall tool button
+    more = [f"padding: 0 {pad_right}px 0 {pad_left}px;", f"min-width: {min_width}px;",
+            f"min-height: {height - top - bottom}px;", "margin: 7px 0;", "outline-style: none;",
+            "-gtk-icon-shadow: none;", "font-weight: normal;"]
+    base = ("headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
+            ":not(.suggested-action):not(.destructive-action)")
+    looks = (("normal", ("",)), ("normal_inactive", (":backdrop",)),
+             ("pressed", (":active", ":hover:active", ":checked", ":hover:checked")),
+             ("disabled", (":disabled", ":backdrop:disabled")))
+    found = ["headerbar { min-height: 36px; }", ""]
+    for look, states in looks:
+        if look not in tool_button:
+            continue
+        selector = ", ".join(f"{base}{state}" for state in states)
+        found += stretching_rule(selector, tool_button[look], tool_button["slice"], more)
+    return found + tool_label_rules(tool_button.get("label"), (base,))
+
+
+def switch_lines(controls):
+    """Mavericks Aqua switch track and bevelled round slider knob."""
+    accent = css_color(controls.get("highlight_color", "#3584e4"))
+    return [
+        f"{steady('switch')} {{",
+        "  min-height: 18px; min-width: 36px; padding: 1px; border-radius: 10px;",
+        "  border: 1px solid rgba(0, 0, 0, 0.28);",
+        "  background-image: linear-gradient(to bottom, #d4d4d4, #e9e9e9);",
+        "  background-color: transparent;",
+        "  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);",
+        "  font-size: 0; color: transparent;",
+        "}",
+        f"{steady('switch:checked')} {{",
+        f"  background-image: linear-gradient(to bottom, shade({accent}, 0.88), shade({accent}, 1.12));",
+        f"  border-color: shade({accent}, 0.72);",
+        "  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);",
+        "}",
+        f"{steady('switch:checked:backdrop')} {{",
+        "  background-image: linear-gradient(to bottom, #b8b8b8, #d2d2d2);",
+        "  border-color: rgba(0, 0, 0, 0.25);",
+        "}",
+        f"{steady('switch > slider')} {{",
+        "  min-width: 16px; min-height: 16px; border-radius: 99px; margin: 0;",
+        "  background-image: linear-gradient(to bottom, #ffffff, #e6e6e6);",
+        "  border: 1px solid rgba(0, 0, 0, 0.32);",
+        "  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);",
+        "}",
+        "",
+    ]
+
+
 def write_trimmed_buttons(button, theme_directory, assets_directory):
     """Writes NAME-trim at both densities when button art carries transparent side margins."""
     x0, x1, _, _, _ = button_kvantum_layout(button, theme_directory)
@@ -1841,11 +1898,32 @@ def write_joined_tool_parts(theme, theme_directory, assets_directory):
             last.save(assets_directory / f"{stem}-join-last{suffix}.png")
 
 
+def write_trimmed_popup(popup_button, theme_directory, assets_directory):
+    """Writes NAME-trim at both densities when popup button art carries transparent outer margins."""
+    normal = Image.open(theme_directory / popup_button["normal"]).convert("RGBA")
+    pw, ph = normal.size
+    bbox = normal.getchannel("A").getbbox() or (0, 0, pw, ph)
+    if bbox == (0, 0, pw, ph):
+        return
+    x0, y0, x1, y1 = bbox
+    for file_name in dict.fromkeys(popup_button[key] for key in ("normal", "pressed", "disabled") if key in popup_button):
+        source = theme_directory / file_name
+        stem = Path(file_name).stem
+        for suffix in ("", "@2x"):
+            path = double_density(source) if suffix else source
+            image = Image.open(path).convert("RGBA")
+            density = image.width // pw
+            image.crop((x0 * density, y0 * density, x1 * density, y1 * density)).save(
+                assets_directory / f"{stem}-trim{suffix}.png")
+
+
 def write_made_pictures(theme, theme_directory, assets_directory):
     """Pictures GTK needs that the theme holds only in another form."""
     controls = theme["controls"]
     if "button" in controls:
         write_trimmed_buttons(controls["button"], theme_directory, assets_directory)
+    if "popup_button" in controls:
+        write_trimmed_popup(controls["popup_button"], theme_directory, assets_directory)
     write_joined_tool_parts(theme, theme_directory, assets_directory)
     for key in ("segments", "tabs"):
         table = controls.get(key)
@@ -1867,13 +1945,14 @@ def write_made_pictures(theme, theme_directory, assets_directory):
                 write_cropped(theme_directory, assets_directory, list_header[key])
 
 
-def gtk_css(theme, theme_directory, version):
+def gtk_css(theme, theme_directory, version, libadwaita=False):
     """The CSS for one GTK version; returns (text, middles for cut_middles())."""
     controls = theme["controls"]
     middles = []
-    lines = [
-        "/* Written by make_app_theme.py from the desktop theme. Do not edit. */",
-        (GTK_DARK_BASE_IMPORT if controls.get("dark", False) else GTK_BASE_IMPORT)[version],
+    lines = ["/* Written by make_app_theme.py from the desktop theme. Do not edit. */"]
+    if not libadwaita:
+        lines.append((GTK_DARK_BASE_IMPORT if controls.get("dark", False) else GTK_BASE_IMPORT)[version])
+    lines += [
         "",
         *csd_frame_lines(theme),
         *csd_header_bar_lines(theme),
@@ -1907,26 +1986,50 @@ def gtk_css(theme, theme_directory, version):
     # theme_bg_color / theme_fg_color, so provide them from [controls].
     if version == "gtk-4.0":
         adw_colors = []
+        root_vars = []
         if "window_color" in controls:
             tool_bar = controls.get("tool_bar")
             header_bg = tool_bar["fill"][0] if tool_bar and tool_bar.get("fill") else controls["window_color"]
+            header_bg_in = (tool_bar["fill_inactive"][0] if tool_bar and tool_bar.get("fill_inactive")
+                            else controls["window_color"])
             adw_colors.append(f"@define-color window_bg_color {controls['window_color']};")
             adw_colors.append(f"@define-color headerbar_bg_color {header_bg};")
             adw_colors.append(f"@define-color sidebar_bg_color {controls['window_color']};")
+            root_vars += [f"--window-bg-color: {controls['window_color']};",
+                          f"--dialog-bg-color: {controls['window_color']};",
+                          f"--headerbar-bg-color: {header_bg};",
+                          f"--headerbar-backdrop-color: {header_bg_in};",
+                          f"--sidebar-bg-color: {controls['window_color']};",
+                          f"--sidebar-backdrop-color: {controls['window_color']};"]
         if "text_color" in controls:
             adw_colors.append(f"@define-color window_fg_color {controls['text_color']};")
             adw_colors.append(f"@define-color view_fg_color {controls['text_color']};")
             adw_colors.append(f"@define-color headerbar_fg_color {controls['text_color']};")
             adw_colors.append(f"@define-color sidebar_fg_color {controls['text_color']};")
+            root_vars += [f"--window-fg-color: {controls['text_color']};",
+                          f"--dialog-fg-color: {controls['text_color']};",
+                          f"--view-fg-color: {controls['text_color']};",
+                          f"--card-fg-color: {controls['text_color']};",
+                          f"--headerbar-fg-color: {controls['text_color']};",
+                          f"--sidebar-fg-color: {controls['text_color']};"]
         if "base_color" in controls:
             adw_colors.append(f"@define-color view_bg_color {controls['base_color']};")
+            root_vars += [f"--view-bg-color: {controls['base_color']};",
+                          f"--card-bg-color: {controls['base_color']};"]
         if "highlight_color" in controls:
             selected_text = controls.get("highlight_text_color", "#ffffff")
             adw_colors.append(f"@define-color accent_bg_color {controls['highlight_color']};")
             adw_colors.append(f"@define-color accent_fg_color {selected_text};")
             adw_colors.append(f"@define-color accent_color {controls['highlight_color']};")
+            root_vars += [f"--accent-bg-color: {controls['highlight_color']};",
+                          f"--accent-fg-color: {selected_text};",
+                          f"--accent-color: {controls['highlight_color']};"]
         if adw_colors:
             lines += adw_colors + [""]
+        if libadwaita and root_vars:
+            lines += [":root {", *[f"  {var}" for var in root_vars], "}",
+                      "list.boxed-list { border: 1px solid rgba(0, 0, 0, 0.16); border-radius: 6px;"
+                      " box-shadow: none; }", ""]
 
     lines += text_selection_lines(controls, version)
     lines += steady_text_lines(controls)
@@ -1984,13 +2087,15 @@ def gtk_css(theme, theme_directory, version):
             more = [f"padding: 0 {pad_right}px 0 {pad_left}px;",
                     f"color: {controls.get('text_color', '#000000')};",
                     f"min-height: {button_height - button_slice[0] - button_slice[2]}px;",
-                    "min-width: 0;", *extra]
+                    "min-width: 0;", "font-weight: normal;", *extra]
             return stretching_rule(selector, button_asset(state), button_slice, more, trimmed_size)
 
         lines += button_rule("button:not(.flat)", "normal")
         lines += button_rule("button:not(.flat):active, button:not(.flat):checked", "pressed")
         lines += button_rule("button:not(.flat):disabled", "disabled")
         lines += [f"button.image-button:not(.flat) {{ padding: 0 {icon_pad}px; }}",
+                  f"button.flat {{ min-height: {button_height - button_slice[0] - button_slice[2]}px;"
+                  " padding: 2px 6px; font-weight: normal; }",
                   "button.color:not(.flat), button.circular:not(.flat), button.osd:not(.flat) {"
                   " border-image: none; border-width: 1px; border-radius: 4px;"
                   " background-image: none; background-color: transparent; padding: 2px 4px; }", ""]
@@ -2052,25 +2157,38 @@ def gtk_css(theme, theme_directory, version):
 
     popup_button = controls.get("popup_button")
     if popup_button is not None:
-        more = ["padding: 0;", f"color: {controls.get('text_color', '#000000')};"]
-        if "text_inset" in popup_button:
-            left_strip = popup_button["slice"][3]
-            more[0] = f"padding: 0 0 0 {max(0, popup_button['text_inset'] - left_strip)}px;"
-        # No taller than the text: the arrows in the picture would stretch.
-        more.append("min-height: 0;")
+        normal_popup = Image.open(theme_directory / popup_button["normal"]).convert("RGBA")
+        pw, ph = normal_popup.size
+        pbbox = normal_popup.getchannel("A").getbbox() or (0, 0, pw, ph)
+        p_trimmed = pbbox != (0, 0, pw, ph)
+        px0, py0, px1, py1 = pbbox
+        raw_top, raw_right, raw_bottom, raw_left = popup_button["slice"]
+        popup_slice = ([min(3, max(1, raw_top - py0)), max(1, raw_right - (pw - px1)),
+                        min(3, max(1, raw_bottom - (ph - py1))), max(1, raw_left - px0)]
+                       if p_trimmed else popup_button["slice"])
+        popup_size = (px1 - px0, py1 - py0) if p_trimmed else (pw, ph)
+
+        def popup_asset(state):
+            return f"{Path(popup_button[state]).stem}-trim.png" if p_trimmed else popup_button[state]
+
+        left_pad = (max(0, popup_button["text_inset"] - px0 - popup_slice[3])
+                    if "text_inset" in popup_button else 0)
+        more = [f"padding: 0 0 0 {left_pad}px;", f"color: {controls.get('text_color', '#000000')};",
+                f"min-height: {popup_size[1] - popup_slice[0] - popup_slice[2]}px;", "font-weight: normal;"]
         boxes = ["combobox button.combo", "dropdown > button:not(.flat)"]
 
         def every(state):
             return ", ".join(box + state for box in boxes)
 
-        lines += stretching_rule(every(""), popup_button["normal"], popup_button["slice"], more)
+        lines += stretching_rule(every(""), popup_asset("normal"), popup_slice, more, popup_size)
         if "pressed" in popup_button:
-            lines += stretching_rule(f"{every(':active')}, {every(':checked')}", popup_button["pressed"],
-                                     popup_button["slice"], more)
+            lines += stretching_rule(f"{every(':active')}, {every(':checked')}", popup_asset("pressed"),
+                                     popup_slice, more, popup_size)
         if "disabled" in popup_button:
-            lines += stretching_rule(every(":disabled"), popup_button["disabled"], popup_button["slice"], more)
+            lines += stretching_rule(every(":disabled"), popup_asset("disabled"), popup_slice, more, popup_size)
         if popup_button.get("includes_arrows", False):
-            lines += [f"{', '.join(box + ' arrow' for box in boxes)} {{ -gtk-icon-source: none; min-width: 0; min-height: 0; }}", ""]
+            lines += [f"{', '.join(box + ' arrow' for box in boxes)} {{ -gtk-icon-source: none; min-width: 0; min-height: 0; }}",
+                      "dropdown > button > box > stack > row { padding: 0; min-height: 0; }", ""]
 
     progress_bar = controls.get("progress_bar")
     if progress_bar is not None:
@@ -2354,10 +2472,14 @@ def gtk_css(theme, theme_directory, version):
 
     tool_button = controls.get("tool_button")
     # older imports hold tool bar settings without the pictures
-    if tool_button is not None and "normal" in tool_button and version == "gtk-3.0":
-        down_glyph = controls.get("list_header", {}).get("down")
-        lines += tool_button_rules(tool_button, stretching_rule, picture_size,
-                                   down_glyph=down_glyph, theme_directory=theme_directory)
+    if tool_button is not None and "normal" in tool_button:
+        if version == "gtk-3.0":
+            down_glyph = controls.get("list_header", {}).get("down")
+            lines += tool_button_rules(tool_button, stretching_rule, picture_size,
+                                       down_glyph=down_glyph, theme_directory=theme_directory)
+        else:
+            lines += gtk4_headerbar_tool_button_rules(tool_button, stretching_rule, picture_size)
+    lines += switch_lines(controls)
 
     slider = controls.get("slider")
     if slider is not None:
@@ -2698,6 +2820,10 @@ def write_gtk_themes(theme, theme_directory, output_directory):
         write_made_pictures(theme, theme_directory, assets_directory)
         text, middles = gtk_css(theme, theme_directory, version)
         (gtk_directory / "gtk.css").write_text(text)
+        if version == "gtk-4.0":
+            adw_text, adw_middles = gtk_css(theme, theme_directory, version, libadwaita=True)
+            (gtk_directory / "libadwaita.css").write_text(adw_text)
+            middles = middles + adw_middles
         cut_middles(assets_directory, middles)
 
 

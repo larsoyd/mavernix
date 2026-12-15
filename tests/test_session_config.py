@@ -2943,6 +2943,41 @@ down = "images/controls/down.png"
         self.assertEqual(elements["desktoptoolarrow-down-normal"].get("width"), "7")
         self.assertIn("desktoptoolarrow-down-normal-inactive", elements)
 
+    def test_gtk4_writes_libadwaita_overlay_and_mavericks_controls(self):
+        from PIL import Image
+
+        theme = self.themed_with_tool_buttons()
+        pictures = theme / "images" / "controls"
+        for suffix, density in (("", 1), ("@2x", 2)):
+            canvas = Image.new("RGBA", (29 * density, 25 * density), (0, 0, 0, 0))
+            canvas.paste((225, 225, 225, 255), (2 * density, 1 * density, 26 * density, 23 * density))
+            canvas.save(pictures / f"popup{suffix}.png")
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text() + """
+[controls.popup_button]
+slice = [5, 16, 7, 6]
+normal = "images/controls/popup.png"
+includes_arrows = true
+text_inset = 12
+""")
+        output = self.home / "app-theme-adw"
+        self.run_script("make_app_theme.py", theme, output)
+        gtk4 = output / "share" / "themes" / "DesktopTheme" / "gtk-4.0"
+        overlay = gtk4 / "libadwaita.css"
+        self.assertTrue(overlay.is_file(), "missing gtk-4.0/libadwaita.css")
+        text = overlay.read_text()
+        self.assertNotIn("@import", text)
+        self.assertIn("--window-bg-color:", text)
+        self.assertIn("--accent-bg-color:", text)
+        self.assertIn("headerbar { min-height: 36px; }", text)
+        self.assertIn("font-weight: normal;", text)
+        self.assertIn("switch > slider", text)
+        self.assertIn("headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)", text)
+        trimmed = gtk4 / "assets" / "popup-trim.png"
+        self.assertTrue(trimmed.is_file(), "popup.png transparent margins were not trimmed for GTK")
+        with Image.open(trimmed) as image:
+            self.assertEqual(image.size, (24, 22))
+
     def themed_with_mavericks_controls(self):
         """The plain theme with a default button, stepper, combo button, scroll bar, list header and field states,
         each picture one grey so its element can be told by its colour."""
@@ -5127,18 +5162,18 @@ class TestGtkDialogButtons(SessionTestCase):
     def test_a_destructive_button_is_drawn_as_a_plain_one_in_every_state_stock_colours_red(self):
         rules = self.rules({"button": self.BUTTON})
         for state in ("", ":hover", ":backdrop"):
-            body = self.body_for(rules, f"button.text-button.destructive-action{state}")
+            body = self.body_for(rules, f"button.destructive-action:not(.flat){state}")
             self.assertIn('url("assets/box.png")', body)
             self.assertIn("color: #000000;", body)
             self.assertIn("text-shadow: none;", body)
-        self.assertIn('url("assets/pressed.png")', self.body_for(rules, "button.text-button.destructive-action:active"))
+        self.assertIn('url("assets/pressed.png")', self.body_for(rules, "button.destructive-action:not(.flat):active"))
 
     def test_alert_buttons_keep_the_whole_picture_where_stock_joins_them_into_a_strip(self):
         rules = self.rules({"button": self.BUTTON})
-        box = "messagedialog.csd .dialog-action-area button.text-button"
+        box = "messagedialog.csd .dialog-action-area button:not(.flat)"
         for place in ("", ":first-child", ":last-child"):
             body = self.body_for(rules, box + place)
-            self.assertIn("padding: 0;", body)
+            self.assertIn("padding: 0 0px 0 0px;", body)
             self.assertIn("border-style: solid;", body)
         self.assertIn("margin:", self.body_for(rules, "messagedialog.csd .dialog-action-area"))
 
