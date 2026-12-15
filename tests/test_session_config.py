@@ -2782,6 +2782,167 @@ for name, b in (("i16", b16), ("i10", b10), ("txt", btxt)):
         self.assertTrue(got.get("i10", "").startswith("28x"), got)
         self.assertTrue(got.get("txt", "").endswith("x23"), got)
 
+    def test_push_buttons_have_mavericks_height_no_shadow_and_trimmed_ends(self):
+        from PIL import Image
+
+        theme = self.home / "push-check"
+        shutil.copytree(THEMES_DIR / "plain", theme)
+        pictures = theme / "images" / "controls"
+        pictures.mkdir(parents=True, exist_ok=True)
+        # 48x22 button with 6 px clear margins left and right, like Sea Lion's button-box.png
+        for name, colour in (("btn", (220, 220, 220, 255)), ("btn-def", (90, 150, 230, 255))):
+            for suffix, density in (("", 1), ("@2x", 2)):
+                canvas = Image.new("RGBA", (48 * density, 22 * density), (0, 0, 0, 0))
+                fill = Image.new("RGBA", (36 * density, 22 * density), colour)
+                canvas.paste(fill, (6 * density, 0))
+                canvas.save(pictures / f"{name}{suffix}.png")
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace('kvantum_base = "KvFlatLight"', 'kvantum_base = "KvMojaveLight"') + """
+[controls.button]
+slice = [5, 20, 5, 20]
+gtk_slice = [3, 20, 3, 20]
+normal = "images/controls/btn.png"
+pressed = "images/controls/btn.png"
+disabled = "images/controls/btn.png"
+default = "images/controls/btn-def.png"
+default_pressed = "images/controls/btn-def.png"
+""")
+        elements, settings = self.kvantum_output(theme)
+        parser = self.kvantum_sections(settings)
+        cmd = parser["PanelButtonCommand"]
+        self.assertEqual(cmd.get("text.shadow"), "false")
+        self.assertEqual(cmd.get("text.normal.inactive.color"), "#202020")
+        self.assertEqual(cmd.get("text.toggle.inactive.color"), "#202020")
+        self.assertEqual(cmd.get("frame.top"), "3")
+        self.assertEqual(cmd.get("frame.bottom"), "3")
+        self.assertEqual(cmd.get("text.margin.left"), "9")
+        self.assertEqual(cmd.get("text.margin.right"), "9")
+        self.assertEqual(cmd.get("min_width"), "0")
+        self.assertLessEqual(int(elements["button-normal-left"].get("width")), 6)
+        self.assertEqual(self.picture_grey(elements["button-normal-left"]), 220)
+        self.assertLessEqual(int(elements["button-default-normal-left"].get("width")), 6)
+
+        output = self.home / "app-theme-push"
+        self.run_script("make_app_theme.py", theme, output)
+        config = self.home / "qt-push-cfg"
+        (config / "Kvantum").mkdir(parents=True, exist_ok=True)
+        shutil.copytree(output / "share" / "themes" / "DesktopTheme" / "Kvantum",
+                        config / "Kvantum" / "DesktopTheme", dirs_exist_ok=True)
+        (config / "Kvantum" / "kvantum.kvconfig").write_text("[General]\ntheme=DesktopTheme\n")
+        probe = """
+import sys
+from PySide6.QtWidgets import QApplication, QPushButton
+app = QApplication(sys.argv)
+for name, label in (("cancel", "Cancel"), ("restore", "Restore Defaults...")):
+    b = QPushButton(label)
+    s = b.sizeHint()
+    print(f"{name}={s.width()}x{s.height()}")
+"""
+        (self.home / "run").mkdir(exist_ok=True)
+        env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(config),
+                   XDG_RUNTIME_DIR=str(self.home / "run"), QT_QPA_PLATFORM="offscreen",
+                   QT_STYLE_OVERRIDE="kvantum", KDE_DEBUG="1", PULSE_SERVER="unix:/nonexistent")
+        ran = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        got = dict(line.split("=", 1) for line in ran.stdout.splitlines() if "=" in line)
+        cw, ch = (int(v) for v in got["cancel"].split("x"))
+        _, rh = (int(v) for v in got["restore"].split("x"))
+        self.assertEqual(ch, 22, got)
+        self.assertLessEqual(cw, 90, got)
+        self.assertEqual(rh, 22, got)
+
+    def test_combo_box_matches_mavericks_height_and_no_shadow(self):
+        from PIL import Image
+
+        theme = self.home / "combo-check"
+        shutil.copytree(THEMES_DIR / "plain", theme)
+        pictures = theme / "images" / "controls"
+        pictures.mkdir(parents=True, exist_ok=True)
+        # 29x25 popup with transparent outer margins (2, 1, 26, 23), like Sea Lion's popup.png
+        for suffix, density in (("", 1), ("@2x", 2)):
+            for name, grey in (("popup", 225), ("popup-pressed", 160)):
+                canvas = Image.new("RGBA", (29 * density, 25 * density), (0, 0, 0, 0))
+                fill = Image.new("RGBA", (24 * density, 22 * density), (grey, grey, grey, 255))
+                canvas.paste(fill, (2 * density, 1 * density))
+                canvas.save(pictures / f"{name}{suffix}.png")
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace('kvantum_base = "KvFlatLight"', 'kvantum_base = "KvMojaveLight"') + """
+[controls.popup_button]
+slice = [5, 16, 7, 6]
+normal = "images/controls/popup.png"
+pressed = "images/controls/popup-pressed.png"
+includes_arrows = true
+text_inset = 12
+""")
+        elements, settings = self.kvantum_output(theme)
+        self.assertEqual(self.picture_grey(elements["desktoppopup-pressed"]), 225)
+        self.assertEqual(self.picture_grey(elements["desktoppopup-toggled"]), 160)
+        sections = self.kvantum_sections(settings)
+        combo = sections["ComboBox"]
+        self.assertEqual(sections["%General"].get("combo_focus_rect"), "false")
+        self.assertEqual(combo.get("text.shadow"), "false")
+        self.assertEqual(combo.get("text.toggle.inactive.color"), "#202020")
+        self.assertEqual(combo.get("frame.top"), "3")
+        self.assertEqual(combo.get("frame.bottom"), "3")
+        self.assertEqual(combo.get("text.margin.left"), "7")
+
+        output = self.home / "app-theme-combo"
+        self.run_script("make_app_theme.py", theme, output)
+        config = self.home / "qt-combo-cfg"
+        (config / "Kvantum").mkdir(parents=True, exist_ok=True)
+        shutil.copytree(output / "share" / "themes" / "DesktopTheme" / "Kvantum",
+                        config / "Kvantum" / "DesktopTheme", dirs_exist_ok=True)
+        (config / "Kvantum" / "kvantum.kvconfig").write_text("[General]\ntheme=DesktopTheme\n")
+        probe = """
+import sys
+from PySide6.QtWidgets import QApplication, QComboBox
+app = QApplication(sys.argv)
+cb = QComboBox(); cb.addItem("Sea Lion")
+s = cb.sizeHint()
+print(f"combo={s.width()}x{s.height()}")
+"""
+        (self.home / "run").mkdir(exist_ok=True)
+        env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(config),
+                   XDG_RUNTIME_DIR=str(self.home / "run"), QT_QPA_PLATFORM="offscreen",
+                   QT_STYLE_OVERRIDE="kvantum", KDE_DEBUG="1", PULSE_SERVER="unix:/nonexistent")
+        ran = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        got = dict(line.split("=", 1) for line in ran.stdout.splitlines() if "=" in line)
+        _, ch = (int(v) for v in got["combo"].split("x"))
+        self.assertEqual(ch, 22, got)
+
+    def test_tool_bar_buttons_carry_separators_and_mavericks_dropdown_arrow(self):
+        from PIL import Image
+
+        theme = self.themed_with_tool_buttons()
+        pictures = theme / "images" / "controls"
+        for suffix, density in (("", 1), ("@2x", 2)):
+            Image.new("RGBA", (1 * density, 20 * density), (150, 150, 150, 255)).save(
+                pictures / f"tb-sep{suffix}.png")
+            Image.new("RGBA", (1 * density, 20 * density), (210, 210, 210, 255)).save(
+                pictures / f"tb-sep-inactive{suffix}.png")
+            tri = Image.new("RGBA", (29 * density, 17 * density), (0, 0, 0, 0))
+            tri.paste((40, 40, 40, 180), (16 * density, 6 * density, 23 * density, 11 * density))
+            tri.save(pictures / f"down{suffix}.png")
+        toml = theme / "theme.toml"
+        text = re.sub(r'^back_forward_separator\s*=.*$',
+                      'back_forward_separator = { image = "images/controls/tb-sep.png" }\n'
+                      'back_forward_separator_inactive = { image = "images/controls/tb-sep-inactive.png" }',
+                      toml.read_text(), count=1, flags=re.M)
+        toml.write_text(text + """
+[controls.list_header]
+slice = [1, 1, 1, 1]
+normal = "images/controls/bezel.png"
+separator = "images/controls/tb-sep.png"
+down = "images/controls/down.png"
+""")
+        elements, _ = self.kvantum_output(theme)
+        for ending in ("", "-top", "-bottom", "-inactive", "-inactive-top", "-inactive-bottom"):
+            with self.subTest(sep=ending):
+                self.assertIn(f"desktoptoolbutton-separator{ending}", elements)
+        self.assertEqual(elements["desktoptoolarrow-down-normal"].get("width"), "7")
+        self.assertIn("desktoptoolarrow-down-normal-inactive", elements)
+
     def themed_with_mavericks_controls(self):
         """The plain theme with a default button, stepper, combo button, scroll bar, list header and field states,
         each picture one grey so its element can be told by its colour."""

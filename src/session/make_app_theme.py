@@ -245,6 +245,35 @@ class KvantumPicture:
         self.add(name, line.crop((0, top * density, width, lower_edge * density)), right, lower_edge - top)
         self.add(f"{name}-bottom", line.crop((0, lower_edge * density, width, image.size[1])), right, bottom)
 
+    def add_tool_separator(self, name, picture_path, line_path, slice_edges):
+        """Adds the 1 px vertical divider along the right edge of a grouped tool bar button."""
+        image = Image.open(double_density(picture_path)).convert("RGBA")
+        logical = Image.open(picture_path).size
+        density = image.size[0] // logical[0]
+        top, right, bottom, _ = slice_edges
+
+        width = right * density
+        line = Image.new("RGBA", (width, image.size[1]), (0, 0, 0, 0))
+        if line_path is not None:
+            art = Image.open(double_density(line_path)).convert("RGBA")
+            middle = art.size[0] // 2
+            strip = art.crop((middle, 0, middle + density, min(art.size[1], image.size[1])))
+            # inset 1 logical pixel from the top border, matching Mavericks' segmented separator
+            offset = density if strip.size[1] + density <= image.size[1] else 0
+            line.paste(strip, (width - density, offset))
+        else:
+            middle_row = image.size[1] // 2
+            rim = next(image.getpixel((x, middle_row)) for x in range(image.size[0])
+                       if image.getpixel((x, middle_row))[3] > 0)
+            rows = [y for y in range(image.size[1]) if image.getpixel((image.size[0] // 2, y))[3] > 64]
+            if rows:
+                line.paste(rim, (width - density, rows[0], width, rows[-1] + 1))
+
+        lower_edge = logical[1] - bottom
+        self.add(f"{name}-top", line.crop((0, 0, width, top * density)), right, top)
+        self.add(name, line.crop((0, top * density, width, lower_edge * density)), right, lower_edge - top)
+        self.add(f"{name}-bottom", line.crop((0, lower_edge * density, width, image.size[1])), right, bottom)
+
     def add_whole(self, name, picture_path):
         """Adds a fixed-size element: one picture, shown at its own size."""
         image = Image.open(double_density(picture_path)).convert("RGBA")
@@ -371,11 +400,11 @@ def label_shadow_keys(label):
             "text.inactive.shadow.color": label.get("shadow_inactive", label["shadow"])}
 
 
-def add_tool_button_arrows(picture, tool_button, theme_directory):
+def add_tool_button_arrows(picture, tool_button, theme_directory, down_glyph=None):
     """Adds tool buttons' own left and right arrows, dimmed when disabled or in a window behind others,
-    and the stock up and down ones under the same name. Returns the arrows' size, 0 without any."""
+    and Mavericks' downward triangle when given, else the stock up and down ones. Returns the arrows' size."""
     sides = {side: tool_button[f"{side}_arrow"] for side in ("left", "right") if f"{side}_arrow" in tool_button}
-    if not sides:
+    if not sides and down_glyph is None:
         return 0
     size = 0
     for side, art in sides.items():
@@ -384,8 +413,48 @@ def add_tool_button_arrows(picture, tool_button, theme_directory):
             picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-{state}-inactive", theme_directory / art["dimmed"])
         picture.add_whole(f"{KVANTUM_TOOL_ARROW_ELEMENT}-{side}-disabled", theme_directory / art["dimmed"])
         size = max(size, *Image.open(theme_directory / art["normal"]).size)
-    picture.copy_as(r"arrow-(up|down)-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
+    if down_glyph is not None:
+        picture.copy_as(r"arrow-up-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
+        glyph, box = glyph_of(theme_directory / down_glyph)
+        logical_w, logical_h = box[2] - box[0], box[3] - box[1]
+        dimmed = glyph.copy()
+        dimmed.putalpha(dimmed.getchannel("A").point(lambda a: round(a * 0.58)))
+        for state in ("normal", "focused", "pressed", "toggled"):
+            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-{state}", glyph, logical_w, logical_h)
+            picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-{state}-inactive", dimmed, logical_w, logical_h)
+        picture.add(f"{KVANTUM_TOOL_ARROW_ELEMENT}-down-disabled", dimmed, logical_w, logical_h)
+        size = max(size, logical_w, logical_h)
+    else:
+        picture.copy_as(r"arrow-(up|down)-.*", "arrow", KVANTUM_TOOL_ARROW_ELEMENT)
     return size
+
+
+def button_kvantum_layout(button, theme_directory):
+    """Trims transparent side margins off push button art and returns (x0, x1, slice, extra_left, extra_right)."""
+    normal = Image.open(theme_directory / button["normal"]).convert("RGBA")
+    width, _ = normal.size
+    bbox = normal.getchannel("A").getbbox()
+    x0, x1 = (bbox[0], bbox[2]) if bbox else (0, width)
+    cropped_w = x1 - x0
+    v_slice = button.get("gtk_slice", button["slice"])
+    top, bottom = v_slice[0], v_slice[2]
+    raw_left = max(1, button["slice"][3] - x0)
+    raw_right = max(1, button["slice"][1] - (width - x1))
+    # keep the rounded corner cap in frame.left/right and move inner padding to text.margin
+    cap_left = min(raw_left, 5) if cropped_w > 10 else raw_left
+    cap_right = min(raw_right, 5) if cropped_w > 10 else raw_right
+    extra_left = max(0, raw_left - cap_left)
+    extra_right = max(0, raw_right - cap_right)
+    return x0, x1, [top, cap_right, bottom, cap_left], extra_left, extra_right
+
+
+def cropped_picture(path, box):
+    """Crops `path` at double density to logical `box` (x0, y0, x1, y1), returning (image, logical_size)."""
+    logical = Image.open(path).size
+    image = Image.open(double_density(path)).convert("RGBA")
+    density = image.width // logical[0]
+    x0, y0, x1, y1 = box
+    return image.crop((x0 * density, y0 * density, x1 * density, y1 * density)), (x1 - x0, y1 - y0)
 
 
 def nothing_picture(picture, element, states):
@@ -421,14 +490,18 @@ def add_kvantum_mavericks_parts(picture, settings, controls, theme_directory):
     general = settings["%General"]
     button = controls.get("button")
     if button is not None and "default" in button:
+        x0, x1, kv_slice, _, _ = button_kvantum_layout(button, theme_directory)
+        height = Image.open(theme_directory / button["normal"]).size[1]
         # drawn over the button in every state, and with a patched kvantum per state
-        picture.add_nine_parts("button-default", theme_directory / button["default"], button["slice"])
+        image, logical = cropped_picture(theme_directory / button["default"], (x0, 0, x1, height))
+        picture.add_nine_parts_of("button-default", image, logical, kv_slice)
         looks = {"normal": "default", "focused": "default", "pressed": "default_pressed", "toggled": "default_pressed",
                  "disabled": "disabled", "normal-inactive": "default_inactive", "focused-inactive": "default_inactive",
                  "pressed-inactive": "default_pressed", "pulsed": "default_pulsed"}
         for state, key in looks.items():
             file_name = button.get(key, button["default"])
-            picture.add_nine_parts(f"button-default-{state}", theme_directory / file_name, button["slice"])
+            image, logical = cropped_picture(theme_directory / file_name, (x0, 0, x1, height))
+            picture.add_nine_parts_of(f"button-default-{state}", image, logical, kv_slice)
         settings["PanelButtonCommand"]["focusFrame"] = "false"
         if "default_pulsed" in button:
             general["default_button_pulse"] = str(button.get("pulse_ms", 1000))
@@ -677,24 +750,35 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
     button = controls.get("button")
     if button is not None:
         picture.remove(r"button-(normal|focused|pressed|toggled|disabled)(-.*)?")
+        x0, x1, kv_slice, extra_left, extra_right = button_kvantum_layout(button, theme_directory)
+        height = Image.open(theme_directory / button["normal"]).size[1]
         for kvantum_state, our_state in KVANTUM_BUTTON_STATES.items():
-            picture.add_nine_parts(f"button-{kvantum_state}", theme_directory / button[our_state], button["slice"])
+            image, logical = cropped_picture(theme_directory / button[our_state], (x0, 0, x1, height))
+            picture.add_nine_parts_of(f"button-{kvantum_state}", image, logical, kv_slice)
 
-        top, right, bottom, left = button["slice"]
+        top, right, bottom, left = kv_slice
         section = settings["PanelButtonCommand"]
         section["frame"] = "true"
         section["frame.element"] = "button"
         section["interior.element"] = "button"
+        section.pop("frame.expandedElement", None)
+        section.pop("interior.expandedElement", None)
         section["frame.top"] = str(top)
         section["frame.right"] = str(right)
         section["frame.bottom"] = str(bottom)
         section["frame.left"] = str(left)
-        # The pictures' fixed strips already are the space around the text.
-        for side in ("top", "bottom", "left", "right"):
-            section[f"text.margin.{side}"] = "0"
+        section["text.margin"] = "true"
+        section["text.margin.top"] = "0"
+        section["text.margin.bottom"] = "0"
+        section["text.margin.left"] = str(extra_left)
+        section["text.margin.right"] = str(extra_right)
+        section["text.shadow"] = "false"
+        text_color = kvantum_color(controls.get("text_color", "#000000"))
         for state in ("normal", "focus", "press", "toggle"):
-            section[f"text.{state}.color"] = kvantum_color(controls.get("text_color", "#000000"))
+            section[f"text.{state}.color"] = text_color
+            section[f"text.{state}.inactive.color"] = text_color
         section["frame.expansion"] = "0"
+        section["min_width"] = "0"
 
         # Kvantum marks the default button with bold text (the hack turns it
         # off) and a corner triangle (replaced by an empty picture).
@@ -739,7 +823,21 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
                 picture.add_nine_parts(f"{KVANTUM_TOOL_BUTTON_ELEMENT}-{kvantum_state}-inactive",
                                        theme_directory / tool_button_pictures["normal_inactive"],
                                        tool_button_pictures["slice"])
-        arrow_size = add_tool_button_arrows(picture, tool_button_pictures, theme_directory)
+        app_store = theme.get("app_store", {})
+        sep_entry = app_store.get("back_forward_separator", {})
+        sep_path = theme_directory / sep_entry["image"] if isinstance(sep_entry, dict) and "image" in sep_entry else None
+        sep_inactive_entry = app_store.get("back_forward_separator_inactive", {})
+        sep_inactive_path = (theme_directory / sep_inactive_entry["image"]
+                             if isinstance(sep_inactive_entry, dict) and "image" in sep_inactive_entry else sep_path)
+        picture.add_tool_separator(f"{KVANTUM_TOOL_BUTTON_ELEMENT}-separator",
+                                   theme_directory / tool_button_pictures["normal"], sep_path,
+                                   tool_button_pictures["slice"])
+        inactive_base = tool_button_pictures.get("normal_inactive", tool_button_pictures["normal"])
+        picture.add_tool_separator(f"{KVANTUM_TOOL_BUTTON_ELEMENT}-separator-inactive",
+                                   theme_directory / inactive_base, sep_inactive_path,
+                                   tool_button_pictures["slice"])
+        down_glyph = controls.get("list_header", {}).get("down")
+        arrow_size = add_tool_button_arrows(picture, tool_button_pictures, theme_directory, down_glyph=down_glyph)
         _, tool_height = Image.open(theme_directory / tool_button_pictures["normal"]).size
         _, tool_right, _, tool_left = tool_button_pictures["slice"]
         pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - tool_left)
@@ -843,24 +941,41 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
 
     popup_button = controls.get("popup_button")
     if popup_button is not None:
-        states = {"normal": "normal", "focused": "normal", "pressed": "pressed",
+        # kvantum uses "pressed" for a focused non-editable combo and "toggled" when open
+        states = {"normal": "normal", "focused": "normal", "pressed": "normal",
                   "toggled": "pressed", "disabled": "disabled"}
+        normal_popup = Image.open(theme_directory / popup_button["normal"]).convert("RGBA")
+        pw, ph = normal_popup.size
+        pbbox = normal_popup.getchannel("A").getbbox() or (0, 0, pw, ph)
+        px0, py0, px1, py1 = pbbox
+        raw_top, raw_right, raw_bottom, raw_left = popup_button["slice"]
+        popup_slice = [
+            min(3, max(1, raw_top - py0)),
+            max(1, raw_right - (pw - px1)),
+            min(3, max(1, raw_bottom - (ph - py1))),
+            max(1, raw_left - px0),
+        ]
         for kvantum_state, our_state in states.items():
             file_name = popup_button.get(our_state, popup_button["normal"])
-            picture.add_nine_parts(f"{KVANTUM_POPUP_ELEMENT}-{kvantum_state}",
-                                   theme_directory / file_name, popup_button["slice"])
+            image, logical = cropped_picture(theme_directory / file_name, pbbox)
+            picture.add_nine_parts_of(f"{KVANTUM_POPUP_ELEMENT}-{kvantum_state}", image, logical, popup_slice)
         section = settings["ComboBox"]
-        use_stretching_picture(section, KVANTUM_POPUP_ELEMENT, popup_button["slice"])
+        use_stretching_picture(section, KVANTUM_POPUP_ELEMENT, popup_slice)
         section.pop("frame.expandedElement", None)
         section.pop("interior.expandedElement", None)
-        # The fixed strips are the text margin unless text_inset says otherwise.
+        section["text.shadow"] = "false"
+        section["text.margin"] = "true"
         for side in ("top", "bottom", "left", "right"):
             section[f"text.margin.{side}"] = "0"
-        left_strip = popup_button["slice"][3]
         if "text_inset" in popup_button:
-            section["text.margin.left"] = str(max(0, popup_button["text_inset"] - left_strip))
+            # Kvantum subtracts 1 px from ComboBox text margins in ThemeConfig
+            inset = max(0, popup_button["text_inset"] - px0 - popup_slice[3])
+            section["text.margin.left"] = str(inset + 1 if inset else 0)
+        settings["%General"]["combo_focus_rect"] = "false"
+        text_color = kvantum_color(controls.get("text_color", "#000000"))
         for state in ("normal", "focus", "press", "toggle"):
-            section[f"text.{state}.color"] = kvantum_color(controls.get("text_color", "#000000"))
+            section[f"text.{state}.color"] = text_color
+            section[f"text.{state}.inactive.color"] = text_color
 
         if popup_button.get("includes_arrows", False):
             # The picture has the arrows; hide Kvantum's with an empty picture
