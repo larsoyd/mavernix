@@ -229,6 +229,7 @@ CAP_LEFT, CAP_RIGHT = (0, 128, 128, 255), (128, 128, 0, 255)
 TAB_HEIGHT = 24
 GROUP = (90, 30, 160, 255)
 TOOL, TOOL_ASLEEP = (30, 160, 160, 255), (160, 160, 30, 255)
+TOOL_SEP = (255, 0, 180, 255)
 LABEL, LABEL_LINE = (200, 0, 50, 255), (0, 220, 0, 255)
 LABEL_ASLEEP, LABEL_LINE_ASLEEP = (100, 0, 200, 255), (220, 220, 0, 255)
 STATES_THEME = (THEME.replace('on = { normal = "images/controls/box.png" }',
@@ -275,6 +276,15 @@ normal = "images/controls/tool.png"
 pressed = "images/controls/tool.png"
 disabled = "images/controls/tool.png"
 normal_inactive = "images/controls/tool-asleep.png"
+
+[app_store]
+back_forward_separator = { image = "images/controls/tool-sep.png" }
+
+[controls.list_header]
+slice = [1, 1, 1, 1]
+normal = "images/controls/pane.png"
+separator = "images/controls/divider.png"
+down = "images/controls/down-arrow.png"
 
 [controls.tool_button.label]
 normal = ["#f00000", "#a00064"]
@@ -324,21 +334,33 @@ def write_states_theme(folder):
     (folder / "theme.toml").write_text(STATES_THEME)
     pictures = folder / "images" / "controls"
     for density, suffix in ((1, ""), (2, "@2x")):
-        for name, size, colour in (("field", (40, 22), FIELD), ("default", (48, 22), DEFAULT),
-                                   ("default-asleep", (48, 22), DEFAULT_ASLEEP),
-                                   ("default-pulsed", (48, 22), DEFAULT_PULSED), ("segment", (34, 24), FIELD),
+        for name, size, colour in (("field", (40, 22), FIELD), ("segment", (34, 24), FIELD),
                                    ("pane", (20, 20), FIELD), ("group", (34, 34), GROUP),
                                    ("scroll-track", (15, 30), FIELD), ("scroll-track-across", (30, 15), FIELD),
                                    ("scroll-thumb", (15, 30), THUMB), ("scroll-thumb-across", (30, 15), THUMB)):
             framed(size, colour, density).save(pictures / f"{name}{suffix}.png")
+        # 6 px clear side margins on push buttons, matching Sea Lion's button-box.png
+        for name, colour in (("button", FIELD), ("default", DEFAULT),
+                             ("default-asleep", DEFAULT_ASLEEP), ("default-pulsed", DEFAULT_PULSED)):
+            canvas = Image.new("RGBA", (48 * density, 22 * density), (0, 0, 0, 0))
+            canvas.paste(framed((36, 22), colour, density), (6 * density, 0))
+            canvas.save(pictures / f"{name}{suffix}.png")
         pill = Image.new("RGBA", (40 * density, 22 * density), (0, 0, 0, 0))
         ImageDraw.Draw(pill).rounded_rectangle((0, 0, 40 * density - 1, 22 * density - 1), 11 * density, fill=FIELD,
                                                outline=OUTLINE, width=density)
         pill.save(pictures / f"search{suffix}.png")
         Image.new("RGBA", (18 * density, 18 * density), CHECK_ASLEEP).save(pictures / f"box-asleep{suffix}.png")
-        # no outline, so a push button's outline inside a tool bar button shows
+        # no outline so push-button outlines show, top strip marks outer caps
         for name, colour in (("tool", TOOL), ("tool-asleep", TOOL_ASLEEP)):
-            Image.new("RGBA", (32 * density, 23 * density), colour).save(pictures / f"{name}{suffix}.png")
+            tb_img = Image.new("RGBA", (32 * density, 23 * density), colour)
+            if name == "tool":
+                tb_img.paste(CAP_LEFT, (0, 0, 6 * density, 3 * density))
+                tb_img.paste(CAP_RIGHT, (26 * density, 0, 32 * density, 3 * density))
+            tb_img.save(pictures / f"{name}{suffix}.png")
+        Image.new("RGBA", (1 * density, 20 * density), TOOL_SEP).save(pictures / f"tool-sep{suffix}.png")
+        down = Image.new("RGBA", (29 * density, 17 * density), (0, 0, 0, 0))
+        down.paste((40, 40, 40, 220), (16 * density, 6 * density, 23 * density, 13 * density))
+        down.save(pictures / f"down-arrow{suffix}.png")
         divider = Image.new("RGBA", (24 * density, 24 * density), FIELD)
         ImageDraw.Draw(divider).rectangle((12 * density, 0, 13 * density - 1, 24 * density - 1), fill=OUTLINE)
         divider.save(pictures / f"divider{suffix}.png")
@@ -426,7 +448,24 @@ def render_states(version, folder):
             if flat:
                 boxes[name].add_css_class("flat")
     tools = None
+    extra_buttons = {}
     if version == "3":
+        # dialog buttonbox, plain icon button and flat button, as in Geany Preferences
+        row = Gtk.Box(spacing=6, halign=Gtk.Align.START)
+        bbox = Gtk.ButtonBox(orientation=Gtk.Orientation.HORIZONTAL, valign=Gtk.Align.CENTER)
+        stock_apply = Gtk.Button()
+        stock_box = Gtk.Box()
+        stock_box.add(Gtk.Label(label="Apply"))
+        stock_apply.add(stock_box)
+        bbox.add(stock_apply)
+        icon_btn = Gtk.Button(valign=Gtk.Align.CENTER)
+        icon_btn.add(Gtk.Image.new_from_icon_name("folder-open", Gtk.IconSize.BUTTON))
+        flat_btn = Gtk.Button(label="Flat", valign=Gtk.Align.CENTER)
+        flat_btn.set_relief(Gtk.ReliefStyle.NONE)
+        for widget in (bbox, icon_btn, flat_btn):
+            row.pack_start(widget, False, False, 0)
+        extra_buttons = {"stock-apply": stock_apply, "icon-btn": icon_btn, "flat-btn": flat_btn}
+        add(row)
         # geany's tool bar: a button whose label the style hides, and one with a menu arrow beside it
         tools = Gtk.Toolbar(halign=Gtk.Align.START)
         tools.set_icon_size(Gtk.IconSize.SMALL_TOOLBAR)
@@ -469,8 +508,11 @@ def render_states(version, folder):
                          *((f"page-{name}", page) for name, page in pages.items()), *boxes.items(),
                          *(((f"tool-{index}", item.get_child() if index == 0 else item.get_child().get_children()[0])
                             for index, item in enumerate(tools.get_children()[:2])) if tools else ()),
-                         *((("labelled", tools.get_children()[2].get_child()),
-                            ("tool-narrow", tools.get_children()[3].get_child())) if tools else ())):
+                         *((("tool-menu-box", tools.get_children()[1].get_child()),
+                            ("tool-menu-arrow", tools.get_children()[1].get_child().get_children()[1]),
+                            ("labelled", tools.get_children()[2].get_child()),
+                            ("tool-narrow", tools.get_children()[3].get_child())) if tools else ()),
+                         *extra_buttons.items()):
         if version == "3":
             x, y = widget.translate_coordinates(window, 0, 0)
             frames[name] = [x, y, widget.get_allocated_width(), widget.get_allocated_height()]
@@ -536,6 +578,14 @@ def check_states(folder):
            f"stepper rows up={len(ups)} down={len(downs)} want=13,14 x={column}"
            f" first_down={downs[:1]} last_up={ups[-1:]}")
     expect(frames["push"][3] == 22, f"button height={frames['push'][3]} want=22")
+    push_drawn = colour_box(part("active", "push"), OUTLINE)
+    push_w = (push_drawn[2] - push_drawn[0] + 1) if push_drawn else 0
+    expect(push_w == frames["push"][2], f"push button trimmed drawn_w={push_w} alloc_w={frames['push'][2]}")
+    if "stock-apply" in frames:
+        expect(frames["stock-apply"][3] == 22, f"stock button height={frames['stock-apply'][3]} want=22")
+        expect(shown("active", "stock-apply", OUTLINE) > 40, "stock button missing push button art")
+        expect(frames["icon-btn"][3] == 22, f"icon button height={frames['icon-btn'][3]} want=22")
+        expect(shown("active", "flat-btn", OUTLINE) == 0, "flat text button drew push button art")
     expect(shown("active", "entry", SELECTION) > 40, f"selection pixels={shown('active', 'entry', SELECTION)} want>40")
     asleep = shown("backdrop", "entry", SELECTION_ASLEEP)
     expect(asleep > 40, f"selection in an inactive window pixels={asleep} want>40")
@@ -602,7 +652,7 @@ def check_states(folder):
     flat, etched = shown("active", "frame-flat", GROUP, 2), shown("active", "frame-etched", GROUP, 2)
     expect(flat == 0, f"frame without a shadow group box pixels={flat} want=0")
     expect(etched > 100, f"frame with a shadow group box pixels={etched} want>100")
-    for name in [name for name in frames if name.startswith("tool-")]:
+    for name in [name for name in frames if name.startswith("tool-") and name not in ("tool-menu-box", "tool-menu-arrow")]:
         # gtk 3 counts a css margin inside the allocation, so the size comes from the drawn art
         drawn = colour_box(part("active", name), TOOL)
         width, height = (drawn[2] - drawn[0] + 1, drawn[3] - drawn[1] + 1) if drawn else (0, 0)
@@ -613,6 +663,19 @@ def check_states(folder):
                                          f" push_button_outline_pixels={push} want=0")
         asleep = shown("backdrop", name, TOOL_ASLEEP)
         expect(asleep > 100, f"tool bar button={name} in an inactive window pixels={asleep} want>100")
+    if "tool-menu-box" in frames:
+        # menu tool button: main half and arrow half joined into one control with a divider between them
+        m_main = frames["tool-1"]
+        m_arrow = frames["tool-menu-arrow"]
+        expect(m_main[0] + m_main[2] == m_arrow[0], f"menu tool button gap={m_arrow[0] - (m_main[0] + m_main[2])} want=0")
+        expect(m_arrow[3] == 23 and m_arrow[2] <= 20, f"menu arrow button={m_arrow[2]}x{m_arrow[3]} want<=20x23")
+        joined_img = part("active", "tool-menu-box")
+        lefts, rights = (sorted({x for y in range(3) for x in range(joined_img.width)
+                                 if near(joined_img.getpixel((x, y)), colour, 3)}) for colour in (CAP_LEFT, CAP_RIGHT))
+        expect(len(lefts) == 6 and len(rights) == 6 and lefts[-1] < rights[0],
+               f"menu tool button caps left={lefts} right={rights} want 6 each at outer ends only")
+        sep_px = shown("active", "tool-menu-box", TOOL_SEP)
+        expect(sep_px >= 15, f"menu tool button divider pixels={sep_px} want>=15")
     if "labelled" in frames:
         # 8 px from the button's drawn right edge to the label's last column, same as icon buttons
         drawn = colour_box(part("active", "labelled"), TOOL)

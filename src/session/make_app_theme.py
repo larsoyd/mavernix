@@ -1218,7 +1218,7 @@ def gtk_window_buttons(theme, version):
 
         lines += rule("", [
             f"min-width: {width}px; min-height: {height}px;",
-            "padding: 0; border: none; box-shadow: none;",
+            "padding: 0; border: none; border-image: none; box-shadow: none;",
             "background-color: transparent; color: transparent;",
             "text-shadow: none; -gtk-icon-shadow: none; transition: none;",
         ])
@@ -1359,36 +1359,64 @@ def text_selection_lines(controls, version):
             rule([":backdrop", ":backdrop" + focus], selection.get("color_inactive", selection["color"])), ""]
 
 
-def tool_button_rules(tool_button, stretching_rule, picture_size):
+def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=None, theme_directory=None):
     """Tool bar buttons drawn as the tool bar art Qt programs get, one picture per state.
 
     GTK 3 calls a tool bar button whose label the bar style hides a text button, so it took the push button art.
-    Stock flat buttons outrank a plain selector, so each state is also written with the flat class.
+    Menu tool buttons join their main button and dropdown arrow into one segmented control.
     """
     _, height = picture_size(tool_button["normal"])
     top, right, bottom, left = tool_button["slice"]
     pad_left = max(0, TOOL_BUTTON_SIDE_PADDING - left)
     pad_right = max(0, TOOL_BUTTON_SIDE_PADDING - right)
+    pad_right_join = max(0, TOOL_BUTTON_SIDE_PADDING - 1)
     min_width = max(0, TOOL_BUTTON_MIN_WIDTH - left - right - pad_left - pad_right)
     padding = f"0 {pad_right}px 0 {pad_left}px"
-    more = [f"padding: {padding};", f"min-width: {min_width}px;", f"min-height: {height - top - bottom}px;",
-            "margin: 0;", "outline-style: none;", "-gtk-icon-shadow: none;"]
-    buttons = ("toolbar toolbutton > button", "toolbar toolbutton > box > button")
+    join_first_padding = f"0 {pad_right_join}px 0 {pad_left}px"
+    common = [f"min-height: {height - top - bottom}px;", "margin: 0;", "outline-style: none;", "-gtk-icon-shadow: none;"]
+    plain_more = [f"padding: {padding};", f"min-width: {min_width}px;"] + common
+    first_more = [f"padding: {join_first_padding};", "min-width: 0;"] + common
+    last_more = ["padding: 0;", "min-width: 0;"] + common
     looks = (("normal", ("",)), ("normal_inactive", (":backdrop",)),
              ("pressed", (":active", ":hover:active", ":checked", ":hover:checked")),
              ("disabled", (":disabled", ":backdrop:disabled")))
     found = []
     for look, states in looks:
-        if look in tool_button:
-            selector = ", ".join(f"{button}{flat}{state}" for button in buttons for flat in ("", ".flat")
-                                 for state in states)
-            found += stretching_rule(selector, tool_button[look], tool_button["slice"], more)
+        if look not in tool_button:
+            continue
+        size = picture_size(tool_button[look])
+        plain_sel = ", ".join(f"toolbar toolbutton > button{flat}{state}"
+                              for flat in (":not(.flat)", ".flat") for state in states)
+        found += stretching_rule(plain_sel, tool_button[look], tool_button["slice"], plain_more, size)
+        first_sel = ", ".join(f"toolbar toolbutton > box > button{flat}:first-child{state}"
+                              for flat in (":not(.flat)", ".flat") for state in states)
+        found += stretching_rule(first_sel, joined_name(tool_button[look], "first"),
+                                 [top, 1, bottom, left], first_more, size)
+        last_sel = ", ".join(f"toolbar toolbutton > box > button{flat}:last-child{state}"
+                             for flat in (":not(.flat)", ".flat") for state in states)
+        found += stretching_rule(last_sel, joined_name(tool_button[look], "last"),
+                                 [top, right, bottom, 1], last_more, size)
     # stock pads image buttons and spaces tool items with selectors that outrank the ones above
     bar = "toolbar:not(.inline-toolbar):not(.osd)"
-    padded = ", ".join(f"{bar} toolbutton {button}" for button in
-                       ("button.image-button", "button.image-button.text-button", "box > button"))
+    padded = ", ".join(f"{bar} toolbutton > {button}" for button in
+                       ("button.image-button", "button.image-button.text-button"))
     found += [f"{padded} {{ padding: {padding}; min-width: {min_width}px; }}",
-              f"{bar} > toolbutton:not(.toggle):not(.popup) > * {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}", ""]
+              f"{bar} toolbutton box > button:first-child {{ padding: {join_first_padding}; min-width: 0; }}",
+              f"{bar} toolbutton box > button:last-child {{ padding: 0; min-width: 0; }}",
+              f"{bar} > toolbutton:not(.toggle):not(.popup) > * {{ margin: 0 {TOOL_BUTTON_SPACING}px 0 0; }}"]
+    if down_glyph is not None and theme_directory is not None:
+        glyph = f"{Path(down_glyph).stem}-glyph.png"
+        box = Image.open(theme_directory / down_glyph).convert("RGBA").getchannel("A").getbbox()
+        gw, gh = (box[2] - box[0], box[3] - box[1]) if box else (7, 7)
+        found += [f"toolbar toolbutton > box > button:last-child image {{ color: transparent;"
+                  f" background: {gtk_picture('gtk-3.0', glyph)} center / {gw}px {gh}px no-repeat;"
+                  " margin: 0 -2px 0 -4px; }",
+                  "toolbar toolbutton > box > button:last-child:backdrop image,"
+                  " toolbar toolbutton > box > button:last-child:disabled image { opacity: 0.58; }"]
+    else:
+        found.append("toolbar toolbutton > box > button:last-child image { margin: 0 -2px 0 -4px; }")
+    found.append("")
+    buttons = ("toolbar toolbutton > button", "toolbar toolbutton > box > button")
     return found + tool_label_rules(tool_button.get("label"), buttons)
 
 
@@ -1463,7 +1491,9 @@ def joined_field_lines(controls, version):
     # the button keeps the stock corner on the side that faced the field
     lines = [f"{row} entry:dir(ltr):not(:last-child) {{ margin-right: {len(ring) + 3}px; }}",
              f"{steady(f'{row} entry + button:dir(ltr):not(:first-child)')}"
-             " { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }"]
+             " { border-image: none; border-width: 1px; border-color: @borders; border-radius: 5px;"
+             " background-image: linear-gradient(to bottom, #f6f6f6, #e8e8e8);"
+             " min-height: 16px; padding: 2px 6px; }"]
     if version == "gtk-3.0":
         # gtk 3 paints the focused field's edge onto its neighbour in the selection blue
         focused = f"{row} entry:focus + button"
@@ -1500,8 +1530,8 @@ def stepper_lines(stepper, text_field, version, stepper_size, field_height, fiel
         selector = ", ".join(f"{spin} > button{kind}.{button}{flat}{state}" for state in states)
         size = upper if button == "up" else height - upper
         return [f"{selector} {{ background: {half(picture, button)} center {'top' if button == 'up' else 'bottom'}"
-                f" / {width}px {size}px no-repeat; border: none; border-radius: 0; box-shadow: none; outline-style: none;"
-                " padding: 0; color: transparent; -gtk-icon-source: none; }"]
+                f" / {width}px {size}px no-repeat; border: none; border-image: none; border-radius: 0; box-shadow: none;"
+                " outline-style: none; padding: 0; color: transparent; -gtk-icon-source: none; }"]
 
     # the down button sits under the up one, which is pulled back over it
     lines += [f"{spin} > button{kind}.down{flat} {{ min-width: {width}px; min-height: {down_height}px;"
@@ -1568,13 +1598,14 @@ def slider_extra_lines(slider, version, stretching_rule, picture_size):
     return lines
 
 
-def default_pulse_lines(button, slice_edges, version, default, middles):
+def default_pulse_lines(button, slice_edges, version, default, middles, picture_name=None):
     """The default button fading to its deeper blue and back while its window is in front."""
     top, right, bottom, left = slice_edges
-    middles.append((Path(button["default_pulsed"]).name, slice_edges))
+    name_of = picture_name or (lambda state: Path(button[state]).name)
+    middles.append((name_of("default_pulsed"), slice_edges))
 
     def look(state):
-        name = Path(button[state]).name
+        name = name_of(state)
         return (f"border-image: {gtk_picture(version, name)} {top} {right} {bottom} {left} fill"
                 f" / {top}px {right}px {bottom}px {left}px stretch;"
                 f" background-image: {gtk_picture(version, middle_name(name))};")
@@ -1746,8 +1777,76 @@ def write_halves(theme_directory, assets_directory, file_name):
         image.crop((0, cut, image.width, image.height)).save(assets_directory / f"{stem}-lower{suffix}.png")
 
 
-def write_made_pictures(controls, theme_directory, assets_directory):
+def write_trimmed_buttons(button, theme_directory, assets_directory):
+    """Writes NAME-trim at both densities when button art carries transparent side margins."""
+    x0, x1, _, _, _ = button_kvantum_layout(button, theme_directory)
+    width, height = Image.open(theme_directory / button["normal"]).size
+    if x0 == 0 and x1 == width:
+        return
+    keys = ("normal", "pressed", "disabled", "default", "default_pressed", "default_inactive", "default_pulsed")
+    for file_name in dict.fromkeys(button[key] for key in keys if key in button):
+        source = theme_directory / file_name
+        stem = Path(file_name).stem
+        for suffix in ("", "@2x"):
+            path = double_density(source) if suffix else source
+            image = Image.open(path).convert("RGBA")
+            density = image.width // width
+            image.crop((x0 * density, 0, x1 * density, height * density)).save(
+                assets_directory / f"{stem}-trim{suffix}.png")
+
+
+def write_joined_tool_parts(theme, theme_directory, assets_directory):
+    """Writes joined left/right halves of tool bar button art with a 1 px divider between them."""
+    tool_button = theme["controls"].get("tool_button")
+    if tool_button is None or "normal" not in tool_button:
+        return
+    app_store = theme.get("app_store", {})
+    sep_entry = app_store.get("back_forward_separator", {})
+    sep_path = theme_directory / sep_entry["image"] if isinstance(sep_entry, dict) and "image" in sep_entry else None
+    sep_inactive_entry = app_store.get("back_forward_separator_inactive", {})
+    sep_inactive_path = (theme_directory / sep_inactive_entry["image"]
+                         if isinstance(sep_inactive_entry, dict) and "image" in sep_inactive_entry else sep_path)
+    edges = tool_button["slice"]
+    for key in ("normal", "normal_inactive", "pressed", "disabled"):
+        if key not in tool_button:
+            continue
+        source = theme_directory / tool_button[key]
+        stem = Path(tool_button[key]).stem
+        line_source = sep_inactive_path if key == "normal_inactive" else sep_path
+        logical = Image.open(source).size
+        for suffix in ("", "@2x"):
+            path = double_density(source) if suffix else source
+            image = Image.open(path).convert("RGBA")
+            density = image.width // logical[0]
+            left, right = edges[3] * density, edges[1] * density
+            plain = image.crop((left, 0, left + density, image.height))
+            first = image.copy()
+            first.paste(plain.resize((right, image.height), Image.NEAREST), (image.width - right, 0))
+            if line_source is not None:
+                art = Image.open(double_density(line_source) if suffix else line_source).convert("RGBA")
+                strip = divider_column(art, density)
+                strip = strip.crop((0, 0, density, min(strip.height, image.height)))
+                offset = density if strip.height + density <= image.height else 0
+                first.paste(strip, (image.width - density, offset))
+            else:
+                middle_row = image.height // 2
+                rim = next(image.getpixel((x, middle_row)) for x in range(image.width)
+                           if image.getpixel((x, middle_row))[3] > 0)
+                rows = [y for y in range(image.height) if image.getpixel((image.width // 2, y))[3] > 64]
+                if rows:
+                    first.paste(rim, (image.width - density, rows[0], image.width, rows[-1] + 1))
+            first.save(assets_directory / f"{stem}-join-first{suffix}.png")
+            last = image.copy()
+            last.paste(plain.resize((left, image.height), Image.NEAREST), (0, 0))
+            last.save(assets_directory / f"{stem}-join-last{suffix}.png")
+
+
+def write_made_pictures(theme, theme_directory, assets_directory):
     """Pictures GTK needs that the theme holds only in another form."""
+    controls = theme["controls"]
+    if "button" in controls:
+        write_trimmed_buttons(controls["button"], theme_directory, assets_directory)
+    write_joined_tool_parts(theme, theme_directory, assets_directory)
     for key in ("segments", "tabs"):
         table = controls.get(key)
         if table is None or "separator" not in table:
@@ -1866,6 +1965,63 @@ def gtk_css(theme, theme_directory, version):
     def picture_size(file_name):
         return Image.open(theme_directory / file_name).size
 
+    button = controls.get("button")
+    if button is not None:
+        # trim clear outer margins and put the button's inner padding in CSS, before specialized controls
+        x0, x1, trim_slice, extra_left, extra_right = button_kvantum_layout(button, theme_directory)
+        orig_w, button_height = picture_size(button["normal"])
+        trimmed = x0 > 0 or x1 < orig_w
+        button_slice = trim_slice if trimmed else button.get("gtk_slice", button["slice"])
+        trimmed_size = (x1 - x0, button_height) if trimmed else (orig_w, button_height)
+        pad_left = max(0, extra_left - 1) if trimmed else 0
+        pad_right = max(0, extra_right - 1) if trimmed else 0
+        icon_pad = min(4, pad_left)
+
+        def button_asset(state):
+            return f"{Path(button[state]).stem}-trim.png" if trimmed else button[state]
+
+        def button_rule(selector, state, extra=()):
+            more = [f"padding: 0 {pad_right}px 0 {pad_left}px;",
+                    f"color: {controls.get('text_color', '#000000')};",
+                    f"min-height: {button_height - button_slice[0] - button_slice[2]}px;",
+                    "min-width: 0;", *extra]
+            return stretching_rule(selector, button_asset(state), button_slice, more, trimmed_size)
+
+        lines += button_rule("button:not(.flat)", "normal")
+        lines += button_rule("button:not(.flat):active, button:not(.flat):checked", "pressed")
+        lines += button_rule("button:not(.flat):disabled", "disabled")
+        lines += [f"button.image-button:not(.flat) {{ padding: 0 {icon_pad}px; }}",
+                  "button.color:not(.flat), button.circular:not(.flat), button.osd:not(.flat) {"
+                  " border-image: none; border-width: 1px; border-radius: 4px;"
+                  " background-image: none; background-color: transparent; padding: 2px 4px; }", ""]
+        if version == "gtk-3.0":
+            # GtkButtonBox defaults to 27 px tall buttons and Adwaita headerbars stretch buttons to 34 px
+            lines += [f"buttonbox {{ -GtkButtonBox-child-min-height: {button_height}; -GtkButtonBox-child-min-width: 69; }}",
+                      f"headerbar {{ min-height: {button_height + 12}px; }}",
+                      f"headerbar button:not(.titlebutton):not(.flat) {{ min-height: {button_height - button_slice[0] - button_slice[2]}px;"
+                      f" padding: 0 {icon_pad + 2}px; }}", ""]
+        default = "button.suggested-action:not(.flat), button.default:not(.flat)"
+        lines += button_rule(default, "default")
+        lines += button_rule("button.suggested-action:not(.flat):active, button.default:not(.flat):active",
+                             "default_pressed")
+        # stock paints these red in rules that outrank the plain button's
+        warning = "button.destructive-action:not(.flat)"
+        lines += button_rule(warning, "normal", ["text-shadow: none;"])
+        lines += button_rule(f"{warning}:active", "pressed")
+        if "default_inactive" in button:
+            backdrop = ", ".join(f"{part}{state}" for part in default.split(", ")
+                                 for state in (":backdrop", ":backdrop:hover"))
+            lines += button_rule(backdrop, "default_inactive")
+        if "default_pulsed" in button:
+            lines += default_pulse_lines(button, button_slice, version, default, middles, button_asset)
+        # stock joins an alert's buttons into one strip, which cuts the pictures
+        alert = "messagedialog.csd .dialog-action-area"
+        lines += [f"{alert} {{ margin: 0 12px 12px 12px; }}",
+                  f"{alert} button:not(.flat), {alert} button:not(.flat):first-child,"
+                  f" {alert} button:not(.flat):last-child {{",
+                  f"  padding: 0 {pad_right}px 0 {pad_left}px; border-style: solid; margin: 0 4px;",
+                  "}", ""]
+
     text_field = controls.get("text_field")
     if text_field is not None:
         more = field_box(text_field["slice"], picture_size(text_field["normal"])[1], controls)
@@ -1902,7 +2058,7 @@ def gtk_css(theme, theme_directory, version):
             more[0] = f"padding: 0 0 0 {max(0, popup_button['text_inset'] - left_strip)}px;"
         # No taller than the text: the arrows in the picture would stretch.
         more.append("min-height: 0;")
-        boxes = ["combobox button.combo", "dropdown > button"]
+        boxes = ["combobox button.combo", "dropdown > button:not(.flat)"]
 
         def every(state):
             return ", ".join(box + state for box in boxes)
@@ -2021,45 +2177,6 @@ def gtk_css(theme, theme_directory, version):
             color = selected_item.get("unfocused_text_color", controls.get("text_color", "#000000"))
             lines += [f"{asleep} {{ background-image: none; background-color: {selected_item['unfocused']};"
                       f" box-shadow: none; color: {color}; }}", ""]
-
-    button = controls.get("button")
-    if button is not None:
-        # gtk grows the box by the whole strips around the label, so it gets thinner ones
-        button_slice = button.get("gtk_slice", button["slice"])
-        button_height = picture_size(button["normal"])[1]
-
-        def button_rule(selector, state):
-            more = ["padding: 0;", f"color: {controls.get('text_color', '#000000')};",
-                    f"min-height: {button_height - button_slice[0] - button_slice[2]}px;"]
-            return stretching_rule(selector, button[state], button_slice, more)
-
-        # Only plain text buttons; those inside other controls keep stock.
-        lines += button_rule("button.text-button", "normal")
-        lines += button_rule("button.text-button:active, button.text-button:checked", "pressed")
-        lines += button_rule("button.text-button:disabled", "disabled")
-        lines += button_rule("button.text-button.suggested-action, button.text-button.default", "default")
-        lines += button_rule("button.text-button.suggested-action:active, button.text-button.default:active",
-            "default_pressed")
-        # stock paints these red in rules that outrank the plain button's
-        warning = "button.text-button.destructive-action"
-        lines += stretching_rule(warning, button["normal"], button_slice,
-                                 ["padding: 0;", f"color: {controls.get('text_color', '#000000')};", "text-shadow: none;",
-                                  f"min-height: {button_height - button_slice[0] - button_slice[2]}px;"])
-        lines += button_rule(f"{warning}:active", "pressed")
-        default = "button.text-button.suggested-action, button.text-button.default"
-        if "default_inactive" in button:
-            backdrop = ", ".join(f"{part}{state}" for part in default.split(", ")
-                                 for state in (":backdrop", ":backdrop:hover"))
-            lines += button_rule(backdrop, "default_inactive")
-        if "default_pulsed" in button:
-            lines += default_pulse_lines(button, button_slice, version, default, middles)
-        # stock joins an alert's buttons into one strip, which cuts the pictures
-        alert = "messagedialog.csd .dialog-action-area"
-        lines += [f"{alert} {{ margin: 0 12px 12px 12px; }}",
-                  f"{alert} button.text-button, {alert} button.text-button:first-child, {alert} button.text-button:last-child {{",
-                  "  padding: 0; border-style: solid; margin: 0 4px;",
-                  "}"]
-        lines.append("")
 
     # GTK 3 calls the boxes "check" and "radio"; GTK 4 kept the names.
     for kind, node in (("checkbox", "check"), ("radio", "radio")):
@@ -2238,7 +2355,9 @@ def gtk_css(theme, theme_directory, version):
     tool_button = controls.get("tool_button")
     # older imports hold tool bar settings without the pictures
     if tool_button is not None and "normal" in tool_button and version == "gtk-3.0":
-        lines += tool_button_rules(tool_button, stretching_rule, picture_size)
+        down_glyph = controls.get("list_header", {}).get("down")
+        lines += tool_button_rules(tool_button, stretching_rule, picture_size,
+                                   down_glyph=down_glyph, theme_directory=theme_directory)
 
     slider = controls.get("slider")
     if slider is not None:
@@ -2576,7 +2695,7 @@ def write_gtk_themes(theme, theme_directory, output_directory):
                 shutil.copyfile(picture, assets_directory / picture.name)
 
         copy_gtk_window_buttons(theme, theme_directory, assets_directory)
-        write_made_pictures(theme["controls"], theme_directory, assets_directory)
+        write_made_pictures(theme, theme_directory, assets_directory)
         text, middles = gtk_css(theme, theme_directory, version)
         (gtk_directory / "gtk.css").write_text(text)
         cut_middles(assets_directory, middles)
