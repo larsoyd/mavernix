@@ -48,6 +48,11 @@ focus_ring = ["#79abdc", "#a0c1e2", "#c6d7e7"]
                                # optional: one-pixel rings round the field being typed in, from its edge
                                #   outwards; none in a window in the background
 dims_inactive_text = false     # optional: false keeps labels their colour in a window in the background
+label_smoothing = "plain"      # optional: "subpixel" builds the labels of buttons, tabs, menus and the like as
+                               #   title_smoothing builds a window's title: stems grown a little, spread over
+                               #   the screen's subpixels and mixed in gamma 2 with the control (Qt only)
+disabled_text_color = "#808080"    # optional: the label of a control that is switched off, in place of a
+                                   #   faded text_color
 
 [controls.tool_bar]            # optional: the bar of buttons under a window's title, drawn from colours
 fill = ["#e8e8e8", "#d8d8d8"]  # one colour, or two running from top to bottom
@@ -99,6 +104,9 @@ selected = "images/controls/tab-selected.png"
 selected_pressed = "images/controls/tab-selected-pressed.png"
 disabled = "images/controls/tab-disabled.png"
 selected_text_color = "#ffffff"                            # optional
+selected_text_shadow = "#0000004d"                         # optional: a copy of the selected tab's name one pixel lower
+selected_text_grown = true     # optional: false leaves the selected tab's name its own stems under
+                               #   label_smoothing, as light letters on a dark tab look heavy when grown
 joined = false                 # optional: tabs make one control, a thin line between them
 separator = "images/controls/tab-separator.png"            # optional: a picture of a tab with the line in its middle column
 selected_separator = "images/controls/tab-selected-separator.png"  # optional: the same beside the selected tab

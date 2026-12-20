@@ -75,6 +75,16 @@ title_shadow_color_inactive = "#ffffff4d"
 TITLE_SMOOTHING_LINES = """title_smoothing = "subpixel"
 """
 
+# control labels are built the same way, and 10.9.5 greys a disabled one to a solid mid grey
+CONTROL_LABEL_LINES = """label_smoothing = "subpixel"
+disabled_text_color = "#808080"
+"""
+
+# the selected tab's white label keeps its own stems over a black copy at 0.3 one pixel lower
+TAB_LABEL_LINES = """selected_text_shadow = "#0000004d"
+selected_text_grown = false
+"""
+
 # The system's interface face in LucidaGrande.ttc.
 TITLE_FONT_FAMILY = "Lucida Grande"
 
@@ -2399,7 +2409,7 @@ highlight_text_color = "#ffffff"
 text_selection = {{ color = "#b5d5ff", text_color = "#000000", color_inactive = "#d4d4d4" }}
 focus_ring = ["#79abdc", "#a0c1e2", "#c6d7e7"]
 dims_inactive_text = false
-
+{CONTROL_LABEL_LINES}
 [controls.tool_bar]
 fill = ["#d1d1d1", "#b0b0b0"]
 bottom_line = "#696969"
@@ -2460,7 +2470,7 @@ selected = "images/controls/tab-selected.png"
 selected_pressed = "images/controls/tab-selected-pressed.png"
 disabled = "images/controls/tab-disabled.png"
 selected_text_color = "#ffffff"
-joined = true
+{TAB_LABEL_LINES}joined = true
 separator = "images/controls/tab-separator.png"
 selected_separator = "images/controls/tab-selected-separator.png"
 label_padding = 9

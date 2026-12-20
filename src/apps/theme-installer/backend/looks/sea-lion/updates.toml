@@ -1195,3 +1195,19 @@ revision = 56
 import_brings = [
     "Mail, Preview, Font Book, Notes and iCal from the App Store get Mavericks' own pictures, and every app from it gets Apple's icon.",
 ]
+
+# Labels of buttons, pop-ups, tabs, check boxes and menus are built as the
+# titles are: grown a little, filtered across the subpixels and mixed in
+# gamma 2. A disabled label is a solid mid grey, and the selected tab's white
+# label keeps its own stems over a soft black copy one pixel lower.
+[[update]]
+revision = 57
+themes = ["sea-lion"]
+
+[update.settings.controls]
+label_smoothing = "subpixel"
+disabled_text_color = "#808080"
+
+[update.settings."controls.tabs"]
+selected_text_shadow = "#0000004d"
+selected_text_grown = false

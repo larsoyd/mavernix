@@ -759,6 +759,11 @@ def change_controls(theme, prokit):
     theme.set("controls.tabs", "slice", str(TAB_SLICE), note + " The pane under them stays the light theme's see-through darkening.")
     for key in ("separator", "selected_separator"):
         theme.remove("controls.tabs", key, "pictures of the light tabs, the dark ones have a line of their own colour.")
+    grown = "letters grown for dark text on a light control, light ones on dark stay the toolkit's."
+    for key in ("label_smoothing", "disabled_text_color"):
+        theme.remove("controls", key, grown)
+    for key in ("selected_text_shadow", "selected_text_grown"):
+        theme.remove("controls.tabs", key, grown)
     theme.set("controls.slider", "track_slice", str(SLIDER_TRACK_SLICE), note)
     theme.set("controls.progress_bar", "track_slice", str(PROGRESS_TRACK_SLICE), note)
     # ProKit has no tool bar button ("tbsegments" in the light theme); its lone

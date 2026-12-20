@@ -85,6 +85,8 @@ KVANTUM_DISCLOSURE_ELEMENT = "desktopdisclosure"
 KVANTUM_GROUP_BOX_ELEMENT = "desktopgroup"
 KVANTUM_COMBO_BUTTON_ELEMENT = "desktopcombobutton"
 
+KVANTUM_SECTIONS_WITHOUT_LABELS = ("%General", "GeneralColors", "Hacks")
+
 # kvantum label states to the tool button label's own, each a top and bottom
 # colour, with _inactive for a window behind others
 KVANTUM_LABEL_STATES = {
@@ -116,6 +118,14 @@ KVANTUM_INDICATOR_STATES = {
 
 def fail(message):
     sys.exit(f"make_app_theme: {message}")
+
+
+def smooth_labels(controls):
+    """Whether the theme wants labels made the way its window titles are."""
+    value = controls.get("label_smoothing", "plain")
+    if value not in ("plain", "subpixel"):
+        fail(f'label_smoothing is "{value}" in the theme\'s [controls] table, where it can be "plain" or "subpixel"')
+    return value == "subpixel"
 
 
 def double_density(path):
@@ -779,6 +789,8 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
         for key in ("text.color", "window.text.color", "button.text.color",
                     "inactive.text.color", "inactive.window.text.color"):
             colors[key] = text_color
+    if "disabled_text_color" in controls:
+        colors["disabled.text.color"] = kvantum_color(controls["disabled_text_color"])
     if "base_color" in controls:
         base_color = kvantum_color(controls["base_color"])
         colors["base.color"] = base_color
@@ -969,6 +981,12 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
             section[f"text.{state}.color"] = text_color
         section["text.toggle.color"] = kvantum_color(tabs.get("selected_text_color", controls.get("text_color", "#000000")))
         section["text.bold"] = "false"
+        # kvantum drops a shadow close to the label's colour, so only the selected tab shows it
+        section["text.shadow"] = "false"
+        if "selected_text_shadow" in tabs:
+            section.update(label_shadow_keys({"shadow": tabs["selected_text_shadow"]}))
+        if not tabs.get("selected_text_grown", True):
+            section["text.smooth.thin"] = "toggle"
 
         general = settings["%General"]
         general["joined_inactive_tabs"] = str(tabs.get("joined", False)).lower()
@@ -1145,6 +1163,16 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
                 section[f"text.{state}.color"] = kvantum_color(color)
 
     add_kvantum_mavericks_parts(picture, settings, controls, theme_directory)
+
+    if smooth_labels(controls):
+        # said in every section, as one that inherits would take a base theme's own value first
+        greyed = settings["GeneralColors"].get("disabled.text.color")
+        for name in settings.sections():
+            if name not in KVANTUM_SECTIONS_WITHOUT_LABELS:
+                settings[name]["text.smooth"] = "true"
+                # kvantum leaves a disabled label without a colour of its own to the toolkit's text
+                if greyed is not None:
+                    settings[name].setdefault("text.disabled.color", greyed)
 
     if "checkbox" in controls:
         # Checkboxes and radio buttons are drawn at this size.

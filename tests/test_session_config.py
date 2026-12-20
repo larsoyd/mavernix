@@ -1188,6 +1188,41 @@ class TestSeaLionUpdates(unittest.TestCase):
         buttons = tomllib.loads(theme.text())["controls"]["tool_button"]
         self.assertEqual(sorted(buttons), ["disabled", "normal", "pressed", "slice"])
 
+    def test_control_labels_are_built_as_titles_are_in_the_light_look(self):
+        made = tomllib.loads(self.make_theme.CONTROL_LABEL_LINES)
+        self.assertEqual(made, {"label_smoothing": "subpixel", "disabled_text_color": "#808080"})
+        tabs = tomllib.loads(self.make_theme.TAB_LABEL_LINES)
+        self.assertEqual(tabs, {"selected_text_shadow": "#0000004d", "selected_text_grown": False})
+        self.assertIn(57, self.updates)
+        update = self.updates[57]
+        self.assertEqual(update["themes"], ["sea-lion"])
+        self.assertNotIn("import_brings", update)
+        self.assertEqual(update["settings"], {"controls": made, "controls.tabs": tabs})
+
+        class Colours(dict):
+            def __missing__(self, number):
+                return {"hex": "#808080", "alpha": 1.0}
+        controls = tomllib.loads(self.make_theme.build_theme_text(Colours(), (16, 16), {}, {}, []))["controls"]
+        self.assertEqual({key: controls[key] for key in made}, made)
+        self.assertEqual({key: controls["tabs"][key] for key in tabs}, tabs)
+
+    def test_the_dark_generator_leaves_control_labels_to_the_toolkit(self):
+        import make_dark_theme
+
+        class Colours(dict):
+            def __missing__(self, number):
+                return {"hex": "#808080", "alpha": 1.0}
+
+        class Prokit:
+            def colour(self, name):
+                return "#202020ff"
+        theme = make_dark_theme.ThemeText(self.make_theme.build_theme_text(Colours(), (16, 16), {}, {}, []))
+        make_dark_theme.change_controls(theme, Prokit())
+        controls = tomllib.loads(theme.text())["controls"]
+        light_only = ["label_smoothing", "disabled_text_color"]
+        self.assertEqual([key for key in light_only if key in controls], [])
+        self.assertEqual([key for key in ("selected_text_shadow", "selected_text_grown") if key in controls["tabs"]], [])
+
     def test_the_dark_generator_keeps_its_own_bar_when_opaque(self):
         import make_dark_theme
         self.assertTrue(hasattr(self.make_theme, "PANEL_OPAQUE_FILL"))
@@ -2718,6 +2753,76 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         # a button's normal label on a tool bar takes the bar's colours
         normal = {key: value for key, value in wanted.items() if key.startswith("text.normal.")}
         self.assertEqual({key: parser["Toolbar"].get(key) for key in normal}, normal)
+
+    def themed_with_smooth_labels(self, tab_keys=""):
+        theme = self.themed_with_tool_buttons()
+        toml = theme / "theme.toml"
+        text = toml.read_text().replace('kvantum_base = "KvFlatLight"',
+                                        'kvantum_base = "KvFlatLight"\nlabel_smoothing = "subpixel"')
+        toml.write_text(text.replace('selected = "images/controls/tab-selected.png"',
+                                     'selected = "images/controls/tab-selected.png"\n' + tab_keys))
+        return theme
+
+    def test_every_label_is_smooth_when_the_theme_asks(self):
+        _, settings = self.kvantum_output(self.themed_with_smooth_labels())
+        parser = self.kvantum_sections(settings)
+        # a section that inherits must say it too, or a base theme's own value would win
+        labelled = [name for name in parser.sections() if name not in ("%General", "GeneralColors", "Hacks")]
+        self.assertTrue({"PanelButtonCommand", "ComboBox", "Tab", "CheckBox", "RadioButton", "MenuItem",
+                         "HeaderSection", "PanelButtonTool", "ToolbarButton"} <= set(labelled))
+        self.assertEqual({name: parser[name].get("text.smooth") for name in labelled},
+                         {name: "true" for name in labelled})
+        self.assertEqual([name for name in labelled if "text.smooth.thin" in parser[name]], [])
+        unlabelled = [name for name in ("%General", "GeneralColors", "Hacks")
+                      if "text.smooth" in parser[name] or "text.disabled.color" in parser[name]]
+        self.assertEqual(unlabelled, [])
+        # kvantum hands a disabled label without a colour of its own to the toolkit's text
+        greyed = parser["GeneralColors"]["disabled.text.color"]
+        own = {name: parser[name].get("text.disabled.color") for name in labelled}
+        self.assertEqual(own, {name: "#2e2e2e94" if name in ("PanelButtonTool", "ToolbarButton") else greyed
+                               for name in labelled})
+
+    def test_disabled_labels_take_the_themes_colour(self):
+        theme = self.themed_with_smooth_labels()
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace('label_smoothing = "subpixel"',
+                                                 'label_smoothing = "subpixel"\ndisabled_text_color = "#808080"'))
+        _, settings = self.kvantum_output(theme)
+        parser = self.kvantum_sections(settings)
+        self.assertEqual(parser["GeneralColors"]["disabled.text.color"], "#808080")
+        self.assertEqual({name: parser[name]["text.disabled.color"] for name in ("PanelButtonCommand", "ComboBox", "Tab")},
+                         {"PanelButtonCommand": "#808080", "ComboBox": "#808080", "Tab": "#808080"})
+
+    def test_labels_stay_the_toolkits_own_without_the_key(self):
+        _, settings = self.kvantum_output(self.themed_with_tool_buttons())
+        parser = self.kvantum_sections(settings)
+        smooth = sorted(name for name in parser.sections() if "text.smooth" in parser[name])
+        self.assertEqual(smooth, ["PanelButtonTool", "ToolbarButton"])
+
+    def test_an_unknown_label_smoothing_is_refused_by_name(self):
+        theme = self.themed_with_smooth_labels()
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace('label_smoothing = "subpixel"', 'label_smoothing = "crisp"'))
+        result = self.run_script("make_app_theme.py", theme, self.home / "app-theme", may_fail=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('label_smoothing is "crisp"', result.stderr)
+        self.assertIn('"plain" or "subpixel"', result.stderr)
+
+    def test_a_selected_tabs_label_keeps_its_stems_over_a_shadow(self):
+        _, settings = self.kvantum_output(self.themed_with_smooth_labels(
+            'selected_text_color = "#ffffff"\nselected_text_shadow = "#0000004d"\nselected_text_grown = false\n'))
+        tab = self.kvantum_sections(settings)["Tab"]
+        wanted = {"text.smooth": "true", "text.smooth.thin": "toggle", "text.toggle.color": "#ffffff",
+                  "text.shadow": "true", "text.shadow.color": "#0000004d", "text.inactive.shadow.color": "#0000004d",
+                  "text.shadow.xshift": "0", "text.shadow.yshift": "1", "text.shadow.depth": "1",
+                  "text.shadow.alpha": "255"}
+        self.assertEqual({key: tab.get(key) for key in wanted}, wanted)
+
+    def test_a_selected_tabs_label_grows_like_the_rest_by_default(self):
+        _, settings = self.kvantum_output(self.themed_with_smooth_labels('selected_text_color = "#ffffff"\n'))
+        tab = self.kvantum_sections(settings)["Tab"]
+        self.assertNotIn("text.smooth.thin", tab)
+        self.assertEqual(tab.get("text.shadow"), "false")
 
     def test_tool_bar_buttons_fade_in_an_inactive_window(self):
         elements, _ = self.kvantum_output(self.themed_with_tool_buttons())
