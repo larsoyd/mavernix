@@ -2708,6 +2708,9 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
             "text.disabled.inactive.color": "#2e2e2e59", "text.disabled.inactive.bottom.color": "#4d4d4d",
             "text.shadow": "true", "text.shadow.xshift": "0", "text.shadow.yshift": "1", "text.shadow.depth": "1",
             "text.shadow.color": "#ffffff8c", "text.inactive.shadow.color": "#ffffff4d",
+            # the base theme's faint shadow alpha would replace the shadow colour's own
+            "text.shadow.alpha": "255",
+            "text.smooth": "true",
         }
         for section in ("PanelButtonTool", "ToolbarButton"):
             with self.subTest(section=section):

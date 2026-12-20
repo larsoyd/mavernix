@@ -395,9 +395,11 @@ def label_shadow_keys(label):
     """The light line one pixel under a raised label, none if the label has no shadow."""
     if "shadow" not in label:
         return {}
+    # an alpha of 255 keeps the colour's own, where a base theme's faint one would replace it
     return {"text.shadow": "true", "text.shadow.xshift": "0", "text.shadow.yshift": "1",
             "text.shadow.depth": "1", "text.shadow.color": label["shadow"],
-            "text.inactive.shadow.color": label.get("shadow_inactive", label["shadow"])}
+            "text.inactive.shadow.color": label.get("shadow_inactive", label["shadow"]),
+            "text.shadow.alpha": "255"}
 
 
 def center_in_square(image, logical_w, logical_h, square):
@@ -909,6 +911,8 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
             if "label" in tool_button_pictures:
                 section.update(raised_label_keys(tool_button_pictures["label"], KVANTUM_LABEL_STATES))
                 section.update(label_shadow_keys(tool_button_pictures["label"]))
+                # raised letters get wider stems and colour filtered edges from the patched Kvantum
+                section["text.smooth"] = "true"
             if arrow_size:
                 section["indicator.element"] = KVANTUM_TOOL_ARROW_ELEMENT
                 section["indicator.size"] = str(arrow_size)
