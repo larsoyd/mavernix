@@ -1441,7 +1441,8 @@ def text_selection_lines(controls, version):
             rule([":backdrop", ":backdrop" + focus], selection.get("color_inactive", selection["color"])), ""]
 
 
-def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=None, theme_directory=None):
+def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=None, theme_directory=None,
+                      smooth=False):
     """Tool bar buttons drawn as the tool bar art Qt programs get, one picture per state.
 
     GTK 3 calls a tool bar button whose label the bar style hides a text button, so it took the push button art.
@@ -1542,13 +1543,15 @@ def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=Non
         found.append("toolbar toolbutton > box > button:last-child image { margin: 0 -2px 0 -4px; }")
     found.append("")
     buttons = ("toolbar toolbutton > button", "toolbar toolbutton > box > button")
-    return found + tool_label_rules(tool_button.get("label"), buttons)
+    return found + tool_label_rules(tool_button.get("label"), buttons, smooth)
 
 
-def tool_label_rules(label, buttons):
+def tool_label_rules(label, buttons, smooth=False):
     """Raised tool bar labels: the middle of the theme's top to bottom colours over a light line one pixel down.
 
     GTK 3 cannot fill text with a gradient, and the middle is what the eye takes from a short one.
+    With smooth the rule also marks the label for the desktop's GTK 3 module and hands it both colours and
+    the line's, in properties a label never draws with.
     """
     if label is None:
         return []
@@ -1562,8 +1565,14 @@ def tool_label_rules(label, buttons):
         middle = "#" + "".join(f"{(a + b) // 2:02x}" for a, b in zip(top[:3], bottom[:3])) + f"{top[3]:02x}"
         shadow = label.get("shadow_inactive" if "inactive" in key else "shadow")
         selector = ", ".join(f"{button}{state} label" for button in buttons for state in states)
-        found.append(f"{selector} {{ color: {css_color(middle)};"
-                     f" text-shadow: {f'0 1px {css_color(shadow)}' if shadow else 'none'}; }}")
+        rule = f"color: {css_color(middle)}; text-shadow: {f'0 1px {css_color(shadow)}' if shadow else 'none'};"
+        if smooth:
+            # the whole label is as see through as its top colour
+            low = "#" + "".join(f"{part:02x}" for part in (*bottom[:3], top[3]))
+            rule += (f" -GtkLabel-mavernix-smooth: 1; border-top-color: {css_color(label[key][0])};"
+                     f" border-bottom-color: {css_color(low)};"
+                     f" outline-color: {css_color(shadow) if shadow else 'transparent'};")
+        found.append(f"{selector} {{ {rule} }}")
     return found + [""]
 
 
@@ -1950,7 +1959,7 @@ def write_halves(theme_directory, assets_directory, file_name):
 
 
 def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, version,
-                                down_glyph=None, theme_directory=None):
+                                down_glyph=None, theme_directory=None, smooth=False):
     """GTK 3, GTK 4 and libadwaita header bar buttons drawn as Mavericks tool bar buttons."""
     _, height = picture_size(tool_button["normal"])
     top, right, bottom, left = tool_button["slice"]
@@ -2018,7 +2027,7 @@ def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, vers
                   "  margin: 0 -4px;",
                   "}",
                   f"{popup_last}:backdrop > image, {popup_last}:disabled > image {{ opacity: 0.58; }}", ""]
-    return found + tool_label_rules(tool_button.get("label"), (base,))
+    return found + tool_label_rules(tool_button.get("label"), (base,), smooth)
 
 
 def switch_lines(controls):
@@ -2705,11 +2714,13 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
     # older imports hold tool bar settings without the pictures
     if tool_button is not None and "normal" in tool_button:
         down_glyph = controls.get("list_header", {}).get("down")
+        # gtk 4 knows no widget style properties and would warn about the mark
+        smooth = version == "gtk-3.0" and smooth_labels(controls)
         if version == "gtk-3.0":
             lines += tool_button_rules(tool_button, stretching_rule, picture_size,
-                                       down_glyph=down_glyph, theme_directory=theme_directory)
+                                       down_glyph=down_glyph, theme_directory=theme_directory, smooth=smooth)
         lines += headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, version,
-                                             down_glyph=down_glyph, theme_directory=theme_directory)
+                                             down_glyph=down_glyph, theme_directory=theme_directory, smooth=smooth)
     lines += switch_lines(controls)
 
     slider = controls.get("slider")

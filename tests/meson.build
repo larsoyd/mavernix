@@ -78,6 +78,11 @@ tests = {
         'include': test_sources / 'smooth-text',
         'dependencies': [smooth_text],
     },
+    'label-screen': {
+        'sources': [],
+        'include': test_sources / 'gtk-module',
+        'dependencies': [smooth_text, dependency('gdk-3.0')],
+    },
     'keyboard': {
         'sources': [
             test_sources / 'apps/settings/shortcut-keys.cpp',
@@ -830,6 +835,8 @@ test('frame-protocol', python, args: [files('test_frame_protocol.py'), frame_cli
 test('gtk-server-frames', python, args: [files('test_gtk_server_frames.py'), gtk_menu_module,
         meson.current_build_dir() / '../src/compositor/decoration'],
     depends: themed_decoration_plugin, timeout: 110, is_parallel: false)
+test('gtk-smooth-labels', python, args: [files('test_gtk_smooth_labels.py'), gtk_menu_module],
+    timeout: 110, is_parallel: false)
 
 wine_menu_apps = []
 foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']]

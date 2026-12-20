@@ -2802,6 +2802,63 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         self.assertEqual(smooth, ["PanelButtonTool", "ToolbarButton"])
         self.assertNotIn("smooth_item_text", parser["%General"])
 
+    def gtk_label_rules(self, theme):
+        """Each GTK version's rules for raised tool bar and header bar labels, by selector."""
+        output = self.home / "app-theme-labels"
+        self.run_script("make_app_theme.py", theme, output)
+        found = {}
+        for version in ("gtk-3.0", "gtk-4.0"):
+            css = (output / "share/themes/DesktopTheme" / version / "gtk.css").read_text()
+            self.assertNotIn("mavernix-smooth", css.replace("-GtkLabel-mavernix-smooth: 1;", ""))
+            found[version] = dict(line.rstrip(" }").split(" { ") for line in css.splitlines()
+                                  if " label { color: " in line and "text-shadow: " in line)
+        return found
+
+    def test_gtk3_tool_labels_ask_for_smooth_text_in_the_themes_colours(self):
+        rules = self.gtk_label_rules(self.themed_with_smooth_labels())
+        bar = ("headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize)"
+               ":not(.suggested-action):not(.destructive-action)")
+        tools = "toolbar toolbutton > button{0} label, toolbar toolbutton > box > button{0} label"
+        fallback = "color: #3d3d3d; text-shadow: 0 1px rgba(255, 255, 255, 0.549);"
+        wanted = {
+            "": fallback + " -GtkLabel-mavernix-smooth: 1; border-top-color: #2e2e2e; border-bottom-color: #4d4d4d;"
+                " outline-color: rgba(255, 255, 255, 0.549);",
+            # the whole label is as see through as its top colour
+            ":backdrop": "color: rgba(61, 61, 61, 0.58); text-shadow: 0 1px rgba(255, 255, 255, 0.302);"
+                         " -GtkLabel-mavernix-smooth: 1; border-top-color: rgba(46, 46, 46, 0.58);"
+                         " border-bottom-color: rgba(77, 77, 77, 0.58); outline-color: rgba(255, 255, 255, 0.302);",
+        }
+        for state, rule in wanted.items():
+            with self.subTest(state=state):
+                self.assertEqual(rules["gtk-3.0"].get(tools.format(state)), rule)
+                self.assertEqual(rules["gtk-3.0"].get(f"{bar}{state} label"), rule)
+        # every state names its colours beside the mark, so none is drawn in another state's
+        self.assertEqual(len(rules["gtk-3.0"]), 12)
+        unmarked = [selector for selector, rule in rules["gtk-3.0"].items()
+                    if not all(key in rule for key in ("-GtkLabel-mavernix-smooth: 1;", "border-top-color: ",
+                                                       "border-bottom-color: ", "outline-color: "))]
+        self.assertEqual(unmarked, [])
+        # gtk 4 knows no such property and would warn about it
+        self.assertEqual(rules["gtk-4.0"], {f"{bar} label": fallback} | {
+            selector: rule.split(" -GtkLabel")[0] for selector, rule in rules["gtk-3.0"].items()
+            if selector.startswith(bar) and selector != f"{bar} label"})
+
+    def test_a_smooth_label_without_a_shadow_names_none(self):
+        theme = self.themed_with_smooth_labels()
+        toml = theme / "theme.toml"
+        toml.write_text(toml.read_text().replace(', shadow = "#ffffff8c", shadow_inactive = "#ffffff4d"', ""))
+        rules = self.gtk_label_rules(theme)["gtk-3.0"]
+        self.assertEqual(len(rules), 12)
+        self.assertEqual({rule.split("outline-color: ")[1] for rule in rules.values()}, {"transparent;"})
+
+    def test_gtk_tool_labels_stay_the_toolkits_own_without_the_key(self):
+        rules = self.gtk_label_rules(self.themed_with_tool_buttons())
+        self.assertEqual(len(rules["gtk-3.0"]), 12)
+        for version, found in rules.items():
+            marked = [selector for selector, rule in found.items() if "smooth" in rule or "border-" in rule
+                      or "outline-color" in rule]
+            self.assertEqual(marked, [], version)
+
     def test_an_unknown_label_smoothing_is_refused_by_name(self):
         theme = self.themed_with_smooth_labels()
         toml = theme / "theme.toml"

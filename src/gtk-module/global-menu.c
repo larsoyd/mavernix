@@ -6,6 +6,7 @@
 
 #include "appmenu-client-protocol.h"
 #include "server-frames.h"
+#include "smooth-labels.h"
 #include "toolbar-groups.h"
 
 #define REGISTRAR "com.canonical.AppMenu.Registrar"
@@ -428,6 +429,7 @@ G_MODULE_EXPORT void gtk_module_init(gint* argc, gchar*** argv)
     // Signals cannot be looked up until the class exists
     g_type_class_ref(GTK_TYPE_WINDOW);
     toolbar_groups_init();
+    smooth_labels_init(display);
     if (on_wayland)
     {
         g_signal_add_emission_hook(

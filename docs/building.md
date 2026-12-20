@@ -46,7 +46,7 @@ Fedora 44 and 45 have an older Wayfire and Quickshell than Mavernix needs, so `p
 | libdbusmenu-glib | 18.10.20180917 | `libdbusmenu-glib` | handing REAPER's and Wine programs' menus to the menu bar |
 | MinGW-w64 GCC | 16.2.0 | `mingw-w64-gcc` | building the small Windows part that reads a Wine program's menu bar from inside Wine |
 | ddcutil headers | 3.0.2 (2.1 is the oldest that can work) | `ddcutil` | building the brightness slider for external monitors. Settings loads the library only if it is installed. |
-| Meson, Ninja, a C++17 compiler, GLM, Vulkan headers, Qt Shader Tools | Meson 1.12.1, Qt 6.12.0 | `base-devel` `meson` `ninja` `glm` `vulkan-headers` `qt6-shadertools` | building (Wayfire's own headers need GLM and the Vulkan headers, and the dock's shader is compiled with `qsb`) |
+| Meson, Ninja, a C++17 compiler, GLM, Vulkan headers, Qt Shader Tools, Wayland protocols | Meson 1.12.1, Qt 6.12.0, 1.50 | `base-devel` `meson` `ninja` `glm` `vulkan-headers` `qt6-shadertools` `wayland-protocols` | building (Wayfire's own headers need GLM and the Vulkan headers, the dock's shader is compiled with `qsb`, and the GTK module asks a screen for its real scale) |
 
 On Arch, you can grab all of it at once:
 
@@ -54,7 +54,7 @@ On Arch, you can grab all of it at once:
 # to build
 sudo pacman -S --needed base-devel meson ninja wayfire glm vulkan-headers qt6-shadertools tomlplusplus \
     qt6-base qt6-declarative qt6-multimedia qt6-wayland librsvg glib2 kguiaddons kio \
-    libdbusmenu-glib mingw-w64-gcc ddcutil
+    libdbusmenu-glib mingw-w64-gcc ddcutil wayland-protocols
 
 # to run
 sudo pacman -S --needed quickshell python python-pillow qt6-svg kvantum qt6ct \
@@ -84,7 +84,7 @@ meson test -C build
 sudo meson install -C build
 ```
 
-The tests run Windows programs in a throwaway Wine prefix on a private X server, so `meson test` also needs `wine`, `xorg-server-xvfb` and `xorg-xwininfo`.
+The tests run Windows programs in a throwaway Wine prefix on a private X server, so `meson test` also needs `wine`, `xorg-server-xvfb` and `xorg-xwininfo`. The GTK label test draws into pictures of its own, which needs `python-cairo` beside `python-gobject`.
 
 By default this installs into `/usr/local`. Use `meson setup build --prefix=/usr` if you want `/usr` instead.
 
