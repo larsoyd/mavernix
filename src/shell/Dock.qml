@@ -312,7 +312,6 @@ PanelWindow {
     // the minimise effect aims at this surface, which is new on a new screen
     onBackingWindowVisibleChanged: {
         if (backingWindowVisible) {
-            toldPlaces = new Map()
             Qt.callLater(dock.tellWindowPlaces)
         }
     }
