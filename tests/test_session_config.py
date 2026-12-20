@@ -2776,6 +2776,8 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         unlabelled = [name for name in ("%General", "GeneralColors", "Hacks")
                       if "text.smooth" in parser[name] or "text.disabled.color" in parser[name]]
         self.assertEqual(unlabelled, [])
+        # text a widget hands to the style whole, a plain label or a group's title
+        self.assertEqual(parser["%General"].get("smooth_item_text"), "true")
         # kvantum hands a disabled label without a colour of its own to the toolkit's text
         greyed = parser["GeneralColors"]["disabled.text.color"]
         own = {name: parser[name].get("text.disabled.color") for name in labelled}
@@ -2798,6 +2800,7 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         parser = self.kvantum_sections(settings)
         smooth = sorted(name for name in parser.sections() if "text.smooth" in parser[name])
         self.assertEqual(smooth, ["PanelButtonTool", "ToolbarButton"])
+        self.assertNotIn("smooth_item_text", parser["%General"])
 
     def test_an_unknown_label_smoothing_is_refused_by_name(self):
         theme = self.themed_with_smooth_labels()

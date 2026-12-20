@@ -1167,6 +1167,7 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
     if smooth_labels(controls):
         # said in every section, as one that inherits would take a base theme's own value first
         greyed = settings["GeneralColors"].get("disabled.text.color")
+        settings["%General"]["smooth_item_text"] = "true"
         for name in settings.sections():
             if name not in KVANTUM_SECTIONS_WITHOUT_LABELS:
                 settings[name]["text.smooth"] = "true"

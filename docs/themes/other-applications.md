@@ -48,9 +48,10 @@ focus_ring = ["#79abdc", "#a0c1e2", "#c6d7e7"]
                                # optional: one-pixel rings round the field being typed in, from its edge
                                #   outwards; none in a window in the background
 dims_inactive_text = false     # optional: false keeps labels their colour in a window in the background
-label_smoothing = "plain"      # optional: "subpixel" builds the labels of buttons, tabs, menus and the like as
-                               #   title_smoothing builds a window's title: stems grown a little, spread over
-                               #   the screen's subpixels and mixed in gamma 2 with the control (Qt only)
+label_smoothing = "plain"      # optional: "subpixel" builds the labels of buttons, tabs, menus and the like, plain
+                               #   one-line labels and group titles as title_smoothing builds a window's title:
+                               #   stems grown a little, spread over the screen's subpixels and mixed in
+                               #   gamma 2 with what lies under them (Qt only; lists and text fields stay as they are)
 disabled_text_color = "#808080"    # optional: the label of a control that is switched off, in place of a
                                    #   faded text_color
 
