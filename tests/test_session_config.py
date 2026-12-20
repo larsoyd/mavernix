@@ -6554,5 +6554,106 @@ class ProgramMenuTest(unittest.TestCase):
         self.assertEqual((folder / "login.log").read_text(), "[start-desktop] program_cache result=failed rc=3\n")
 
 
+class TestShellWaitsForServices(unittest.TestCase):
+    """At login the shell starts once services have the session's environment,
+    or a portal it asks at once comes up without a display."""
+
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / "session").mkdir()
+        shutil.copy(SESSION_SOURCE_DIR / "run-shell", folder / "session" / "run-shell")
+        (folder / "session" / "paths.sh").write_text(f"shell_dir={folder / 'shell'}\n")
+        self.state = folder / "state"
+        self.state.mkdir()
+        (self.state / "desktop.env").write_text("")
+        (folder / "bin").mkdir()
+        self.started_file = folder / "qs-started"
+        qs = folder / "bin" / "qs"
+        qs.write_text(f"#!/bin/sh\ndate +%s.%N > {self.started_file}\n")
+        qs.chmod(0o755)
+        self.folder = folder
+
+    def run_shell(self, pid, mark_later=None):
+        environment = dict(os.environ, PATH=f"{self.folder / 'bin'}:{os.environ['PATH']}",
+                           DESKTOP_SHELL_SETTINGS=str(self.state / "shell.json"), DESKTOP_SESSION_PID=pid)
+        began = time.time()
+        shell = subprocess.Popen([str(self.folder / "session" / "run-shell")], env=environment,
+                                 stderr=subprocess.PIPE, text=True)
+        marked = None
+        if mark_later is not None:
+            time.sleep(mark_later)
+            (self.state / "services-told").write_text(pid)
+            marked = time.time()
+        _, errors = shell.communicate(timeout=15)
+        self.assertEqual(shell.returncode, 0, errors)
+        return began, marked, float(self.started_file.read_text()), errors
+
+    def test_at_login_the_shell_starts_once_services_are_told(self):
+        _, marked, started, _ = self.run_shell("4242", mark_later=0.6)
+        self.assertGreaterEqual(started, marked)
+        self.assertLess(started - marked, 0.5)
+
+    def test_a_mark_from_an_earlier_login_does_not_count(self):
+        (self.state / "services-told").write_text("1111")
+        _, marked, started, _ = self.run_shell("4242", mark_later=0.6)
+        self.assertGreaterEqual(started, marked)
+
+    def test_a_restart_in_the_same_session_starts_at_once(self):
+        (self.state / "services-told").write_text("4242")
+        began, _, started, errors = self.run_shell("4242")
+        self.assertLess(started - began, 0.4)
+        self.assertNotIn("[run-shell]", errors)
+
+    def test_with_no_mark_the_shell_still_starts_and_says_why(self):
+        began, _, started, errors = self.run_shell("4242")
+        self.assertGreater(started - began, 4.5)
+        self.assertIn("[run-shell] services result=deadline waited_s=5", errors)
+
+
+class TestAtLoginTellsTheShell(unittest.TestCase):
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / "paths.py").write_text(f"from pathlib import Path\nLIBRARY_DIR = Path({str(folder / 'lib')!r})\n")
+        sys.path[:0] = [str(folder), str(SESSION_SOURCE_DIR)]
+        sys.modules.pop("paths", None)
+        try:
+            import at_login
+        finally:
+            del sys.path[:2]
+            sys.modules.pop("paths", None)
+        self.addCleanup(sys.modules.pop, "at_login", None)
+        self.at_login = at_login
+        self.settings = folder / "shell.json"
+        self.settings.write_text(json.dumps({"config": {"session": {"users_autostart": False}}}))
+        self.mark = folder / "services-told"
+
+    def login(self, environment, told=None):
+        names = ["place_launchers_once", "hand_login_to_wallet", "start_xsettings", "set_up_steam_buttons",
+                 "start_listed_programs", "offer_new_theme_imports", "wait_for_x11_primary",
+                 "start_icon_cache_keeper", "start_wine_entries_keeper", "start_wine_menu", "say"]
+        patchers = [unittest.mock.patch(f"at_login.{name}") for name in names]
+        patchers.append(unittest.mock.patch("at_login.tell_services", side_effect=told))
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with unittest.mock.patch.object(sys, "argv", ["at_login.py", str(self.settings)]), \
+                unittest.mock.patch.dict(os.environ, environment, clear=False):
+            if "DESKTOP_NESTED" not in environment:
+                os.environ.pop("DESKTOP_NESTED", None)
+            self.at_login.main()
+
+    def test_the_shell_is_let_start_after_services_are_told(self):
+        seen = []
+        self.login({"DESKTOP_SESSION_PID": "4242"}, told=lambda *_: seen.append(self.mark.exists()))
+        self.assertEqual(seen, [False])
+        self.assertEqual(self.mark.read_text(), "4242")
+
+    def test_a_nested_desktop_lets_the_shell_start_too(self):
+        self.login({"DESKTOP_SESSION_PID": "4242", "DESKTOP_NESTED": "1"})
+        self.assertEqual(self.mark.read_text(), "4242")
+
+
 if __name__ == "__main__":
     unittest.main()

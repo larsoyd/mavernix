@@ -11,6 +11,14 @@ state_dir=$(dirname "${DESKTOP_SHELL_SETTINGS:?run-shell: DESKTOP_SHELL_SETTINGS
 # shellcheck source=/dev/null
 source "$state_dir/desktop.env"
 
+# at login at_login marks this compositor's pid once services have the session's environment,
+# the shell asks the portal at once and a portal started earlier has no display
+for (( tries = 0; tries < 50; tries++ )); do
+    [[ $(cat "$state_dir/services-told" 2> /dev/null) == "${DESKTOP_SESSION_PID:-}" ]] && break
+    sleep 0.1
+done
+(( tries < 50 )) || echo "[run-shell] services result=deadline waited_s=5" >&2
+
 # A crash ends the shell, and keep-running starts it again through this
 # script. Quickshell's own crash handler would restart it in place instead,
 # with the environment Quickshell changed for itself (no QT_STYLE_OVERRIDE),

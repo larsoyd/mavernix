@@ -430,11 +430,22 @@ def offer_new_theme_imports():
     start(["mavernix-theme-installer", "--whats-new"])
 
 
+def let_shell_start(state_dir):
+    # run-shell waits for this compositor's pid here, so the shell reaches no service started too early
+    try:
+        with open(os.path.join(state_dir, "services-told"), "w") as file:
+            file.write(os.environ.get("DESKTOP_SESSION_PID", ""))
+    except OSError as problem:
+        say(f"could not let the shell start: {problem}")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
+    state_dir = os.path.dirname(os.path.abspath(sys.argv[1]))
     if os.environ.get("DESKTOP_NESTED"):
         say("this desktop runs inside another one; leaving services and login programs alone")
+        let_shell_start(state_dir)
         return
 
     with open(sys.argv[1]) as file:
@@ -443,7 +454,8 @@ def main():
     place_launchers_once(config, sys.argv[1])
 
     hand_login_to_wallet()
-    tell_services(config, os.path.dirname(os.path.abspath(sys.argv[1])))
+    tell_services(config, state_dir)
+    let_shell_start(state_dir)
     wait_for_x11_primary(config)
     start_xsettings(sys.argv[1])
     start_icon_cache_keeper()
