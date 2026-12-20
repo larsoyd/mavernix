@@ -837,6 +837,8 @@ test('gtk-server-frames', python, args: [files('test_gtk_server_frames.py'), gtk
     depends: themed_decoration_plugin, timeout: 110, is_parallel: false)
 test('gtk-smooth-labels', python, args: [files('test_gtk_smooth_labels.py'), gtk_menu_module],
     timeout: 110, is_parallel: false)
+test('gtk4-smooth-labels', python, args: [files('test_gtk4_smooth_labels.py'), gtk4_label_module],
+    timeout: 120, is_parallel: false)
 
 wine_menu_apps = []
 foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']]

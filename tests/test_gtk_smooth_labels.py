@@ -22,11 +22,13 @@ def check(case, name, ok, detail=""):
 
 
 class Fixture:
+    script = "label_fixture.py"
+
     def __init__(self, compositor, environment):
         self.log = Path(os.environ["XDG_RUNTIME_DIR"]) / "fixture.log"
         self.switch = environment.get("MAVERNIX_SMOOTH_LABELS", "")
         env = dict(os.environ, GDK_BACKEND="wayland", NO_AT_BRIDGE="1", **environment)
-        self.process = subprocess.Popen([sys.executable, str(here / "label_fixture.py")], env=env,
+        self.process = subprocess.Popen([sys.executable, str(here / self.script)], env=env,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=self.log.open("w"), text=True, start_new_session=True)
         self.answer(10)
@@ -267,10 +269,10 @@ def settings(scale):
             f"[output:HEADLESS-1]\nmode = 1280x720@60000\nscale = {scale}\n")
 
 
-def run(scale, environment, scenario):
+def run(scale, environment, scenario, made=Fixture):
     try:
         with wayfire(settings(scale), failures) as compositor:
-            fixture = Fixture(compositor, environment)
+            fixture = made(compositor, environment)
             try:
                 return scenario(fixture)
             finally:

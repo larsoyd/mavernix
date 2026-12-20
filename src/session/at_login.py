@@ -31,9 +31,12 @@ ENVIRONMENT_FOR_SERVICES = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP",
 # program started on demand, such as the file manager, gets the stock look.
 # configure-desktop updates the look's names on a switch.
 SESSION_SETTINGS_FOR_SERVICES = ["XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "DCONF_PROFILE", "XCURSOR_PATH",
-                                 "GTK_THEME", "GTK3_MODULES", "QT_STYLE_OVERRIDE", "QT_QPA_PLATFORMTHEME",
+                                 "GTK_THEME", "GTK3_MODULES", "GTK_PATH", "QT_STYLE_OVERRIDE", "QT_QPA_PLATFORMTHEME",
                                  "QT_WINDOW_SELECTION_VIEWS", "QT_QPA_SYSTEM_ICON_THEME",
                                  "XCURSOR_THEME", "XCURSOR_SIZE"]
+
+# the session's own entries in lists other programs add to as well, by how each ends
+OWN_MODULES = {"GTK3_MODULES": "/gtk-3.0/libmavernix-global-menu.so", "GTK_PATH": "/mavernix/gtk-4.0"}
 
 # File managers that stay running as services between windows (Thunar's
 # daemon, Nautilus): one started before the session keeps its look and finds
@@ -109,9 +112,8 @@ def arrange_taking_settings_back(config, state_dir):
         # A value naming our state folder or toolkit theme is left over from
         # a crashed session.
         value = before.get(name)
-        if name == "GTK3_MODULES" and value is not None:
-            value = ":".join(module for module in value.split(":")
-                             if not module.endswith("/gtk-3.0/libmavernix-global-menu.so")) or None
+        if name in OWN_MODULES and value is not None:
+            value = ":".join(entry for entry in value.split(":") if not entry.endswith(OWN_MODULES[name])) or None
         if value is None or "/mavernix/" in value or value == "DesktopTheme":
             settings.append(name)
         else:

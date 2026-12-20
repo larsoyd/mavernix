@@ -2838,25 +2838,37 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
                     if not all(key in rule for key in ("-GtkLabel-mavernix-smooth: 1;", "border-top-color: ",
                                                        "border-bottom-color: ", "outline-color: "))]
         self.assertEqual(unmarked, [])
-        # gtk 4 knows no such property and would warn about it
-        self.assertEqual(rules["gtk-4.0"], {f"{bar} label": fallback} | {
-            selector: rule.split(" -GtkLabel")[0] for selector, rule in rules["gtk-3.0"].items()
-            if selector.startswith(bar) and selector != f"{bar} label"})
+        # gtk 4 knows no such property and would warn about it, so there two more shadows hold the colours,
+        # too faint to see where nothing reads them
+        marks = ", 0 0 rgba(46, 46, 46, 0.004), 0 0 rgba(77, 77, 77, 0.004);"
+        for state, rule in wanted.items():
+            with self.subTest(version="gtk-4.0", state=state):
+                self.assertEqual(rules["gtk-4.0"].get(f"{bar}{state} label"), rule.split("; -GtkLabel")[0] + marks)
+        self.assertEqual(len(rules["gtk-4.0"]), 6)
+        unmarked = [selector for selector, rule in rules["gtk-4.0"].items()
+                    if rule.count(", 0 0 rgba(") != 2 or not rule.endswith(", 0.004);") or "-GtkLabel" in rule
+                    or "border-" in rule or "outline-color" in rule]
+        self.assertEqual(unmarked, [])
 
     def test_a_smooth_label_without_a_shadow_names_none(self):
         theme = self.themed_with_smooth_labels()
         toml = theme / "theme.toml"
         toml.write_text(toml.read_text().replace(', shadow = "#ffffff8c", shadow_inactive = "#ffffff4d"', ""))
-        rules = self.gtk_label_rules(theme)["gtk-3.0"]
+        found = self.gtk_label_rules(theme)
+        rules = found["gtk-3.0"]
         self.assertEqual(len(rules), 12)
         self.assertEqual({rule.split("outline-color: ")[1] for rule in rules.values()}, {"transparent;"})
+        # said outright, or the stock theme's own shadow would show
+        self.assertEqual({rule.split("text-shadow: ")[1].split(";")[0] for rule in rules.values()}, {"none"})
+        self.assertEqual(len(found["gtk-4.0"]), 6)
+        self.assertEqual({rule.split("text-shadow: ")[1][:9] for rule in found["gtk-4.0"].values()}, {"0 0 rgba("})
 
     def test_gtk_tool_labels_stay_the_toolkits_own_without_the_key(self):
         rules = self.gtk_label_rules(self.themed_with_tool_buttons())
         self.assertEqual(len(rules["gtk-3.0"]), 12)
         for version, found in rules.items():
             marked = [selector for selector, rule in found.items() if "smooth" in rule or "border-" in rule
-                      or "outline-color" in rule]
+                      or "outline-color" in rule or " 0 0 " in rule]
             self.assertEqual(marked, [], version)
 
     def test_an_unknown_label_smoothing_is_refused_by_name(self):
@@ -4857,6 +4869,28 @@ class TestWineMenuBridge(unittest.TestCase):
             self.at_login.main()
         for mock in mocks[-3:]:
             mock.assert_called_once_with()
+
+    def taken_back(self, before):
+        """What is put back after the session when the services held these values before it."""
+        with unittest.mock.patch("at_login.services_environment", return_value=before), \
+                unittest.mock.patch("at_login.subprocess.run") as run, \
+                unittest.mock.patch.dict(os.environ, {"DESKTOP_SESSION_PID": "77"}):
+            run.return_value.returncode = 0
+            self.assertTrue(self.at_login.arrange_taking_settings_back({}, "/state"))
+        command = run.call_args.args[0]
+        return command[command.index("77") + 1:]
+
+    def test_modules_a_crashed_session_left_are_not_put_back(self):
+        back = self.taken_back({"GTK3_MODULES": "other:/usr/lib/mavernix/gtk-3.0/libmavernix-global-menu.so",
+                                "GTK_PATH": "/opt/gtk:/usr/lib/mavernix/gtk-4.0:/opt/more",
+                                "GTK_THEME": "DesktopTheme", "XCURSOR_THEME": "Plain"})
+        self.assertEqual([word for word in back if word.startswith(("GTK", "XCURSOR_THEME"))],
+                         ["GTK_THEME", "GTK3_MODULES=other", "GTK_PATH=/opt/gtk:/opt/more", "XCURSOR_THEME=Plain"])
+        alone = self.taken_back({"GTK3_MODULES": "/usr/lib/mavernix/gtk-3.0/libmavernix-global-menu.so",
+                                 "GTK_PATH": "/usr/lib/mavernix/gtk-4.0"})
+        self.assertEqual([word for word in alone if word.startswith("GTK")], ["GTK_THEME", "GTK3_MODULES", "GTK_PATH"])
+        # another program's folder of the same name is not ours
+        self.assertIn("GTK_PATH=/opt/gtk-4.0", self.taken_back({"GTK_PATH": "/opt/gtk-4.0"}))
 
     def test_keeper_of_the_icon_cache_is_started(self):
         with unittest.mock.patch("at_login.start") as start:

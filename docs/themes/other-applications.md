@@ -52,7 +52,8 @@ label_smoothing = "plain"      # optional: "subpixel" builds the labels of butto
                                #   one-line labels and group titles as title_smoothing builds a window's title:
                                #   stems grown a little, spread over the screen's subpixels and mixed in
                                #   gamma 2 with what lies under them (Qt, where lists and text fields stay as they
-                               #   are, and the labels of GTK 3 tool bar and header bar buttons)
+                               #   are, the labels of GTK 3 tool bar and header bar buttons, and those of
+                               #   GTK 4 header bar buttons)
 disabled_text_color = "#808080"    # optional: the label of a control that is switched off, in place of a
                                    #   faded text_color
 

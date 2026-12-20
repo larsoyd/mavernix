@@ -1546,12 +1546,13 @@ def tool_button_rules(tool_button, stretching_rule, picture_size, down_glyph=Non
     return found + tool_label_rules(tool_button.get("label"), buttons, smooth)
 
 
-def tool_label_rules(label, buttons, smooth=False):
+def tool_label_rules(label, buttons, smooth=False, version="gtk-3.0"):
     """Raised tool bar labels: the middle of the theme's top to bottom colours over a light line one pixel down.
 
-    GTK 3 cannot fill text with a gradient, and the middle is what the eye takes from a short one.
-    With smooth the rule also marks the label for the desktop's GTK 3 module and hands it both colours and
-    the line's, in properties a label never draws with.
+    GTK cannot fill text with a gradient, and the middle is what the eye takes from a short one.
+    With smooth the rule also marks the label for the desktop's GTK module and hands it both colours.
+    GTK 3 takes the mark and the colours in properties a label never draws with. GTK 4 has no such
+    property, so there the colours ride in two more shadows right under the letters, too faint to see.
     """
     if label is None:
         return []
@@ -1565,14 +1566,18 @@ def tool_label_rules(label, buttons, smooth=False):
         middle = "#" + "".join(f"{(a + b) // 2:02x}" for a, b in zip(top[:3], bottom[:3])) + f"{top[3]:02x}"
         shadow = label.get("shadow_inactive" if "inactive" in key else "shadow")
         selector = ", ".join(f"{button}{state} label" for button in buttons for state in states)
-        rule = f"color: {css_color(middle)}; text-shadow: {f'0 1px {css_color(shadow)}' if shadow else 'none'};"
-        if smooth:
+        shadows = [f"0 1px {css_color(shadow)}"] if shadow else []
+        marks = ""
+        if smooth and version == "gtk-3.0":
             # the whole label is as see through as its top colour
             low = "#" + "".join(f"{part:02x}" for part in (*bottom[:3], top[3]))
-            rule += (f" -GtkLabel-mavernix-smooth: 1; border-top-color: {css_color(label[key][0])};"
+            marks = (f" -GtkLabel-mavernix-smooth: 1; border-top-color: {css_color(label[key][0])};"
                      f" border-bottom-color: {css_color(low)};"
                      f" outline-color: {css_color(shadow) if shadow else 'transparent'};")
-        found.append(f"{selector} {{ {rule} }}")
+        elif smooth:
+            # the faintest the toolkit still draws
+            shadows += [f"0 0 rgba({side[0]}, {side[1]}, {side[2]}, 0.004)" for side in (top, bottom)]
+        found.append(f"{selector} {{ color: {css_color(middle)}; text-shadow: {', '.join(shadows) or 'none'};{marks} }}")
     return found + [""]
 
 
@@ -2027,7 +2032,7 @@ def headerbar_tool_button_rules(tool_button, stretching_rule, picture_size, vers
                   "  margin: 0 -4px;",
                   "}",
                   f"{popup_last}:backdrop > image, {popup_last}:disabled > image {{ opacity: 0.58; }}", ""]
-    return found + tool_label_rules(tool_button.get("label"), (base,), smooth)
+    return found + tool_label_rules(tool_button.get("label"), (base,), smooth, version)
 
 
 def switch_lines(controls):
@@ -2714,8 +2719,7 @@ def gtk_css(theme, theme_directory, version, libadwaita=False):
     # older imports hold tool bar settings without the pictures
     if tool_button is not None and "normal" in tool_button:
         down_glyph = controls.get("list_header", {}).get("down")
-        # gtk 4 knows no widget style properties and would warn about the mark
-        smooth = version == "gtk-3.0" and smooth_labels(controls)
+        smooth = smooth_labels(controls)
         if version == "gtk-3.0":
             lines += tool_button_rules(tool_button, stretching_rule, picture_size,
                                        down_glyph=down_glyph, theme_directory=theme_directory, smooth=smooth)
