@@ -417,6 +417,21 @@ Item {
                     id: row
                     required property int index
                     required property var modelData
+                    enabled: modelData.enabled || isSlider
+                    Accessible.role: isSeparator ? Accessible.Separator : Accessible.MenuItem
+                    Accessible.name: modelData.label
+                    Accessible.ignored: isSeparator
+                    Accessible.checkable: modelData.checkable ?? false
+                    Accessible.checked: modelData.checked ?? false
+                    Accessible.selected: selected
+                    Accessible.expandable: hasSubmenu
+                    Accessible.expanded: menu.submenuIndex === index
+                    Accessible.onPressAction: {
+                        if (menu.canBeMarked(index)) {
+                            menu.hoveredIndex = index
+                            menu.chooseMarked()
+                        }
+                    }
 
                     readonly property bool isSeparator: modelData.separator
                     readonly property bool hasSubmenu: modelData.children.length > 0

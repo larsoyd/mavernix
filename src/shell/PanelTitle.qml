@@ -9,6 +9,19 @@ import "ThemeValues.js" as ThemeValues
 
 Item {
     id: title
+    Accessible.role: Accessible.MenuItem
+    Accessible.name: text
+    Accessible.expandable: opensMenu
+    Accessible.expanded: open
+    Accessible.onPressAction: activateTitle()
+
+    function activateTitle() {
+        if (opensMenu) {
+            panel.toggleMenu(title)
+        } else {
+            activated()
+        }
+    }
 
     required property var panel
     // Its y tells where the panel's top edge is from here.
@@ -131,10 +144,8 @@ Item {
         onPressed: mouse => {
             if (title.takesOptionPress && (mouse.modifiers & Qt.AltModifier)) {
                 title.optionPressed()
-            } else if (title.opensMenu) {
-                title.panel.toggleMenu(title)
             } else {
-                title.activated()
+                title.activateTitle()
             }
         }
         onEntered: {

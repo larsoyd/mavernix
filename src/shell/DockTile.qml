@@ -13,6 +13,17 @@ import "StartProgram.js" as StartProgram
 
 Item {
     id: tile
+    enabled: !leaving && (entry !== null || appId !== "" || windowTitle !== ""
+                         || minimizedWindow !== null || command.length > 0
+                         || shellAction !== "" || opensFolder)
+    Accessible.role: Accessible.Button
+    Accessible.name: labelText
+    Accessible.description: entry?.id ?? effectiveAppId
+    Accessible.focusable: press.enabled
+    Accessible.onPressAction: if (press.enabled) activate()
+    activeFocusOnTab: press.enabled
+    Keys.onSpacePressed: if (press.enabled) activate()
+    Keys.onReturnPressed: if (press.enabled) activate()
 
     IconSource {
         id: themeIcons
@@ -407,11 +418,7 @@ Item {
         id: press
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        enabled: !tile.leaving
-                 && (tile.entry !== null || tile.appId !== "" || tile.windowTitle !== ""
-                     || tile.minimizedWindow !== null
-                     || tile.command.length > 0
-                     || tile.shellAction !== "" || tile.opensFolder)
+        enabled: tile.enabled
 
         // In pixels.
         readonly property real dragStartDistance: 8
