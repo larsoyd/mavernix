@@ -561,6 +561,14 @@ dock_menus_test = executable(
 )
 test('dock-menus', dock_menus_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
+menu_box_test = executable(
+    'test-menu-box',
+    ['test-menu-box.cpp', qt.compile_moc(sources: 'test-menu-box.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Gui', 'Qml', 'Quick'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('menu-box', menu_box_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
 logo_menu_test = executable(
     'test-logo-menu',
     ['test-logo-menu.cpp', qt.compile_moc(sources: 'test-logo-menu.cpp', dependencies: qt_test)],

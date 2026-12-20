@@ -425,8 +425,13 @@ Item {
                         && (menu.hoveredIndex === index || menu.submenuIndex === index)
 
                     // The text inset, the label, and a shortcut or submenu arrow after a gap.
+                    // a drawn arrow has no text to measure, and an end inset of its own
+                    readonly property real arrowWidth:
+                        !hasSubmenu ? 0 :
+                        arrowShape === undefined ? arrow.implicitWidth :
+                        arrowShape.width + (arrowShape.end_inset ?? menu.looks.shortcut_end_inset) - menu.looks.shortcut_end_inset
                     readonly property real endWidth:
-                        Math.max(shortcut.implicitWidth, arrow.implicitWidth, endPictures.implicitWidth)
+                        Math.max(shortcut.implicitWidth, arrowWidth, endPictures.implicitWidth)
                     readonly property bool isSlider: modelData.slider !== undefined
                     readonly property bool hasIcon: (modelData.icon ?? "") !== ""
                     readonly property real iconRoom:
