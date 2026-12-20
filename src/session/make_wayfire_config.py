@@ -836,12 +836,15 @@ def workarounds_section(config):
     """[input] middle_click_paste: false takes the primary selection away,
     which Wayfire reads only when it starts. [display] sharp_x11: X11
     programs are drawn at the largest screen scale instead of stretched,
-    sizing themselves by Xft.dpi (x11_settings_section)."""
+    sizing themselves by Xft.dpi (x11_settings_section). A window drawn
+    for a screen scaled between whole steps keeps its own pixels instead
+    of being stretched by up to one to fill its rounded box."""
     paste = config.get("input", {}).get("middle_click_paste", True)
     if not isinstance(paste, bool):
         fail("[input] middle_click_paste must be true or false")
     return ["[workarounds]", f"disable_primary_selection = {yes_or_no(not paste)}",
-            f"force_xwayland_scaling = {yes_or_no(display_flag(config, 'sharp_x11', False))}"]
+            f"force_xwayland_scaling = {yes_or_no(display_flag(config, 'sharp_x11', False))}",
+            "use_native_buffer_size = true"]
 
 
 def yes_or_no(value):

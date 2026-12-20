@@ -70,7 +70,8 @@ def session():
     ini = ("[core]\nplugins = ipc ipc-rules stipc themed-decoration\nxwayland = false\n"
            "preferred_decoration_mode = server\nbackground_color = 0.0 0.0 1.0 1.0\n"
            f"[themed-decoration]\ntheme = {theme}\n"
-           f"[output:HEADLESS-1]\nmode = {SCREEN[0]}x{SCREEN[1]}@60000\nscale = {SCALE}\n")
+           f"[output:HEADLESS-1]\nmode = {SCREEN[0]}x{SCREEN[1]}@60000\nscale = {SCALE}\n"
+           "[workarounds]\nuse_native_buffer_size = true\n")
     clients = []
     try:
         with wayfire(ini, failures) as compositor:

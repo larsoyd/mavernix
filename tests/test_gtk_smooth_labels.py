@@ -266,7 +266,8 @@ def resampled(fixture):
 
 def settings(scale):
     return ("[core]\nplugins = ipc ipc-rules stipc\nxwayland = false\n"
-            f"[output:HEADLESS-1]\nmode = 1280x720@60000\nscale = {scale}\n")
+            f"[output:HEADLESS-1]\nmode = 1280x720@60000\nscale = {scale}\n"
+            "[workarounds]\nuse_native_buffer_size = true\n")
 
 
 def run(scale, environment, scenario, made=Fixture):
