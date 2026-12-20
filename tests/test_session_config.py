@@ -3514,15 +3514,17 @@ fill_speed = 30
         state = self.home / "state"
         state.mkdir(parents=True, exist_ok=True)
         hup = self.home / "hup"
+        # the stand in says when it listens, a signal sent before that would end it unheard
+        ready = self.home / "ready"
         setup = f"""
 order={shlex.quote(str(self.home / "order"))}
 refresh_themes() {{ echo themes >> "$order"; }}
 configure_everything() {{ echo configure >> "$order"; }}
 tell_services() {{ echo services >> "$order"; }}
-timeout 5 bash -c 'trap "echo hup > {hup}; exit 0" HUP; while :; do sleep 0.05; done' &
+timeout 5 bash -c 'trap "echo hup > {hup}; exit 0" HUP; : > {ready}; while :; do sleep 0.05; done' &
 shell=$!
 {"echo $shell > " + shlex.quote(str(state / "shell.pid")) if pid_file else ""}
-sleep 0.2
+for _ in $(seq 100); do [[ -e {ready} ]] && break; sleep 0.05; done
 apply_and_restart || echo "restart failed" >> "$order"
 wait $shell || true
 """
