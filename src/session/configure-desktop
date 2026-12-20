@@ -490,17 +490,13 @@ write_libreoffice_launchers() {
     fi
 }
 
-# files dropped on steam reach its web view only through a library its launchers load
-write_steam_launchers() {
+# older versions put a library in front of steam that is no longer installed
+take_steam_drops_out() {
     if [[ -n "${DESKTOP_NESTED:-}" ]]; then
         return 0
     fi
-    local wanted=off
-    if [[ $(config_flag steam drops no) == yes ]]; then
-        wanted=on
-    fi
-    if ! python3 "$session_dir/steam_drops.py" "$wanted"; then
-        echo "configure-desktop: could not change Steam's launchers (message above); dropped files stay as they were." >&2
+    if ! python3 "$session_dir/undo_steam_drops.py"; then
+        echo "configure-desktop: could not take the old drops library out of Steam's launchers (message above)." >&2
     fi
 }
 
@@ -608,7 +604,7 @@ configure_everything() {
     local pid_link=$!
     link_driver_profile &
     local pid_driver=$!
-    write_steam_launchers &
+    take_steam_drops_out &
     local pid_steam=$!
     wait "$pid_app" "$pid_lo" "$pid_reaper" "$pid_rom" "$pid_iface" "$pid_def" "$pid_ent" "$pid_link" "$pid_driver" "$pid_steam"
 
@@ -689,7 +685,6 @@ choices)
     python3 "$session_dir/make_shell_config.py" "$config" "$current_settings"
     shell_settings=$current_settings
     write_interface_settings --window-buttons-only
-    write_steam_launchers
     export_greeter_look wait
     ;;
 *)

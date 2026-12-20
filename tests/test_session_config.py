@@ -3637,32 +3637,32 @@ wait $shell || true
         steps = re.search(r"^configure_everything\(\) \{(.*?)^\}", source, re.M | re.S)[1].split()
         self.assertIn("write_libreoffice_launchers", steps)
 
-    def steam_launchers(self, setup_line="write_steam_launchers", **options):
+    def steam_launchers(self, setup_line="take_steam_drops_out", **options):
         log = self.home / "ran"
         self.home.mkdir(parents=True, exist_ok=True)
         setup = (f"python3() {{ echo \"$@\" >> {shlex.quote(str(log))}; return ${{FAILS:-0}}; }}\n"
                  f"session_dir=/session\n{setup_line}")
-        result = self.session_functions("write_steam_launchers", setup=setup, **options)
+        result = self.session_functions("take_steam_drops_out", setup=setup, **options)
         return result, log.read_text() if log.exists() else ""
 
-    def test_steam_launchers_follow_the_drops_choice(self):
-        self.assertEqual(self.steam_launchers(qt_theme="yes")[1], "/session/steam_drops.py on\n")
-        self.assertEqual(self.steam_launchers(qt_theme="no")[1], "/session/steam_drops.py on\n/session/steam_drops.py off\n")
+    def test_every_setup_takes_the_old_steam_drops_out_of_steams_launchers(self):
+        self.assertEqual(self.steam_launchers(qt_theme="yes")[1], "/session/undo_steam_drops.py\n")
+        (self.home / "ran").unlink()
+        self.assertEqual(self.steam_launchers(qt_theme="no")[1], "/session/undo_steam_drops.py\n")
 
     def test_a_nested_desktop_leaves_steams_launchers_alone(self):
         self.assertEqual(self.steam_launchers(environment={"DESKTOP_NESTED": "1"})[1], "")
 
     def test_steam_launchers_that_cannot_be_changed_do_not_stop_the_login(self):
-        result, _ = self.steam_launchers("set -e\nwrite_steam_launchers\necho carried on", environment={"FAILS": "1"})
+        result, _ = self.steam_launchers("set -e\ntake_steam_drops_out\necho carried on", environment={"FAILS": "1"})
         self.assertIn("carried on", result.stdout)
         self.assertIn("configure-desktop", result.stderr)
 
-    def test_setup_and_a_settings_change_both_write_steams_launchers(self):
+    def test_setup_takes_the_old_steam_drops_out(self):
         source = (SESSION_SOURCE_DIR / "configure-desktop").read_text()
         steps = re.search(r"^configure_everything\(\) \{(.*?)^\}", source, re.M | re.S)[1].split()
-        choices = re.search(r"^choices\)(.*?);;", source, re.M | re.S)[1].split()
-        self.assertIn("write_steam_launchers", steps)
-        self.assertIn("write_steam_launchers", choices)
+        self.assertIn("take_steam_drops_out", steps)
+        self.assertNotIn("steam_drops.py", source.replace("undo_steam_drops.py", ""))
 
     def test_writing_the_themes_sets_up_each_program_that_needs_its_own_step(self):
         steps = ("link_kvantum_theme", "link_qt6ct_settings", "link_mozilla_style", "link_gimp_style", "link_libreoffice_style")
@@ -6552,6 +6552,84 @@ class ProgramMenuTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual((result.returncode, result.stdout), (0, "went_on\n"), result.stderr)
         self.assertEqual((folder / "login.log").read_text(), "[start-desktop] program_cache result=failed rc=3\n")
+
+
+class TestSteamDropsTakenOut(unittest.TestCase):
+    """The Steam drops library is gone, so a login takes it back out of every
+    Steam launcher an older version put it in, and leaves the rest as it was."""
+
+    OURS = "env LD_PRELOAD=/usr/lib/mavernix/steam-drops/libmavernix-steam-drops.so "
+    USER_ENTRY = ("[Desktop Entry]\nName=Steam\nExec=/usr/bin/mullvad-exclude /usr/bin/steam %U\nActions=Store;\n\n"
+                  "[Desktop Action Store]\nName=Store\nExec=/usr/bin/mullvad-exclude /usr/bin/steam steam://store\n")
+    AUTOSTART = ("[Desktop Entry]\nName=Steam\n"
+                 "Exec=/usr/bin/mullvad-exclude env STEAM_FORCE_DESKTOPUI_SCALING=1 /usr/bin/steam -silent %U\n")
+    SYSTEM_ENTRY = "[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %U\n"
+    MARK = "X-Mavernix-Steam-Drops=copy\n"
+
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.apps, self.autostart = root / "data" / "applications", root / "config" / "autostart"
+        system = root / "system" / "applications"
+        for folder in (self.apps, self.autostart, system):
+            folder.mkdir(parents=True)
+        (system / "steam.desktop").write_text(self.SYSTEM_ENTRY)
+        self.env = {"HOME": str(root), "XDG_DATA_HOME": str(root / "data"), "XDG_CONFIG_HOME": str(root / "config"),
+                    "XDG_DATA_DIRS": str(root / "system")}
+        spec = importlib.util.spec_from_file_location("undo_steam_drops", SESSION_SOURCE_DIR / "undo_steam_drops.py")
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+
+    def ours(self, text, library=None):
+        insert = self.OURS if library is None else f"env LD_PRELOAD={library} "
+        return text.replace("/usr/bin/steam ", insert + "/usr/bin/steam ")
+
+    def test_our_part_comes_out_of_both_launchers_byte_for_byte(self):
+        (self.apps / "steam.desktop").write_text(self.ours(self.USER_ENTRY))
+        (self.autostart / "steam.desktop").write_text(self.ours(self.AUTOSTART))
+        lines = self.module.apply(self.env)
+        self.assertEqual((self.apps / "steam.desktop").read_text(), self.USER_ENTRY)
+        self.assertEqual((self.autostart / "steam.desktop").read_text(), self.AUTOSTART)
+        self.assertEqual(len(lines), 2, lines)
+
+    def test_a_library_from_any_folder_comes_out(self):
+        moved = "/run/host/usr/lib/mavernix/steam-drops/libmavernix-steam-drops.so"
+        (self.apps / "steam.desktop").write_text(self.ours(self.USER_ENTRY, moved))
+        self.module.apply(self.env)
+        self.assertEqual((self.apps / "steam.desktop").read_text(), self.USER_ENTRY)
+
+    def test_our_unchanged_copy_of_the_system_launcher_is_removed(self):
+        (self.apps / "steam.desktop").write_text(self.ours(self.SYSTEM_ENTRY.replace(
+            "[Desktop Entry]\n", "[Desktop Entry]\n" + self.MARK)))
+        self.module.apply(self.env)
+        self.assertFalse((self.apps / "steam.desktop").exists())
+
+    def test_a_copy_the_user_changed_stays_without_our_part(self):
+        changed = self.SYSTEM_ENTRY.replace("[Desktop Entry]\n", "[Desktop Entry]\n" + self.MARK).replace(
+            "Name=Steam", "Name=My Steam")
+        (self.apps / "steam.desktop").write_text(self.ours(changed))
+        self.module.apply(self.env)
+        self.assertEqual((self.apps / "steam.desktop").read_text(), self.SYSTEM_ENTRY.replace("Name=Steam", "Name=My Steam"))
+
+    def test_a_launcher_without_our_part_is_not_written(self):
+        entry = self.apps / "steam.desktop"
+        entry.write_text(self.USER_ENTRY.replace("/usr/bin/steam %U", "env LD_PRELOAD=/opt/mine.so /usr/bin/steam %U"))
+        entry.chmod(0o750)
+        os.utime(entry, (1, 1))
+        self.assertEqual(self.module.apply(self.env), [])
+        self.assertEqual(entry.stat().st_mtime, 1)
+        self.assertEqual(entry.stat().st_mode & 0o777, 0o750)
+
+    def test_the_mode_of_a_launcher_is_kept(self):
+        entry = self.apps / "steam.desktop"
+        entry.write_text(self.ours(self.USER_ENTRY))
+        entry.chmod(0o750)
+        self.module.apply(self.env)
+        self.assertEqual(entry.stat().st_mode & 0o777, 0o750)
+
+    def test_no_launchers_is_nothing_to_do(self):
+        self.assertEqual(self.module.apply(self.env), [])
+        self.assertEqual(list(self.apps.iterdir()), [])
 
 
 class TestShellWaitsForServices(unittest.TestCase):
