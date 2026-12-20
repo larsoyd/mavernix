@@ -633,7 +633,7 @@ class TestTitleText : public QObject
         QTest::addColumn<double>("scale");
         QTest::newRow("grayscale theme") << int(themed::title_smoothing_t::GRAYSCALE) << int(themed::subpixel_t::RGB) << 1.0;
         QTest::newRow("screen without subpixels") << int(themed::title_smoothing_t::SUBPIXEL) << int(themed::subpixel_t::NONE) << 1.0;
-        QTest::newRow("fractional scale") << int(themed::title_smoothing_t::SUBPIXEL) << int(themed::subpixel_t::RGB) << 0.75;
+        QTest::newRow("grayscale theme between whole scales") << int(themed::title_smoothing_t::GRAYSCALE) << int(themed::subpixel_t::RGB) << 0.75;
     }
 
     void a_title_without_subpixels_to_use_is_grey_and_as_heavy()
@@ -664,6 +664,26 @@ class TestTitleText : public QObject
         plain_bar.draw(theme, REFERENCE_TEXT, scale, true, themed::subpixel_t::RGB);
         QVERIFY2(ink.total > plain_bar.measure().total,
             qPrintable(QStringLiteral("%1 against plain %2").arg(ink.total).arg(plain_bar.measure().total)));
+    }
+
+    void a_title_keeps_its_fringes_between_whole_scales_data()
+    {
+        QTest::addColumn<double>("scale");
+        QTest::newRow("0.75") << 0.75;
+        QTest::newRow("1.25") << 1.25;
+        QTest::newRow("1.5") << 1.5;
+    }
+
+    // a bar's picture lies pixel for pixel on its screen at any scale
+    void a_title_keeps_its_fringes_between_whole_scales()
+    {
+        QFETCH(double, scale);
+        const themed::window_theme_t theme = lucida(mavericks_look());
+        const bar_t whole(220, 24, 222), between(330, 36, 222);
+        whole.draw(theme, REFERENCE_TEXT, 1, true, themed::subpixel_t::RGB);
+        between.draw(theme, REFERENCE_TEXT, scale, true, themed::subpixel_t::RGB);
+        const int wanted = whole.measure().fringed, fringed = between.measure().fringed;
+        QVERIFY2(fringed * 2 > wanted * scale, qPrintable(QStringLiteral("%1 fringed pixels against %2 at 1").arg(fringed).arg(wanted)));
     }
 
     void a_doubled_title_is_twice_as_wide_with_its_fringes()

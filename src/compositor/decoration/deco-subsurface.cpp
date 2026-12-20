@@ -106,13 +106,16 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         return place;
     }
 
-    void update_titlebar(int width, int height, double scale, bool active, const title_place_t& title)
+    // as large as its place on the screen, so the bar is never resampled
+    static wf::dimensions_t pixels_on_screen(const wf::render_target_t& target, const wf::geometry_t& box)
     {
-        wf::dimensions_t target_size = {
-            static_cast<int32_t>(std::lround(width * scale)),
-            static_cast<int32_t>(std::lround(height * scale))
-        };
+        const wlr_box place = target.framebuffer_texture_dst_box_from_geometry_box(box);
+        return (target.wl_transform & WL_OUTPUT_TRANSFORM_90) ?
+               wf::dimensions_t{place.height, place.width} : wf::dimensions_t{place.width, place.height};
+    }
 
+    void update_titlebar(wf::dimensions_t target_size, double scale, bool active, const title_place_t& title)
+    {
         titlebar_picture_t& picture = titlebar_textures[active];
         const bool unchanged =
             (picture.tex.get_size() == target_size) &&
@@ -546,9 +549,10 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             wf::geometry_t titlebar_geometry{origin.x, origin.y,
                 (double)size.width, (double)current_titlebar};
             const title_place_t title = place_title(scale);
+            const wf::dimensions_t pixels = pixels_on_screen(data.target, titlebar_geometry);
             for_each_state(share, [&] (bool active, double alpha)
             {
-                update_titlebar(size.width, current_titlebar, scale, active, title);
+                update_titlebar(pixels, scale, active, title);
                 data.pass->add_texture(titlebar_textures[active].tex.get_texture(), data.target,
                     titlebar_geometry, data.damage, alpha);
             });

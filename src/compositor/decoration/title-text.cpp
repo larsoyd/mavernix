@@ -124,11 +124,10 @@ smooth_label_look_t title_look(const window_theme_t& theme, double scale, bool a
         label_color(shadow), int(std::round(theme.title_shadow_drop * scale))};
 }
 
-mask_kind_t mask_kind(const window_theme_t& theme, double scale, subpixel_t order)
+mask_kind_t mask_kind(const window_theme_t& theme, subpixel_t order)
 {
-    // a picture that will be resampled or a screen without side by side subpixels gets grey letters
-    if ((theme.title_smoothing == title_smoothing_t::GRAYSCALE) || (order == subpixel_t::NONE) ||
-        (scale != std::floor(scale)))
+    // a screen without side by side subpixels gets grey letters
+    if ((theme.title_smoothing == title_smoothing_t::GRAYSCALE) || (order == subpixel_t::NONE))
     {
         return mask_kind_t::GREY;
     }
@@ -182,7 +181,7 @@ void draw_title(cairo_surface_t *bar, const window_theme_t& theme, const std::st
         PangoLayout *layout = title_layout(cr, theme, text, width, scale, true);
         const placed_t at   = place(layout, theme, width, height, preferred_center);
         const glyph_mask_t mask = rasterize_line(layout, 1, at.left, at.baseline, width, height,
-            mask_kind(theme, scale, order), true);
+            mask_kind(theme, order), true);
         g_object_unref(layout);
         if (!mask.missing_outline)
         {
