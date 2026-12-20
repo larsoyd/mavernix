@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -3501,7 +3502,9 @@ fill_speed = 30
                   f"app_theme={shlex.quote(str(output))}\nstate_dir={shlex.quote(str(state))}\n{setup}\n")
         runs = {key: value for key, value in os.environ.items() if not key.startswith("DESKTOP_")}
         runs.update(self.environment_for_link(), **(environment or {}))
-        return subprocess.run(["bash", "-c", script], check=True, env=runs, timeout=10, capture_output=True, text=True)
+        # a caller that ignores the hangup signal would hand that on, and a shell cannot trap it then
+        return subprocess.run(["bash", "-c", script], check=True, env=runs, timeout=10, capture_output=True, text=True,
+                              preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL))
 
     def environment_for_link(self):
         return {"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config")}
