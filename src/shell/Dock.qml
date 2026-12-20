@@ -312,6 +312,7 @@ PanelWindow {
     // the minimise effect aims at this surface, which is new on a new screen
     onBackingWindowVisibleChanged: {
         if (backingWindowVisible) {
+            toldPlaces = new Map()
             Qt.callLater(dock.tellWindowPlaces)
         }
     }
@@ -1120,6 +1121,7 @@ PanelWindow {
         const futureRow = DockLayout.row(looks, rowWithOneMore.widths, futureTileSize, alongLength)
         const futureTile = futureRow.tiles[rowWithOneMore.newTile]
 
+        const told = new Map()
         for (const window of ToplevelManager.toplevels.values) {
             let tile = undefined
             if (minimizeIntoAppIcon) {
@@ -1152,9 +1154,19 @@ PanelWindow {
             if (rectangle.width <= 0 || rectangle.height <= 0) {
                 continue
             }
-            window.setRectangle(dock, rectangle)
+            const place = { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height }
+            const last = toldPlaces.get(window)
+            if (last === undefined || last.x !== place.x || last.y !== place.y
+                    || last.width !== place.width || last.height !== place.height) {
+                window.setRectangle(dock, rectangle)
+            }
+            told.set(window, place)
         }
+        toldPlaces = told
     }
+
+    // the place each window was last told, so a row change that moves no tile sends nothing
+    property var toldPlaces: new Map()
 
     readonly property int windowCount: ToplevelManager.toplevels.values.length
     // Later, not at once, for two reasons:
