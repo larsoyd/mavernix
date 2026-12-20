@@ -104,12 +104,12 @@ double signed_area(const contour_t& contour)
 
 // flattened contours of one glyph, outer ones turning left so that dilation grows them
 std::vector<contour_t> glyph_contours(hb_font_t *font, hb_codepoint_t glyph, double scale,
-    double pen_x)
+    double pen_x, double pen_y)
 {
     cairo_surface_t *scratch = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
     cairo_t *cr = cairo_create(scratch);
     cairo_set_tolerance(cr, 0.01);
-    outline_sink_t sink{cr, scale, pen_x, 0};
+    outline_sink_t sink{cr, scale, pen_x, pen_y};
     hb_font_draw_glyph(font, glyph, outline_funcs(), &sink);
 
     std::vector<contour_t> contours;
@@ -343,10 +343,38 @@ void filter_grey(const std::vector<int>& samples, glyph_mask_t& mask)
         }
     }
 }
+
+// the line under a run that asks for one, on whole pixels and turning left as the glyphs do,
+// a low one clear of the run's deepest ink by its own thickness
+std::optional<contour_t> underline(PangoGlyphItem *run, double scale, double from, double to, double lowest)
+{
+    int kind = PANGO_UNDERLINE_NONE;
+    for (GSList *entry = run->item->analysis.extra_attrs; entry; entry = entry->next)
+    {
+        auto attribute = static_cast<PangoAttribute*>(entry->data);
+        if (attribute->klass->type == PANGO_ATTR_UNDERLINE)
+        {
+            kind = reinterpret_cast<PangoAttrInt*>(attribute)->value;
+        }
+    }
+    if (kind == PANGO_UNDERLINE_NONE)
+    {
+        return {};
+    }
+
+    PangoFontMetrics *metrics = pango_font_get_metrics(run->item->analysis.font, run->item->analysis.language);
+    const double unit = scale / PANGO_SCALE;
+    const double thickness = std::max(1.0, std::round(pango_font_metrics_get_underline_thickness(metrics) * unit));
+    const double position  = pango_font_metrics_get_underline_position(metrics) * unit;
+    pango_font_metrics_unref(metrics);
+    const double top  = (kind == PANGO_UNDERLINE_LOW) ? std::floor(lowest - thickness) : std::round(position);
+    const double left = std::floor(from), right = std::ceil(to);
+    return contour_t{{left, top - thickness}, {right, top - thickness}, {right, top}, {left, top}};
+}
 } // anonymous namespace
 
-glyph_mask_t rasterize_line(PangoLayout *layout, double x, int baseline, int width, int height,
-    mask_kind_t kind)
+glyph_mask_t rasterize_line(PangoLayout *layout, double scale, double x, int baseline, int width, int height,
+    mask_kind_t kind, bool grown)
 {
     glyph_mask_t mask;
     mask.width  = width;
@@ -361,27 +389,40 @@ glyph_mask_t rasterize_line(PangoLayout *layout, double x, int baseline, int wid
     std::vector<contour_t> contours;
     double top = INFINITY, bottom = -INFINITY;
     double pen = x;
+    const double unit = scale / PANGO_SCALE;
     for (GSList *item = line->runs; item; item = item->next)
     {
         auto run = static_cast<PangoGlyphItem*>(item->data);
         PangoFontDescription *description = pango_font_describe_with_absolute_size(run->item->analysis.font);
-        const double pixels = double(pango_font_description_get_size(description)) / PANGO_SCALE;
+        const double pixels = pango_font_description_get_size(description) * unit;
         pango_font_description_free(description);
         // a font of its own, so no synthetic bold or slant from the session's font rules
-        hb_face_t *face = hb_font_get_face(pango_font_get_hb_font(run->item->analysis.font));
-        hb_font_t *font = hb_font_create(face);
-        const double scale = pixels / hb_face_get_upem(face);
-        const double dx = std::min(DILATE_X * pixels, DILATE_CAP);
-        const double dy = std::min(DILATE_Y * pixels, DILATE_CAP);
-        const std::optional<knots_t> knots = hint_knots(font, scale, pixels, dy);
+        hb_font_t *shaped = pango_font_get_hb_font(run->item->analysis.font);
+        hb_face_t *face   = hb_font_get_face(shaped);
+        hb_font_t *font   = hb_font_create(face);
+        unsigned int axes = 0;
+        const int *cut    = hb_font_get_var_coords_normalized(shaped, &axes);
+        hb_font_set_var_coords_normalized(font, cut, axes);
+        const double em = pixels / hb_face_get_upem(face);
+        const double dx = grown ? std::min(DILATE_X * pixels, DILATE_CAP) : 0;
+        const double dy = grown ? std::min(DILATE_Y * pixels, DILATE_CAP) : 0;
+        const std::optional<knots_t> knots = hint_knots(font, em, pixels, dy);
 
+        const double run_start = pen;
+        double lowest = 0;
         for (int i = 0; i < run->glyphs->num_glyphs; i++)
         {
             const PangoGlyphInfo& info = run->glyphs->glyphs[i];
-            const double glyph_x = pen + double(info.geometry.x_offset) / PANGO_SCALE;
-            pen += double(info.geometry.width) / PANGO_SCALE;
-            if ((info.glyph == PANGO_GLYPH_EMPTY) || (info.glyph & PANGO_GLYPH_UNKNOWN_FLAG))
+            const double glyph_x = pen + info.geometry.x_offset * unit;
+            const double rise    = -info.geometry.y_offset * unit;
+            pen += info.geometry.width * unit;
+            if (info.glyph == PANGO_GLYPH_EMPTY)
             {
+                continue;
+            }
+            if (info.glyph & PANGO_GLYPH_UNKNOWN_FLAG)
+            {
+                mask.missing_outline = true;
                 continue;
             }
             hb_glyph_extents_t extents;
@@ -389,9 +430,10 @@ glyph_mask_t rasterize_line(PangoLayout *layout, double x, int baseline, int wid
             {
                 continue;
             }
-            top    = std::min(top, baseline - extents.y_bearing * scale);
-            bottom = std::max(bottom, baseline - (extents.y_bearing + extents.height) * scale);
-            std::vector<contour_t> shapes = glyph_contours(font, info.glyph, scale, glyph_x);
+            top    = std::min(top, baseline - rise - extents.y_bearing * em);
+            bottom = std::max(bottom, baseline - rise - (extents.y_bearing + extents.height) * em);
+            lowest = std::min(lowest, rise + (extents.y_bearing + extents.height) * em);
+            std::vector<contour_t> shapes = glyph_contours(font, info.glyph, em, glyph_x, rise);
             mask.missing_outline = mask.missing_outline || shapes.empty();
             for (const contour_t& shape : shapes)
             {
@@ -407,6 +449,10 @@ glyph_mask_t rasterize_line(PangoLayout *layout, double x, int baseline, int wid
             }
         }
         hb_font_destroy(font);
+        if (const std::optional<contour_t> under = underline(run, scale, run_start, pen, lowest))
+        {
+            contours.push_back(*under);
+        }
     }
 
     if (contours.empty())

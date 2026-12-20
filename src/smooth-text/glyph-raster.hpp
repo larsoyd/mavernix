@@ -31,8 +31,8 @@ struct glyph_mask_t
     }
 };
 
-// the first line of layout with its pen starting at x and its baseline on row baseline,
-// dilated, hinted and filtered the way os x 10.9 draws window text
-glyph_mask_t rasterize_line(PangoLayout *layout, double x, int baseline, int width, int height,
-    mask_kind_t kind);
+// the first line of layout at scale pixels to each of its own, pen at x and baseline on a row,
+// hinted and filtered the way os x 10.9 draws window text, stems widened when grown
+glyph_mask_t rasterize_line(PangoLayout *layout, double scale, double x, int baseline, int width, int height,
+    mask_kind_t kind, bool grown);
 }

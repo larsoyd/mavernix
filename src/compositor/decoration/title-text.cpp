@@ -6,7 +6,7 @@
 #include <pango/pangocairo.h>
 
 #include "fill-painter.hpp"
-#include "glyph-raster.hpp"
+#include "mask-paint.hpp"
 
 namespace themed
 {
@@ -110,86 +110,18 @@ void draw_plain(cairo_t *cr, PangoLayout *layout, const window_theme_t& theme, c
     pango_cairo_show_layout(cr, layout);
 }
 
-// the gradient lies over the glyphs' boxes, made in 8 bit steps as a bitmap pattern would be
-rgba_t row_color(const std::vector<rgba_t>& gradient, const rgba_t& flat, const glyph_mask_t& mask, int y)
+smooth_label_color_t label_color(const rgba_t& color)
 {
-    if (gradient.empty() || (mask.bounds_bottom <= mask.bounds_top))
-    {
-        return flat;
-    }
-    const double t = std::clamp((y + 0.5 - mask.bounds_top) / (mask.bounds_bottom - mask.bounds_top), 0.0, 1.0);
-    auto step = [t] (double a, double b) { return std::round((a + (b - a) * t) * 255) / 255; };
-    const rgba_t& a = gradient[0];
-    const rgba_t& b = gradient[1];
-    return {step(a.red, b.red), step(a.green, b.green), step(a.blue, b.blue), step(a.alpha, b.alpha)};
+    return {color.red, color.green, color.blue, color.alpha};
 }
 
-// mixes in gamma 2 under the letters' coverage, then by the colour's own alpha in a straight line
-void blend(unsigned char *pixel, const glyph_mask_t& mask, int mx, int my, const rgba_t& color)
+smooth_label_look_t title_look(const window_theme_t& theme, double scale, bool active)
 {
-    const double coverage_red = mask.at(mx, my, 0), coverage_green = mask.at(mx, my, 1),
-        coverage_blue = mask.at(mx, my, 2);
-    if ((coverage_red == 0) && (coverage_green == 0) && (coverage_blue == 0))
-    {
-        return;
-    }
-
-    uint32_t& value = *reinterpret_cast<uint32_t*>(pixel);
-    const double alpha = (value >> 24) / 255.0;
-    const double source[3] = {color.red, color.green, color.blue};
-    const double coverage[3] = {coverage_red, coverage_green, coverage_blue};
-    const int shifts[3] = {16, 8, 0};
-    const double reach = color.alpha * (coverage_red + coverage_green + coverage_blue) / 3;
-    const double alpha_out = alpha + (1 - alpha) * reach;
-    uint32_t out = uint32_t(std::lround(alpha_out * 255)) << 24;
-    for (int channel = 0; channel < 3; channel++)
-    {
-        const double d = (alpha > 0) ? ((value >> shifts[channel]) & 255) / 255.0 / alpha : 0.0;
-        const double w = coverage[channel], s = source[channel];
-        const double mixed = d + (std::sqrt(w * s * s + (1 - w) * d * d) - d) * color.alpha;
-        out |= uint32_t(std::lround(std::clamp(mixed * alpha_out, 0.0, 1.0) * 255)) << shifts[channel];
-    }
-    value = out;
-}
-
-void draw_smoothed(cairo_surface_t *bar, const cairo_rectangle_int_t& box, const glyph_mask_t& mask,
-    const window_theme_t& theme, double scale, bool active)
-{
-    cairo_surface_flush(bar);
-    unsigned char *data = cairo_image_surface_get_data(bar);
-    const int stride = cairo_image_surface_get_stride(bar);
-    const int bar_width = cairo_image_surface_get_width(bar), bar_height = cairo_image_surface_get_height(bar);
-    auto each_pixel = [&] (int drop, auto&& paint)
-    {
-        for (int y = std::max(0, -box.y); y < std::min(box.height, bar_height - box.y); y++)
-        {
-            if ((y - drop < 0) || (y - drop >= mask.height))
-            {
-                continue;
-            }
-            for (int x = std::max(0, -box.x); x < std::min(box.width, bar_width - box.x); x++)
-            {
-                paint(data + (box.y + y) * stride + (box.x + x) * 4, x, y - drop, y);
-            }
-        }
-    };
-
-    const rgba_t& shadow = active ? theme.title_shadow_color : theme.title_shadow_color_inactive;
-    if (shadow.alpha > 0)
-    {
-        each_pixel(std::round(theme.title_shadow_drop * scale), [&] (unsigned char *pixel, int x, int y, int)
-        {
-            blend(pixel, mask, x, y, shadow);
-        });
-    }
-
     const auto& gradient = active ? theme.title_gradient : theme.title_gradient_inactive;
     const rgba_t& flat   = active ? theme.title_color : theme.title_color_inactive;
-    each_pixel(0, [&] (unsigned char *pixel, int x, int y, int row)
-    {
-        blend(pixel, mask, x, y, row_color(gradient, flat, mask, row));
-    });
-    cairo_surface_mark_dirty_rectangle(bar, box.x, box.y, box.width, box.height);
+    const rgba_t& shadow = active ? theme.title_shadow_color : theme.title_shadow_color_inactive;
+    return {label_color(gradient.empty() ? flat : gradient[0]), label_color(gradient.empty() ? flat : gradient[1]),
+        label_color(shadow), int(std::round(theme.title_shadow_drop * scale))};
 }
 
 mask_kind_t mask_kind(const window_theme_t& theme, double scale, subpixel_t order)
@@ -249,12 +181,12 @@ void draw_title(cairo_surface_t *bar, const window_theme_t& theme, const std::st
     {
         PangoLayout *layout = title_layout(cr, theme, text, width, scale, true);
         const placed_t at   = place(layout, theme, width, height, preferred_center);
-        const glyph_mask_t mask = rasterize_line(layout, at.left, at.baseline, width, height,
-            mask_kind(theme, scale, order));
+        const glyph_mask_t mask = rasterize_line(layout, 1, at.left, at.baseline, width, height,
+            mask_kind(theme, scale, order), true);
         g_object_unref(layout);
         if (!mask.missing_outline)
         {
-            draw_smoothed(bar, box, mask, theme, scale, active);
+            paint_mask(bar, mask, box.x, box.y, box, title_look(theme, scale, active));
             drawn = true;
         }
     }

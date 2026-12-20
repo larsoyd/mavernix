@@ -41,6 +41,7 @@ qt_test = dependency('qt6', modules: ['Core', 'Gui', 'Test'])
 ddcutil_headers = dependency('ddcutil', version: '>=2.1.0').partial_dependency(compile_args: true, includes: true)
 
 subdir('src/shell')
+subdir('src/smooth-text')
 subdir('src/compositor')
 subdir('src/apps')
 subdir('src/gtk-module')
