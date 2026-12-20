@@ -33,13 +33,7 @@ class warp_animation_t : public wf::animate::animation_base_t
         wf::geometry_t icon{0, 0, 0, 0};
         if (auto toplevel = wf::toplevel_cast(view))
         {
-            icon = wf::from_integer_box(toplevel->get_minimize_hint());
-        }
-        // the hint is in the dock's screen, which may be another one than the window's
-        wf::output_t *dock = dock_output();
-        if (dock && view->get_output() && dock != view->get_output() && icon.width > 0)
-        {
-            icon = icon + wf::origin(dock->get_layout_geometry()) + -wf::origin(view->get_output()->get_layout_geometry());
+            icon = on_own_screen(view, wf::from_integer_box(toplevel->get_minimize_hint()));
         }
 
         auto warp = std::make_shared<warp_transformer_t>(view, effect, duration, icon, dock_side());
@@ -91,16 +85,25 @@ class warp_animation_t : public wf::animate::animation_base_t
         return warp::toward_t::below;
     }
 
-    static wf::output_t *dock_output()
+    // stock Wayfire keeps a hint from another screen relative to it, a patched one to the window's
+    static wf::geometry_t on_own_screen(wayfire_view view, wf::geometry_t icon)
     {
-        for (auto other : wf::get_core().get_all_views())
+        wf::output_t *own = view->get_output();
+        for (auto dock : wf::get_core().get_all_views())
         {
-            if (other->get_app_id() == "mavernix-dock" && other->is_mapped())
+            wf::output_t *there = dock->get_output();
+            if (dock->get_app_id() != "mavernix-dock" || !dock->is_mapped() || !there || !own || there == own)
             {
-                return other->get_output();
+                continue;
+            }
+            const wf::pointf_t middle{icon.x + icon.width / 2, icon.y + icon.height / 2};
+            const wf::geometry_t bar = dock->get_bounding_box() + wf::origin(there->get_layout_geometry());
+            if (icon.width > 0 && !(bar & (middle + wf::origin(own->get_layout_geometry()))))
+            {
+                return icon + wf::origin(there->get_layout_geometry()) + -wf::origin(own->get_layout_geometry());
             }
         }
-        return nullptr;
+        return icon;
     }
 
     std::shared_ptr<warp_transformer_t> current_warp()
