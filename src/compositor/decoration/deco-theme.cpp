@@ -342,19 +342,8 @@ cairo_surface_t*decoration_theme_t::render_titlebar(int width, int height, doubl
     // Each thin line is one logical pixel high, in whole device pixels.
     const double line_height = std::max(1.0, std::floor(scale));
 
-    // A gradient ends at the bar's lower edge. The separator rows under it
-    // continue with the fill's last row: the fill is drawn once more, moved
-    // down, and only its lowest part is let through.
-    const double bar_height = theme->titlebar_height * scale;
-    themed::paint_fill(cr, background, 0, 0, width, bar_height, scale);
-    if (height > bar_height)
-    {
-        cairo_save(cr);
-        cairo_rectangle(cr, 0, bar_height, width, height - bar_height);
-        cairo_clip(cr);
-        themed::paint_fill(cr, background, 0, height - bar_height, width, bar_height, scale);
-        cairo_restore(cr);
-    }
+    // a gradient ends at the bar's lower edge, the separator rows continue with its last row
+    themed::paint_fill_carried_on(cr, background, width, theme->titlebar_height * scale, height, scale);
 
     /* Separator lines, stacked upwards, first colour lowest. */
     const auto& separator = tool_bar_joined ?

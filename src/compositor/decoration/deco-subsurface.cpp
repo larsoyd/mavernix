@@ -24,6 +24,7 @@
 #include "window-gaps.hpp"
 #include "deco-layout.hpp"
 #include "deco-theme.hpp"
+#include "uncovered-box.hpp"
 #include <wayfire/window-manager.hpp>
 
 #include <wayfire/plugins/common/cairo-util.hpp>
@@ -106,17 +107,34 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         return place;
     }
 
-    // as large as its place on the screen, so the bar is never resampled
-    static wf::dimensions_t pixels_on_screen(const wf::render_target_t& target, const wf::geometry_t& box)
+    struct bar_place_t
     {
-        const wlr_box place = target.framebuffer_texture_dst_box_from_geometry_box(box);
-        return (target.wl_transform & WL_OUTPUT_TRANSFORM_90) ?
-               wf::dimensions_t{place.height, place.width} : wf::dimensions_t{place.width, place.height};
+        wlr_box box;
+        bool cut;
+    };
+
+    // the bar's pixels on the screen, up to where the window under it begins, so the bar is never
+    // resampled and its lowest line is never hidden
+    static bar_place_t place_on_screen(const wf::render_target_t& target, const wf::geometry_t& bar,
+        const wf::geometry_t& under)
+    {
+        const wlr_box whole = target.framebuffer_texture_dst_box_from_geometry_box(bar);
+        const wlr_box next  = target.framebuffer_texture_dst_box_from_geometry_box(under);
+        const themed::pixel_box_t all{whole.x, whole.y, whole.width, whole.height};
+        const themed::pixel_box_t shown = themed::uncovered(all, {next.x, next.y, next.width, next.height});
+        return {{shown.x, shown.y, shown.width, shown.height}, !(shown == all)};
     }
 
-    void update_titlebar(wf::dimensions_t target_size, double scale, bool active, const title_place_t& title)
+    struct titlebar_picture_t
     {
-        titlebar_picture_t& picture = titlebar_textures[active];
+        wf::owned_texture_t tex;
+        bool drawn_joined = false;
+        title_place_t title;
+    };
+
+    void update_titlebar(titlebar_picture_t& picture, wf::dimensions_t target_size, double scale, bool active,
+        const title_place_t& title)
+    {
         const bool unchanged =
             (picture.tex.get_size() == target_size) &&
             (picture.drawn_joined == theme.tool_bar_joined) &&
@@ -135,15 +153,9 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         picture.title = title;
     }
 
-    struct titlebar_picture_t
-    {
-        wf::owned_texture_t tex;
-        bool drawn_joined = false;
-        title_place_t title;
-    };
-
-    // indexed by active, a fade draws both
-    titlebar_picture_t titlebar_textures[2];
+    // indexed by active, a fade draws both, and by whether the window under the bar takes a row of it:
+    // between whole scales that changes with every step of a drag
+    titlebar_picture_t titlebar_textures[2][2];
 
     struct shadow_piece_t
     {
@@ -546,15 +558,21 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         layout.set_window_active(activated);
         if (current_titlebar > 0)
         {
-            wf::geometry_t titlebar_geometry{origin.x, origin.y,
-                (double)size.width, (double)current_titlebar};
+            const wf::geometry_t whole_bar{origin.x, origin.y, (double)size.width, (double)current_titlebar};
+            const wf::geometry_t under_bar{origin.x, origin.y + current_titlebar, (double)size.width,
+                (double)(size.height - current_titlebar)};
+            const bar_place_t place = place_on_screen(data.target, whole_bar, under_bar);
+            const wf::geometry_t titlebar_geometry = data.target.geometry_box_from_framebuffer_box(place.box);
+            const wf::dimensions_t pixels = (data.target.wl_transform & WL_OUTPUT_TRANSFORM_90) ?
+                wf::dimensions_t{place.box.height, place.box.width} :
+                wf::dimensions_t{place.box.width, place.box.height};
             const title_place_t title = place_title(scale);
-            const wf::dimensions_t pixels = pixels_on_screen(data.target, titlebar_geometry);
             for_each_state(share, [&] (bool active, double alpha)
             {
-                update_titlebar(pixels, scale, active, title);
-                data.pass->add_texture(titlebar_textures[active].tex.get_texture(), data.target,
-                    titlebar_geometry, data.damage, alpha);
+                titlebar_picture_t& picture = titlebar_textures[active][place.cut];
+                update_titlebar(picture, pixels, scale, active, title);
+                data.pass->add_texture(picture.tex.get_texture(), data.target, titlebar_geometry, data.damage,
+                    alpha);
             });
         }
 

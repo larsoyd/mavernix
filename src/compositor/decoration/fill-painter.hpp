@@ -31,5 +31,9 @@ void rounded_rectangle_path(cairo_t *cr, double x, double y, double width, doubl
 void paint_fill(cairo_t *cr, const fill_t& fill, double x, double y, double width,
     double height, double scale);
 
+// a fill over the first rows from the top, its last row carried on down to the full height
+void paint_fill_carried_on(cairo_t *cr, const fill_t& fill, double width, double fill_height,
+    double height, double scale);
+
 void set_source_color(cairo_t *cr, const rgba_t& color);
 }

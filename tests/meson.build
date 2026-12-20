@@ -73,6 +73,14 @@ tests = {
         'include': test_sources / 'compositor/decoration',
         'dependencies': [tomlplusplus, smooth_text, dependency('fontconfig'), dependency('wayland-server')],
     },
+    'bar-picture': {
+        'sources': [
+            test_sources / 'compositor/decoration/fill-painter.cpp',
+            test_sources / 'compositor/decoration/theme-file.cpp',
+        ],
+        'include': test_sources / 'compositor/decoration',
+        'dependencies': [tomlplusplus, dependency('cairo')],
+    },
     'smooth-label': {
         'sources': [],
         'include': test_sources / 'smooth-text',
@@ -830,6 +838,9 @@ endforeach
 frame_client = executable('frame-client', 'frame-client.c', frame_client_code, xdg_shell_header, xdg_shell_code,
     dependencies: dependency('wayland-client'))
 test('frame-protocol', python, args: [files('test_frame_protocol.py'), frame_client,
+        meson.current_build_dir() / '../src/compositor/decoration'],
+    depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
+test('bar-join', python, args: [files('test_bar_join.py'), frame_client,
         meson.current_build_dir() / '../src/compositor/decoration'],
     depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
 test('gtk-server-frames', python, args: [files('test_gtk_server_frames.py'), gtk_menu_module,

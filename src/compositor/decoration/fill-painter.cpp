@@ -286,4 +286,22 @@ void paint_fill(cairo_t *cr, const fill_t& fill, double x, double y, double widt
 
     paint_overlay(cr, fill.overlay, x, y, width, height, scale);
 }
+
+void paint_fill_carried_on(cairo_t *cr, const fill_t& fill, double width, double fill_height,
+    double height, double scale)
+{
+    if (height > fill_height)
+    {
+        // the fill once more, moved down, let through from the row its end falls in: that row
+        // then lies whole under the fill's own soft edge, and nothing behind shows through
+        const double from = std::floor(fill_height);
+        cairo_save(cr);
+        cairo_rectangle(cr, 0, from, width, height - from);
+        cairo_clip(cr);
+        paint_fill(cr, fill, 0, height - fill_height, width, fill_height, scale);
+        cairo_restore(cr);
+    }
+
+    paint_fill(cr, fill, 0, 0, width, fill_height, scale);
+}
 }
