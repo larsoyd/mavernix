@@ -11,6 +11,10 @@ title_double_click = "maximize"
 # Title bars and their buttons fade with the shadow when a window gains or
 # loses focus, also bars a program draws itself.
 fade_title_bars = true
+# Keep title bars rounded on tiled and maximized windows. False (the default)
+# gives tiled windows without margins square corners while floating windows
+# stay rounded.
+round_tiled_title_bars = false
 
 # A window dragged to a side takes that half, to a corner that quarter, to
 # the top the whole screen. The distances are in pixels from the edge.
@@ -813,6 +817,8 @@ desktops_drag_to_edge = "A window held at the screen's side goes to the next des
 desktops_show_group_icons = "Show application icons under windows"
 desktops_show_group_icons_note = "When turned off, window names appear when you point at a window."
 windows_title = "Windows"
+windows_round_tiled_title_bars = "Round title bars when tiled"
+windows_round_tiled_title_bars_note = "When turned off, tiled and maximized windows without margins have square corners."
 windows_snap = "Windows snap to the screen's sides"
 windows_snap_note = "Dragging a window to a side, a corner or the top resizes it, so it fills that half, quarter or the whole screen."
 windows_snap_distance = "Snap when this close:"

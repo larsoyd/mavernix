@@ -3,6 +3,7 @@
 #include <cairo.h>
 
 #include "fill-painter.hpp"
+#include "tiled-corners.hpp"
 #include "uncovered-box.hpp"
 
 namespace
@@ -162,6 +163,43 @@ class BarPictureTest : public QObject
         QFETCH(themed::pixel_box_t, left);
         const themed::pixel_box_t got = themed::uncovered({100, 225, 300, 18}, neighbour);
         QVERIFY2(got == left, qPrintable(QString("%1,%2 %3x%4").arg(got.x).arg(got.y).arg(got.width).arg(got.height)));
+    }
+
+    void square_tiled_corners_follows_tile_gap_and_option()
+    {
+        // floating always stays rounded
+        QCOMPARE(themed::square_tiled_corners(0, 0, false), false);
+        QCOMPARE(themed::square_tiled_corners(0, 0, true), false);
+        QCOMPARE(themed::square_tiled_corners(0, 12, false), false);
+
+        // flush tiles square by default and round when asked
+        QCOMPARE(themed::square_tiled_corners(1 | 2 | 4, 0, false), true);
+        QCOMPARE(themed::square_tiled_corners(1 | 4, 0, false), true);
+        QCOMPARE(themed::square_tiled_corners(15, 0, false), true);
+        QCOMPARE(themed::square_tiled_corners(1 | 2 | 4, 0, true), false);
+        QCOMPARE(themed::square_tiled_corners(15, 0, true), false);
+
+        // gapped tiles stay rounded either way
+        QCOMPARE(themed::square_tiled_corners(1 | 2 | 4, 12, false), false);
+        QCOMPARE(themed::square_tiled_corners(15, 12, false), false);
+        QCOMPARE(themed::square_tiled_corners(15, 12, true), false);
+    }
+
+    void zero_corner_radius_fills_top_corners_opaque()
+    {
+        picture_t square(40, 22), rounded(40, 22);
+        themed::rounded_rectangle_path(square.cr, 0, 0, square.width, square.height, {0.0, 0.0, 0.0, 0.0});
+        cairo_clip(square.cr);
+        themed::paint_fill_carried_on(square.cr, grey(), square.width, 22.0, square.height, 1.0);
+
+        themed::rounded_rectangle_path(rounded.cr, 0, 0, rounded.width, rounded.height, {4.0, 4.0, 0.0, 0.0});
+        cairo_clip(rounded.cr);
+        themed::paint_fill_carried_on(rounded.cr, grey(), rounded.width, 22.0, rounded.height, 1.0);
+
+        QCOMPARE(square.at(0, 0).alpha, 255);
+        QCOMPARE(square.at(39, 0).alpha, 255);
+        QCOMPARE(rounded.at(0, 0).alpha, 0);
+        QCOMPARE(rounded.at(39, 0).alpha, 0);
     }
 };
 

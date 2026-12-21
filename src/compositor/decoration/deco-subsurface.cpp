@@ -24,6 +24,7 @@
 #include "window-gaps.hpp"
 #include "deco-layout.hpp"
 #include "deco-theme.hpp"
+#include "tiled-corners.hpp"
 #include "uncovered-box.hpp"
 #include <wayfire/window-manager.hpp>
 
@@ -129,15 +130,18 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     {
         wf::owned_texture_t tex;
         bool drawn_joined = false;
+        double drawn_corner_radius = -1.0;
         title_place_t title;
     };
 
     void update_titlebar(titlebar_picture_t& picture, wf::dimensions_t target_size, double scale, bool active,
         const title_place_t& title)
     {
+        const double corner_radius = theme.get_corner_radius();
         const bool unchanged =
             (picture.tex.get_size() == target_size) &&
             (picture.drawn_joined == theme.tool_bar_joined) &&
+            (picture.drawn_corner_radius == corner_radius) &&
             (picture.title == title);
         if (unchanged)
         {
@@ -150,6 +154,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         picture.tex = wf::owned_texture_t{surface};
         cairo_surface_destroy(surface);
         picture.drawn_joined = theme.tool_bar_joined;
+        picture.drawn_corner_radius = corner_radius;
         picture.title = title;
     }
 
@@ -170,6 +175,8 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         wf::dimensions_t laid_out_size = {-1, -1};
         // Whether the pictures were drawn to stretch to any size (see update_shadow).
         bool drawn_stretching = false;
+        double drawn_corner = -1.0;
+        double drawn_bottom_corner = -1.0;
     };
 
     // one set per state, indexed by active, a fade draws both
@@ -298,6 +305,8 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         const bool laid_out = (pictures.laid_out_size == size);
         const bool pictures_fit = !pictures.pieces.empty() &&
             (pictures.drawn_stretching == stretching) &&
+            (pictures.drawn_corner == corner) &&
+            (pictures.drawn_bottom_corner == bottom_corner) &&
             (stretching || laid_out);
         if (pictures_fit && laid_out)
         {
@@ -330,6 +339,8 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
 
         pictures.laid_out_size    = size;
         pictures.drawn_stretching = stretching;
+        pictures.drawn_corner     = corner;
+        pictures.drawn_bottom_corner = bottom_corner;
     }
 
     void render_shadow(const wf::scene::render_instruction_t& data, wf::pointf_t origin)
@@ -382,6 +393,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     struct rim_picture_t
     {
         wf::owned_texture_t tex;
+        double drawn_radius = -1.0;
     };
 
     // indexed by active, like the title bar's
@@ -397,12 +409,13 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     void update_rim_picture(rim_end_t end, int width, int height, double scale, bool active)
     {
         rim_picture_t& picture = (end == rim_end_t::TOP) ? rim_top_textures[active] : rim_bottom_textures[active];
+        const double radius = (end == rim_end_t::TOP) ? theme.get_corner_radius() : theme.get_bottom_corner_radius();
         wf::dimensions_t target_size = {
             static_cast<int32_t>(std::lround(width * scale)),
             static_cast<int32_t>(std::lround(height * scale))
         };
 
-        if (picture.tex.get_size() == target_size)
+        if ((picture.tex.get_size() == target_size) && (picture.drawn_radius == radius))
         {
             return;
         }
@@ -412,6 +425,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
             theme.render_rim_bottom(target_size.width, target_size.height, scale, active);
         picture.tex = wf::owned_texture_t{surface};
         cairo_surface_destroy(surface);
+        picture.drawn_radius = radius;
     }
 
     /** The rim: pictures for the top and bottom with their corners, plain lines for the sides. */
@@ -434,7 +448,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         const double corner_height = theme.get_rim_corner_height();
         const double bottom_corner_height = theme.get_rim_bottom_corner_height();
         // a window shorter than both corners has no room for a rim and its sides would get a negative length
-        if (size.height < corner_height + bottom_corner_height)
+        if ((size.width <= 0) || (size.height <= 0) || (size.height < corner_height + bottom_corner_height))
         {
             return;
         }
@@ -452,12 +466,15 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
 
         const double sides_top    = origin.y + corner_height;
         const double sides_height = size.height - corner_height - bottom_corner_height;
-        wf::geometry_t left{origin.x - rim, sides_top, rim, sides_height};
-        wf::geometry_t right{origin.x + size.width, sides_top, rim, sides_height};
+        if (sides_height > 0)
+        {
+            wf::geometry_t left{origin.x - rim, sides_top, rim, sides_height};
+            wf::geometry_t right{origin.x + size.width, sides_top, rim, sides_height};
 
-        const wf::color_t sides_color = faded(theme.get_rim_color(rim_part_t::SIDES, activated), alpha);
-        data.pass->add_rect(sides_color, data.target, left, data.damage);
-        data.pass->add_rect(sides_color, data.target, right, data.damage);
+            const wf::color_t sides_color = faded(theme.get_rim_color(rim_part_t::SIDES, activated), alpha);
+            data.pass->add_rect(sides_color, data.target, left, data.damage);
+            data.pass->add_rect(sides_color, data.target, right, data.damage);
+        }
     }
 
   public:
@@ -842,7 +859,8 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     }
 };
 
-wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view, bool tool_bar_joined)
+wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view, bool tool_bar_joined, bool round_tiled) :
+    round_tiled(round_tiled)
 {
     this->view = view;
     view_while_alive = view->weak_from_this();
@@ -851,13 +869,14 @@ wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view, bool tool
     deco->resize(wf::dimensions(view->get_pending_geometry()));
     wf::scene::add_back(view->get_surface_root_node(), deco);
 
-    if (deco->theme.get_bottom_corner_radius() > 0)
+    // build from the theme's own radius so a window born tiled still clips when it floats later
+    if (deco->theme.values().bottom_corner_radius > 0)
     {
         corner_clip = std::make_shared<corner_clip_transformer_t>(view, 0.0,
-            deco->theme.get_bottom_corner_radius(), deco);
+            deco->theme.values().bottom_corner_radius, deco);
     }
 
-    update_corner_clip();
+    update_frame();
 
     view->connect(&on_view_activated);
     view->connect(&on_view_geometry_changed);
@@ -904,10 +923,30 @@ void wf::simple_decorator_t::set_tool_bar_joined(bool joined)
     wf::scene::damage_node(deco, deco->get_bounding_box());
 }
 
+void wf::simple_decorator_t::set_round_tiled(bool round)
+{
+    if (round_tiled == round)
+    {
+        return;
+    }
+
+    round_tiled = round;
+    update_frame();
+}
+
 void wf::simple_decorator_t::update_frame()
 {
+    const auto& state = view->toplevel()->current();
+    const bool square = themed::square_tiled_corners(state.tiled_edges, wf::gap_of(*view), round_tiled);
+    const bool corners_changed = (deco->theme.square_corners != square);
+    deco->theme.set_square_corners(square);
     update_corner_clip();
     deco->update_decoration_size();
+    if (corners_changed)
+    {
+        wf::scene::damage_node(deco, deco->get_bounding_box());
+        view->damage();
+    }
 }
 
 void wf::simple_decorator_t::update_corner_clip()
@@ -919,7 +958,7 @@ void wf::simple_decorator_t::update_corner_clip()
 
     // a window with no frame can use direct scan-out without a transformer
     auto transformed = view->get_transformed_node();
-    const bool wanted = !frame_hidden(*view, view->toplevel()->current());
+    const bool wanted = !frame_hidden(*view, view->toplevel()->current()) && !deco->theme.square_corners;
     const bool present = (transformed->get_transformer<corner_clip_transformer_t>(CORNER_CLIP_NAME) != nullptr);
     if (wanted && !present)
     {

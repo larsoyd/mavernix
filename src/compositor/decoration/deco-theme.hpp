@@ -46,6 +46,7 @@ class decoration_theme_t
     void set_buttons(button_type_t flags);
     button_type_t button_flags;
     bool tool_bar_joined = false;
+    bool square_corners  = false;
 
     /** The colour of the frame line beside and below the window's content. */
     wf::color_t get_border_color(bool active) const;
@@ -80,6 +81,7 @@ class decoration_theme_t
     void set_least_corner_radius(double radius);
     /** A tool bar right under the title bar takes the theme's "joined" look. */
     void set_tool_bar_joined(bool joined);
+    void set_square_corners(bool square);
 
     /** @return The radius of the window's bottom corners, in logical pixels (0: square). */
     double get_bottom_corner_radius() const;

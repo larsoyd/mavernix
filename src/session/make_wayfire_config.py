@@ -156,6 +156,10 @@ def decoration_section(config, theme_dir):
     if not isinstance(fade, bool):
         fail("[window] fade_title_bars must be true or false")
 
+    round_tiled = window.get("round_tiled_title_bars", False)
+    if not isinstance(round_tiled, bool):
+        fail("[window] round_tiled_title_bars must be true or false")
+
     return [
         "[themed-decoration]",
         f"theme = {theme_dir}",
@@ -165,6 +169,7 @@ def decoration_section(config, theme_dir):
         f"resize_grip = {resize_reach}",
         f"joined_views = {joined_views}",
         f"fade_title_bars = {yes_or_no(fade)}",
+        f"round_tiled_title_bars = {yes_or_no(round_tiled)}",
     ]
 
 

@@ -1,3 +1,4 @@
+#include <wayfire/config-backend.hpp>
 #include <wayfire/per-output-plugin.hpp>
 #include <wayfire/view.hpp>
 #include <wayfire/workarea.hpp>
@@ -64,6 +65,7 @@ class wayfire_decoration : public wf::plugin_interface_t
     wf::view_matcher_t joined_views{"themed-decoration/joined_views"};
     wf::view_matcher_t square_views{"themed-decoration/square_views"};
     wf::option_wrapper_t<std::string> theme_directory{"themed-decoration/theme"};
+    wf::option_wrapper_t<bool> round_tiled_title_bars;
     wf::option_wrapper_t<std::string> preferred_mode{"core/preferred_decoration_mode"};
     wf::option_wrapper_t<bool> force_preferred_mode{"workarounds/force_preferred_decoration_mode"};
     std::string theme_in_use;
@@ -225,6 +227,17 @@ class wayfire_decoration : public wf::plugin_interface_t
 
     void init() override
     {
+        auto& core = wf::get_core();
+        // reload xml metadata first when this option arrived after startup
+        if (!std::dynamic_pointer_cast<wf::config::option_t<bool>>(
+                core.config->get_option("themed-decoration/round_tiled_title_bars")))
+        {
+            core.config_backend->reload_config_metadata(*core.config);
+        }
+
+        round_tiled_title_bars.load_option("themed-decoration/round_tiled_title_bars");
+        round_tiled_title_bars.set_callback([this] { update_all_tiled_corners(); });
+
         client_frames = std::make_unique<wf::client_frames_t>(wf::get_core().display,
             [this] (wlr_surface *surface) { client_frame_changed(surface); });
         wf::get_core().connect(&on_decoration_state_changed);
@@ -245,6 +258,24 @@ class wayfire_decoration : public wf::plugin_interface_t
         }
 
         update_all_frameless();
+    }
+
+    void update_all_tiled_corners()
+    {
+        const bool round = round_tiled_title_bars;
+        for (auto& view : wf::get_core().get_all_views())
+        {
+            auto toplevel = wf::toplevel_cast(view);
+            if (!toplevel)
+            {
+                continue;
+            }
+
+            if (auto deco = toplevel->toplevel()->get_data<wf::simple_decorator_t>())
+            {
+                deco->set_round_tiled(round);
+            }
+        }
     }
 
     void update_all_frameless()
@@ -375,7 +406,8 @@ class wayfire_decoration : public wf::plugin_interface_t
     {
         auto toplevel = view->toplevel();
 
-        toplevel->store_data(std::make_unique<wf::simple_decorator_t>(view, tool_bar_joined(view)));
+        toplevel->store_data(std::make_unique<wf::simple_decorator_t>(
+            view, tool_bar_joined(view), round_tiled_title_bars));
         auto deco     = toplevel->get_data<wf::simple_decorator_t>();
         auto& pending = toplevel->pending();
         pending.margins = deco->get_margins(pending);

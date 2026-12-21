@@ -2059,6 +2059,21 @@ class TestGameSettings(SessionTestCase):
             with self.assertRaises(SystemExit):
                 self.make.decoration_section({"window": {"fade_title_bars": bad}}, "/t")
 
+    def test_tiled_title_bars_are_square_unless_turned_on(self):
+        default = self.make.decoration_section({}, "/t")
+        self.assertIn("round_tiled_title_bars = false", default)
+        self.assertNotIn("round_tiled_title_bars = true", default)
+        on = self.make.decoration_section({"window": {"round_tiled_title_bars": True}}, "/t")
+        self.assertIn("round_tiled_title_bars = true", on)
+        self.assertNotIn("round_tiled_title_bars = false", on)
+        off = self.make.decoration_section({"window": {"round_tiled_title_bars": False}}, "/t")
+        self.assertIn("round_tiled_title_bars = false", off)
+        shipped = tomllib.loads((CONFIG_DIR / "plain.toml").read_text())
+        self.assertIs(shipped["window"]["round_tiled_title_bars"], False)
+        for bad in (1, "yes"):
+            with self.assertRaises(SystemExit):
+                self.make.decoration_section({"window": {"round_tiled_title_bars": bad}}, "/t")
+
     def test_shake_sensitivity(self):
         self.assertEqual(self.make.shake_to_find_section({}), ["[shake-to-find]", "sensitivity = 3"])
         self.assertEqual(self.make.shake_to_find_section({"input": {"shake_sensitivity": 5}})[1], "sensitivity = 5")

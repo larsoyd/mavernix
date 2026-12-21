@@ -356,6 +356,7 @@ tests = {
     'windows-pane': {
         'sources': [
             test_sources / 'apps/settings/windows-pane.cpp',
+            test_sources / 'apps/settings/pane-resets.cpp',
             test_sources / 'apps/settings/installed-programs.cpp',
             test_sources / 'apps/settings/program-picker.cpp',
             test_sources / 'apps/settings/pane-parts.cpp',

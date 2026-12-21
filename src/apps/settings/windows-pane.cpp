@@ -83,6 +83,12 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     connect(fade_bars, &QCheckBox::toggled, this,
         [this, table](bool on) { this->choices.set(table, QStringLiteral("fade_title_bars"), on); });
 
+    const QVariant round_tiled_chosen = choices.value(table, QStringLiteral("round_tiled_title_bars"));
+    auto* round_tiled = new QCheckBox(word("windows_round_tiled_title_bars", "Round title bars when tiled"));
+    round_tiled->setChecked(round_tiled_chosen.isValid() && round_tiled_chosen.toBool());
+    connect(round_tiled, &QCheckBox::toggled, this,
+        [this, table](bool on) { this->choices.set(table, QStringLiteral("round_tiled_title_bars"), on); });
+
     // X11 games on the screen they ask for, and their "borderless full screen"
     // full screen instead of fitted between the menu bar and the dock.
     const QVariant borderless_chosen = choices.value(table, QStringLiteral("borderless_full_screen"));
@@ -223,6 +229,8 @@ WindowsPane::WindowsPane(Choices& choices, QWidget* parent) : QWidget(parent), c
     form->addRow(word("windows_buttons", "Window buttons:"), button_side);
     form->addCheck(with_note(fade_bars, word("windows_fade_title_bars_note",
         "A title bar and its buttons fade along with the shadow when a window becomes active or inactive.")));
+    form->addCheck(with_note(round_tiled, word("windows_round_tiled_title_bars_note",
+        "When turned off, tiled and maximized windows without margins have square corners.")));
     form->addDivider();
     form->addCheck(with_note(snap,
         word("windows_snap_note",

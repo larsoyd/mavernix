@@ -216,7 +216,7 @@ bool decoration_theme_t::get_buttons_hover_together() const
 
 double decoration_theme_t::get_corner_radius() const
 {
-    return std::max(theme->corner_radius, least_corner_radius);
+    return square_corners ? 0.0 : std::max(theme->corner_radius, least_corner_radius);
 }
 
 void decoration_theme_t::set_least_corner_radius(double radius)
@@ -226,7 +226,7 @@ void decoration_theme_t::set_least_corner_radius(double radius)
 
 double decoration_theme_t::get_bottom_corner_radius() const
 {
-    return std::max(theme->bottom_corner_radius, least_corner_radius);
+    return square_corners ? 0.0 : std::max(theme->bottom_corner_radius, least_corner_radius);
 }
 
 int decoration_theme_t::get_rim_bottom_corner_height() const
@@ -259,7 +259,7 @@ cairo_surface_t*decoration_theme_t::render_rim_top(int width, int height, double
     // only its top and its corners fall inside.
     const double line   = scale;
     const double middle = line / 2.0;
-    const double radius = get_corner_radius() * scale + middle;
+    const double radius = (get_corner_radius() > 0) ? get_corner_radius() * scale + middle : 0.0;
     themed::rounded_rectangle_path(cr, middle, middle, width - line, height * 4.0,
         {radius, radius, 0.0, 0.0});
 
@@ -304,6 +304,11 @@ cairo_surface_t*decoration_theme_t::render_rim_bottom(int width, int height, dou
 void decoration_theme_t::set_tool_bar_joined(bool joined)
 {
     tool_bar_joined = joined;
+}
+
+void decoration_theme_t::set_square_corners(bool square)
+{
+    square_corners = square;
 }
 
 void decoration_theme_t::set_buttons(button_type_t flags)

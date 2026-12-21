@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 
 #include "choices.hpp"
+#include "pane-resets.hpp"
 #include "program-picker.hpp"
 #include "windows-pane.hpp"
 
@@ -155,6 +156,40 @@ class TestWindowsPane : public QObject
         Choices choices;
         WindowsPane pane(choices);
         QCOMPARE(check(pane, QStringLiteral("Fade title bars with their window"))->isChecked(), false);
+    }
+
+    void tiled_title_bars_stay_square_until_ticked()
+    {
+        start();
+        Choices choices;
+        WindowsPane pane(choices);
+        QCheckBox* round_tiled = check(pane, QStringLiteral("Round title bars when tiled"));
+        QCOMPARE(round_tiled->isChecked(), false);
+        round_tiled->click();
+        QCOMPARE(chosen(QStringLiteral("round_tiled_title_bars")), QJsonValue(true));
+        round_tiled->click();
+        QCOMPARE(chosen(QStringLiteral("round_tiled_title_bars")), QJsonValue(false));
+    }
+
+    void tiled_title_bars_stay_rounded_when_chosen()
+    {
+        start(QJsonObject{{QStringLiteral("window"), QJsonObject{{QStringLiteral("round_tiled_title_bars"), true}}}});
+        Choices choices;
+        WindowsPane pane(choices);
+        QCOMPARE(check(pane, QStringLiteral("Round title bars when tiled"))->isChecked(), true);
+    }
+
+    void windows_pane_reset_covers_round_tiled_title_bars()
+    {
+        bool found = false;
+        for (const Choices::Key& key : pane_choices(QStringLiteral("windows")))
+        {
+            if (key.table == QStringLiteral("window") && key.key == QStringLiteral("round_tiled_title_bars"))
+            {
+                found = true;
+            }
+        }
+        QVERIFY(found);
     }
 
     void games_can_keep_margins()
