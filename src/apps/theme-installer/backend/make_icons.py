@@ -145,6 +145,10 @@ ICONS = {
     "application-x-rpm": ("mimetypes", "System/Library/CoreServices/Installer.app/Contents/Resources/package.icns"),
 
     "dialog-warning": ("status", "AlertCautionIcon.icns"),
+    "emblem-important": ("emblems", "AlertCautionIcon.icns"),
+    "emblem-warning": ("emblems", "AlertCautionIcon.icns"),
+    "stock_folder": ("places", "GenericFolderIcon.icns"),
+    "desktop": ("places", "DesktopFolderIcon.icns"),
     "dialog-information": ("status", "AlertNoteIcon.icns"),
     "dialog-error": ("status", "AlertStopIcon.icns"),
     "dialog-question": ("status", "GenericQuestionMarkIcon.icns"),
@@ -204,6 +208,13 @@ ICONS = {
     "input-keyboard": ("devices", "System/Library/PreferencePanes/Keyboard.prefPane"),
     "preferences-desktop-keyboard": ("apps", "System/Library/PreferencePanes/Keyboard.prefPane"),
     "input-mouse": ("devices", "System/Library/PreferencePanes/Mouse.prefPane"),
+    "preferences-desktop-peripherals": ("apps", "System/Library/PreferencePanes/Mouse.prefPane"),
+    "input-trackball": ("devices", "System/Library/PreferencePanes/Mouse.prefPane"),
+    "input-tablet": ("devices", "System/Library/PreferencePanes/Trackpad.prefPane/Contents/Resources/Trackpad.icns"),
+    "input-dialpad": ("devices", "System/Library/PreferencePanes/Keyboard.prefPane"),
+    "input-headset": ("devices", "System/Library/PreferencePanes/Sound.prefPane/Contents/Resources/SoundPref.icns"),
+    "audio-headset": ("devices", "System/Library/PreferencePanes/Sound.prefPane/Contents/Resources/SoundPref.icns"),
+    "audio-headphones": ("devices", "System/Library/PreferencePanes/Sound.prefPane/Contents/Resources/SoundPref.icns"),
     "preferences-system-network": ("apps", "System/Library/PreferencePanes/Network.prefPane"),
     "preferences-system-users": ("apps", "System/Library/PreferencePanes/Accounts.prefPane"),
     "system-users": ("apps", "System/Library/PreferencePanes/Accounts.prefPane"),
@@ -567,6 +578,19 @@ ACTION_TEMPLATES = {
     "object-rotate-left": f"{PREVIEW}/TB_rotate.pdf", "object-rotate-right": f"{PREVIEW}/TB_rotate_right.pdf",
     "media-playback-start": f"{QUICKTIME}/PlayTemplate.pdf",
     "media-playback-pause": f"{QUICKTIME}/PauseTemplate.pdf",
+    "media-playback-stop": f"{QUICKTIME}/RecordingControls_Stop_StatusItem.pdf",
+    "view-media-playlist": f"{QUICKTIME}/ChaptersPopUpTemplate.pdf",
+    "emblem-pause": f"{QUICKTIME}/PauseTemplate.pdf",
+    "view-presentation": f"{PREVIEW}/TB_slideshow.pdf",
+    "format-justify-left": f"{MAIL}/NSSmallTextAlignLeftTemplate.pdf",
+    "format-justify-center": f"{MAIL}/NSSmallTextAlignCenterTemplate.pdf",
+    "format-justify-right": f"{MAIL}/NSSmallTextAlignRightTemplate.pdf",
+    "format-list-unordered": f"{MAIL}/InspectorBarListTemplate.pdf",
+    "format-indent-more": f"{MAIL}/InspectorBarIndentationTemplate.pdf",
+    "state-offline": f"{MAIL}/TB_OfflineTemplate.pdf",
+    "user-offline": f"{MAIL}/TB_OfflineTemplate.pdf",
+    "dialog-scripts": "Applications/iTunes.app/Contents/Resources/Scripts.pdf",
+    "run-build": "Applications/iTunes.app/Contents/Resources/Scripts.pdf",
     # no glyph in mavericks for these so they are drawn here in its toolbar manner
     "edit-cut": TOOLBAR_TEMPLATES / "cut.pdf", "edit-duplicate": TOOLBAR_TEMPLATES / "duplicate.pdf",
     "document-multiple": TOOLBAR_TEMPLATES / "duplicate.pdf",
@@ -586,6 +610,26 @@ ACTION_TEMPLATES = {
     "bookmarks": 138, "bookmark-new": 138, "folder-new": 188,
     "configure": 334, "application-menu": 169, "edit-find": 295,
     "dialog-ok": 145, "dialog-ok-apply": 145, "object-locked": 182, "object-unlocked": 183,
+    "changes-prevent": 182, "changes-allow": 183,
+    "security-high": 182, "security-low": 183,
+    "document-encrypted": 182, "document-decrypt": 183,
+    "folder-locked": 182, "folder-unlocked": 183,
+    "folder-encrypted": 182, "folder-decrypted": 183,
+    "emblem-locked": 182, "emblem-unlocked": 183,
+    "emblem-encrypted-locked": 182, "emblem-encrypted-unlocked": 183,
+    "emblem-readonly": 182,
+    "emblem-added": 113, "emblem-remove": 184,
+    "emblem-checked": 145, "emblem-success": 145, "checkmark": 145, "state-ok": 145,
+    "emblem-information": 153,
+    "bookmark-new-list": 138, "favorites": 138, "folder-favorites": 138,
+    "emblem-favorite": 138, "rating": 138,
+    "state-sync": 290, "sync-synchronizing": 290, "mail-send-receive": 290,
+    "document-import": 290, "folder-sync": 290,
+    "emblem-shared": 298, "emblem-symbolic-link": 349,
+    "emblem-error": 318, "state-error": 318, "user-busy": 318,
+    "view-grid": 353,
+    "go-previous-view": 127, "go-next-view": 128, "go-first": 127, "go-last": 128,
+    "emblem-system": 334, "configure-shortcuts": 334, "document-revert": 199,
     "dialog-cancel": 318,
     # open with is finder's applications glyph as mavericks has no run glyph
     "system-run": f"{SYSTEM_ICONS}/SidebarApplicationsFolder.icns",
@@ -608,6 +652,41 @@ ACTION_PICTURES = {
 ACTION_SIZES = {16: 1, 18: 1, 22: 1, 24: 1, 32: 2}
 # glyphs that are another one turned around, by name of the one they turn
 ACTION_MIRRORS = {"edit-redo": "edit-undo"}
+
+STATUS_ICON_SIZES = (16, 22, 24, 32, 48)
+# semantic battery names mapped to their canonical level or state icon
+BATTERY_ALIASES = {
+    "battery": "battery-level-100",
+    "battery-empty": "battery-level-0",
+    "battery-caution": "battery-level-10",
+    "battery-low": "battery-level-20",
+    "battery-good": "battery-level-60",
+    "battery-full": "battery-level-100",
+    "battery-empty-charging": "battery-good-charging",
+    "battery-caution-charging": "battery-good-charging",
+    "battery-low-charging": "battery-good-charging",
+    "battery-full-charging": "battery-good-charging",
+    **{f"battery-level-{level}-charging": "battery-good-charging" for level in range(0, 100, 10)},
+    "battery-level-100-charged": "battery-full-charged",
+    "audio-speakers": "audio-volume-high",
+}
+STATUS_THEME_PICTURES = {
+    "battery-good-charging": make_theme.STATUS_PICTURES["battery-good-charging"],
+    "battery-full-charged": make_theme.STATUS_PICTURES["battery-full-charged"],
+    "battery-missing": make_theme.STATUS_PICTURES["battery-missing"],
+    "network-wireless": make_theme.STATUS_PICTURES["network-wireless-signal-excellent"],
+    "network-wireless-disconnected": make_theme.STATUS_PICTURES["network-wireless-offline"],
+    "network-wireless-connected-00": make_theme.STATUS_PICTURES["network-wireless-signal-none"],
+    "network-wireless-connected-25": make_theme.STATUS_PICTURES["network-wireless-signal-weak"],
+    "network-wireless-connected-50": make_theme.STATUS_PICTURES["network-wireless-signal-ok"],
+    "network-wireless-connected-75": make_theme.STATUS_PICTURES["network-wireless-signal-good"],
+    "network-wireless-connected-100": make_theme.STATUS_PICTURES["network-wireless-signal-excellent"],
+    "network-bluetooth": make_theme.STATUS_PICTURES["bluetooth-active"],
+    "audio-volume-muted": make_theme.STATUS_PICTURES["audio-volume-muted"],
+    "audio-volume-low": make_theme.STATUS_PICTURES["audio-volume-low"],
+    "audio-volume-medium": make_theme.STATUS_PICTURES["audio-volume-medium"],
+    "audio-volume-high": make_theme.STATUS_PICTURES["audio-volume-high"],
+}
 
 EMBLEM_FOLDERS = Path(__file__).resolve().parent / "folder-emblems"
 # fitted on mavericks' music, developer and utilities folders, by size
@@ -1031,6 +1110,89 @@ def action_picture(work, source, density, painted, square):
                                   make_theme.TOOLBAR_GLYPH_EMBOSS, density)
 
 
+def compose_battery(pieces, level, density):
+    """Composites one battery level picture at the given integer density."""
+    picture = pieces[("outline", density)].copy()
+    cap_width = pieces[("bar_left", density)].width
+    bar_pixels = round(make_theme.BATTERY_BAR_WIDTH * level / 100) * density
+    for column in range(0, bar_pixels, cap_width):
+        if column == 0:
+            piece = "bar_left"
+        elif column + cap_width >= bar_pixels:
+            piece = "bar_right"
+        else:
+            piece = "bar_middle"
+        picture.alpha_composite(
+            pieces[(piece, density)],
+            (make_theme.BATTERY_BAR_LEFT * density + column, make_theme.BATTERY_BAR_TOP * density),
+        )
+    return picture
+
+
+def _render_status_pdf(pdf_path, density):
+    result = subprocess.run(
+        ["pdftocairo", "-png", "-transp", "-singlefile", "-r", str(72 * density), str(pdf_path), "-"],
+        capture_output=True, timeout=30,
+    )
+    if result.returncode != 0:
+        fail(f"pdftocairo cannot draw {pdf_path}: {result.stderr.decode(errors='replace').strip()}")
+    return Image.open(io.BytesIO(result.stdout)).convert("RGBA")
+
+
+def _fit_status(picture, square):
+    if max(picture.size) > square:
+        picture = shrunk(picture, square)
+    return centred(picture, square)
+
+
+def write_status_icons(work, theme_directory, allow_missing=False):
+    """Writes battery and wireless status icons from the installer's PDFs.
+    Returns the (size, scale) folders written."""
+    root = work / "root"
+    needed = {**make_theme.BATTERY_PIECES, **STATUS_THEME_PICTURES}
+    missing = [src for src in needed.values() if not (root / src).is_file()]
+    if missing:
+        if allow_missing:
+            return set()
+        fail(f"{root / missing[0]} is missing")
+
+    written = set()
+    pieces = {}
+    for piece, source in make_theme.BATTERY_PIECES.items():
+        for density in (1, 2, 3, 4):
+            pieces[(piece, density)] = _render_status_pdf(root / source, density)
+    singles = {}
+    for name, source in STATUS_THEME_PICTURES.items():
+        for density in (1, 2, 3, 4):
+            singles[(name, density)] = _render_status_pdf(root / source, density)
+
+    for scale in (1, 2):
+        for size in STATUS_ICON_SIZES:
+            square = size * scale
+            folder = theme_directory / folder_name(size, scale) / "status"
+            folder.mkdir(parents=True, exist_ok=True)
+            if square in (22, 24):
+                density = 1
+            elif square in (44, 48) or square < 22:
+                density = 2
+            elif square <= 66:
+                density = 3
+            else:
+                density = 4
+            for level in range(0, 101, 10):
+                _fit_status(compose_battery(pieces, level, density), square).save(
+                    folder / f"battery-level-{level}.png"
+                )
+            for name in STATUS_THEME_PICTURES:
+                _fit_status(singles[(name, density)], square).save(folder / f"{name}.png")
+            for alias, target in BATTERY_ALIASES.items():
+                link = folder / f"{alias}.png"
+                link.unlink(missing_ok=True)
+                link.symlink_to(f"{target}.png")
+            written.add((size, scale))
+    return written
+
+
 def write_action_icons(work, theme_directory, templates, pictures, mirrors=None, allow_missing=False):
     """Writes toolbar icons in the middle of each square, at their own size where they fit and
     shrunk from their finest art where they do not. Returns the (size, scale) folders written.
@@ -1342,6 +1504,8 @@ def main():
     for size_and_scale in write_action_icons(arguments.work, theme_directory, ACTION_TEMPLATES, ACTION_PICTURES,
                                              ACTION_MIRRORS, arguments.allow_missing):
         contexts_by_size.setdefault(size_and_scale, set()).add("actions")
+    for size_and_scale in write_status_icons(arguments.work, theme_directory, arguments.allow_missing):
+        contexts_by_size.setdefault(size_and_scale, set()).add("status")
     for size_and_scale in write_side_bar_emblems(theme_directory):
         contexts_by_size.setdefault(size_and_scale, set()).add("places")
 

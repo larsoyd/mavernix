@@ -665,5 +665,66 @@ class ProgramIconTests(unittest.TestCase):
         self.assertIn("\nToolbarDefault=16\n", text)
 
 
+class StatusIconTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.work = Path(self.folder.name)
+        self.theme = self.work / "theme"
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def write_pdf(self, relative, width, height, fill="0 0 0"):
+        content = f"{fill} rg 0 0 {width} {height} re f"
+        objects = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+                   f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {width} {height}]/Contents 4 0 R>>",
+                   f"<</Length {len(content)}>>stream\n{content}\nendstream"]
+        text, offsets = "%PDF-1.4\n", []
+        for number, body in enumerate(objects, 1):
+            offsets.append(len(text))
+            text += f"{number} 0 obj{body}endobj\n"
+        table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+        text += f"xref\n0 5\n0000000000 65535 f \n{table}trailer<</Size 5/Root 1 0 R>>\nstartxref\n{len(text)}\n%%EOF\n"
+        target = self.work / "root" / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(text.encode())
+
+    def populate_status_pdfs(self):
+        self.write_pdf(make_theme.BATTERY_PIECES["outline"], 22, 12, "0.2 0.2 0.2")
+        for cap in ("bar_left", "bar_middle", "bar_right"):
+            self.write_pdf(make_theme.BATTERY_PIECES[cap], 1, 6, "0 0 0")
+        for source in make_icons.STATUS_THEME_PICTURES.values():
+            self.write_pdf(source, 22, 12, "0 0 0")
+
+    def test_status_icons_write_levels_aliases_and_wireless(self):
+        self.populate_status_pdfs()
+        written = make_icons.write_status_icons(self.work, self.theme)
+        self.assertEqual(written, {(size, scale) for size in make_icons.STATUS_ICON_SIZES for scale in (1, 2)})
+        folder = self.theme / "22x22" / "status"
+        for level in range(0, 101, 10):
+            img = Image.open(folder / f"battery-level-{level}.png").convert("RGBA")
+            self.assertEqual(img.size, (22, 22))
+        empty = Image.open(folder / "battery-level-0.png").convert("RGBA")
+        full = Image.open(folder / "battery-level-100.png").convert("RGBA")
+        self.assertNotEqual(empty.tobytes(), full.tobytes())
+        for name in ("battery", "battery-good", "battery-low", "battery-caution", "battery-empty",
+                     "battery-full", "battery-good-charging", "battery-full-charged", "battery-missing",
+                     "battery-level-50-charging", "battery-level-100-charged", "network-wireless"):
+            self.assertTrue((folder / f"{name}.png").exists(), name)
+
+    def test_missing_status_pdfs_refused_unless_allowed(self):
+        with self.assertRaises(SystemExit):
+            make_icons.write_status_icons(self.work, self.theme)
+        self.assertEqual(make_icons.write_status_icons(self.work, self.theme, allow_missing=True), set())
+
+    def test_solaar_action_and_device_aliases_present(self):
+        for name in ("changes-prevent", "changes-allow", "security-high", "security-low",
+                     "emblem-system", "document-revert"):
+            self.assertIn(name, make_icons.ACTION_TEMPLATES)
+        for name in ("preferences-desktop-peripherals", "input-trackball", "input-tablet",
+                     "input-dialpad", "input-headset", "audio-headset", "audio-headphones"):
+            self.assertIn(name, make_icons.ICONS)
+
+
 if __name__ == "__main__":
     unittest.main()
