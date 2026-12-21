@@ -38,6 +38,7 @@
 #include "sound-pack.hpp"
 #include "thumbnails.hpp"
 #include "typed-text.hpp"
+#include "wallpaper-bridge.hpp"
 #include "window-attention.hpp"
 #include "window-games.hpp"
 #include "window-picture-provider.hpp"
@@ -100,6 +101,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<ShortcutPause>(uri, major_version, minor_version, "ShortcutPause");
     qmlRegisterType<SoundPack>(uri, major_version, minor_version, "SoundPack");
     qmlRegisterType<TypedText>(uri, major_version, minor_version, "TypedText");
+    qmlRegisterType<WallpaperBridge>(uri, major_version, minor_version, "WallpaperBridge");
     qmlRegisterType<WindowAttention>(uri, major_version, minor_version, "WindowAttention");
     qmlRegisterType<WindowGames>(uri, major_version, minor_version, "WindowGames");
     qmlRegisterType<WindowPictures>(uri, major_version, minor_version, "WindowPictures");

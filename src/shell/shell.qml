@@ -156,6 +156,14 @@ ShellRoot {
     // start, or they keep their menu bars in their windows.
     MenuRegistrar {}
 
+    // handles Dolphin's "Set as Wallpaper" D-Bus call
+    WallpaperBridge {
+        onWallpaperRequested: path => {
+            shell.unreadablePicture = ""
+            userChoices.set("desktop", "picture", path)
+        }
+    }
+
     ActiveWindow {
         id: activeWindow
     }

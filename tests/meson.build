@@ -211,6 +211,14 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native, kguiaddons],
     },
+    'wallpaper-bridge': {
+        'sources': [
+            test_sources / 'shell/native/wallpaper-bridge.cpp',
+            qt.compile_moc(headers: test_sources / 'shell/native/wallpaper-bridge.hpp', dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'display-brightness': {
         'sources': [
             test_sources / 'apps/settings/display-brightness.cpp',

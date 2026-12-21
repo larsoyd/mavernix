@@ -70,6 +70,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - The desktop has Finder's View Options panel (from its right-click menu, the View menu or Super+J): icon size, grid spacing, text size, names below or beside the icons, item info (a folder's count, a picture's size, a sound's length), icon previews of pictures, films and documents, and Sort By. Names beside the icons line up with the icon's top (the default), middle or bottom. Icons are laid out in Finder's own cells, and icons placed by hand move with a new size as in Finder.
 - The desktop's menu and View menu have Clean Up By and Sort By with Finder's orders: name, kind, dates, size and tags. Sorting keeps the icons sorted, and a sorted icon that is dragged slides back.
 - A folder on the desktop or in a dock folder that is, or links to, the home folder or one of its usual folders (Downloads, Music and the rest) shows that folder's own icon. A folder given its own icon in Dolphin shows that one.
+- Dolphin's right-click Set as Desktop Wallpaper action changes the desktop picture live and saves it in your settings.
 
 ### Menu bar
 
