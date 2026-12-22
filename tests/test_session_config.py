@@ -4913,6 +4913,29 @@ class TestWineMenuBridge(unittest.TestCase):
         # another program's folder of the same name is not ours
         self.assertIn("GTK_PATH=/opt/gtk-4.0", self.taken_back({"GTK_PATH": "/opt/gtk-4.0"}))
 
+    def test_programs_started_on_demand_find_the_session_settings(self):
+        runtime = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, runtime)
+        (runtime / "systemd" / "private").mkdir(parents=True)
+        settings = "/run/user/1000/mavernix/shell.json"
+        with unittest.mock.patch("at_login.subprocess.run") as run, \
+                unittest.mock.patch("at_login.shutil.which", return_value="/usr/bin/true"), \
+                unittest.mock.patch("at_login.arrange_taking_settings_back", return_value=True) as arrange, \
+                unittest.mock.patch("at_login.restart_early_portals"), \
+                unittest.mock.patch("at_login.stop_early_kde_service"), \
+                unittest.mock.patch("at_login.stop_early_file_managers"), \
+                unittest.mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime),
+                                                      "DESKTOP_SHELL_SETTINGS": settings}):
+            run.return_value.returncode = 0
+            self.at_login.tell_services({}, "/state")
+            self.assertIn("DESKTOP_SHELL_SETTINGS", run.call_args.args[0])
+            # not handed out when nothing would take it back
+            arrange.return_value = False
+            self.at_login.tell_services({}, "/state")
+            self.assertNotIn("DESKTOP_SHELL_SETTINGS", run.call_args.args[0])
+        for before in ({}, {"DESKTOP_SHELL_SETTINGS": settings}):
+            self.assertIn("DESKTOP_SHELL_SETTINGS", self.taken_back(before))
+
     def test_keeper_of_the_icon_cache_is_started(self):
         with unittest.mock.patch("at_login.start") as start:
             self.at_login.start_icon_cache_keeper()

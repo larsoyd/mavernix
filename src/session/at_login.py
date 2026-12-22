@@ -26,13 +26,11 @@ from steam_window_buttons import patch_every_steam, read_style, take_back_debugg
 
 ENVIRONMENT_FOR_SERVICES = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]
 
-# Taken back out after the session (after-session). Without the look's names
-# and XDG_DATA_DIRS (the theme's icons and pointers, the toolkit themes) a
-# program started on demand, such as the file manager, gets the stock look.
-# configure-desktop updates the look's names on a switch.
-SESSION_SETTINGS_FOR_SERVICES = ["XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "DCONF_PROFILE", "XCURSOR_PATH",
-                                 "GTK_THEME", "GTK3_MODULES", "GTK_PATH", "QT_STYLE_OVERRIDE", "QT_QPA_PLATFORMTHEME",
-                                 "QT_WINDOW_SELECTION_VIEWS", "QT_QPA_SYSTEM_ICON_THEME",
+# a file manager started on demand needs these for its look and to open our apps
+# after-session takes them back out, a desktop switch updates the look's names
+SESSION_SETTINGS_FOR_SERVICES = ["DESKTOP_SHELL_SETTINGS", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS", "DCONF_PROFILE",
+                                 "XCURSOR_PATH", "GTK_THEME", "GTK3_MODULES", "GTK_PATH", "QT_STYLE_OVERRIDE",
+                                 "QT_QPA_PLATFORMTHEME", "QT_WINDOW_SELECTION_VIEWS", "QT_QPA_SYSTEM_ICON_THEME",
                                  "XCURSOR_THEME", "XCURSOR_SIZE"]
 
 # the session's own entries in lists other programs add to as well, by how each ends
