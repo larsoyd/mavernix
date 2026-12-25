@@ -5098,6 +5098,27 @@ class TestAutostartWaitsForTray(unittest.TestCase):
         for later in ("start_xsettings", "start_wine_menu", "start_listed_programs", "start_users_programs"):
             self.assertLess(names.index("wait_for_x11_primary"), names.index(later), later)
 
+    def test_the_wallet_opens_between_the_services_and_the_first_program(self):
+        calls = unittest.mock.Mock()
+        settings = Path(tempfile.mkdtemp()) / "shell.json"
+        self.addCleanup(shutil.rmtree, settings.parent)
+        settings.write_text(json.dumps({"config": {}}))
+        for name in ("hand_login_to_wallet", "tell_services", "let_shell_start", "wait_for_x11_primary",
+                     "start_xsettings", "start_wine_menu", "start_listed_programs", "start_users_programs",
+                     "wait_for_tray", "offer_new_theme_imports", "set_up_steam_buttons", "place_launchers_once",
+                     "start_icon_cache_keeper", "start_wine_entries_keeper"):
+            patcher = unittest.mock.patch(f"at_login.{name}", getattr(calls, name))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        with unittest.mock.patch.object(sys, "argv", ["at_login.py", str(settings)]), \
+             unittest.mock.patch.dict(os.environ, {"DESKTOP_NESTED": ""}):
+            self.at_login.main()
+        names = [call[0] for call in calls.mock_calls]
+        # the wallet asks for the portal as soon as it has the login, and the portal needs the display
+        self.assertLess(names.index("tell_services"), names.index("hand_login_to_wallet"))
+        for later in ("let_shell_start", "start_listed_programs", "start_users_programs"):
+            self.assertLess(names.index("hand_login_to_wallet"), names.index(later), later)
+
     def test_file_dialog_portal_is_left_out_of_the_restart(self):
         calls = []
         def record(command, **kwargs):

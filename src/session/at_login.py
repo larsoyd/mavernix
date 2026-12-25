@@ -2,9 +2,9 @@
 
     python at_login.py SHELL-SETTINGS.json
 
-Run by the compositor once it is up. Opens KDE's wallet with the login,
-tells on-demand services (D-Bus, systemd) about the session's display and
-settings (after-session takes them back later), starts the bridge that moves
+Run by the compositor once it is up. Tells on-demand services (D-Bus,
+systemd) about the session's display and settings (after-session takes them
+back later), opens KDE's wallet with the login, starts the bridge that moves
 Wine programs' menu bars into the panel and the keeper of the user's icon
 cache, starts the config's and the
 user's autostart programs once the tray is up, places [desktop_files] place_once launchers once
@@ -453,8 +453,9 @@ def main():
 
     place_launchers_once(config, sys.argv[1])
 
-    hand_login_to_wallet()
+    # the wallet asks for the desktop portal once it has the login, and the portal needs the display
     tell_services(config, state_dir)
+    hand_login_to_wallet()
     let_shell_start(state_dir)
     wait_for_x11_primary(config)
     start_xsettings(sys.argv[1])
