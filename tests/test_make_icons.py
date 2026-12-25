@@ -725,6 +725,13 @@ class StatusIconTests(unittest.TestCase):
                      "input-dialpad", "input-headset", "audio-headset", "audio-headphones"):
             self.assertIn(name, make_icons.ICONS)
 
+    def test_star_icons_use_favorites_star_not_bookmarks_book(self):
+        bookmarks_template = make_icons.ACTION_TEMPLATES["bookmarks"]
+        star_pdf = "Applications/FaceTime.app/Contents/Resources/vc-contacts-favorites-badge.pdf"
+        for name in ("rating", "emblem-favorite", "favorites", "folder-favorites"):
+            self.assertEqual(make_icons.ACTION_TEMPLATES[name], star_pdf, name)
+            self.assertNotEqual(make_icons.ACTION_TEMPLATES[name], bookmarks_template, name)
+
 
 if __name__ == "__main__":
     unittest.main()
