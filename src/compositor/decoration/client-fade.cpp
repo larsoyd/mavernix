@@ -2,6 +2,7 @@
 #include "deco-subsurface.hpp"
 #include "deco-theme.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -26,25 +27,36 @@ class client_fade_overlay_t : public wf::scene::node_t
     wf::auxilliary_buffer_t picture;
     // in the surface root's coordinates
     wf::geometry_t box;
-    // buffer pixels of the picture
-    int first_row = 0;
-    int rows = 0;
+    // rows are buffer pixels of the picture, held at full strength until the program redraws them
+    struct band_t
+    {
+        int first_row;
+        int rows;
+        std::unique_ptr<wf::animation::simple_animation_t> fade;
+    };
+
+    std::vector<band_t> bands;
     float scale = 1.0;
-    double alpha = 1.0;
     std::function<void()> after_render;
 
     client_fade_overlay_t() : node_t(false)
     {}
 
     // whole buffer pixels so the screen never stretches the band
-    wf::geometry_t shown() const
+    wf::geometry_t place_of(int first_row, int rows) const
     {
         return {box.x, box.y + first_row / scale, picture.get_size().width / scale, rows / scale};
     }
 
     wf::geometry_t get_bounding_box() override
     {
-        return shown();
+        int end = 0;
+        for (auto& band : bands)
+        {
+            end = std::max(end, band.first_row + band.rows);
+        }
+
+        return place_of(0, end);
     }
 
     std::string stringify() const override
@@ -54,10 +66,15 @@ class client_fade_overlay_t : public wf::scene::node_t
 
     void render(const wf::scene::render_instruction_t& data)
     {
-        const wf::geometry_t place = shown();
-        auto texture = wf::texture_t::from_aux(picture);
-        texture->set_source_box(wlr_fbox{0, (double)first_row, (double)picture.get_size().width, (double)rows});
-        data.pass->add_texture(texture, data.target, place, data.damage, alpha);
+        const double width = picture.get_size().width;
+        for (auto& band : bands)
+        {
+            auto texture = wf::texture_t::from_aux(picture);
+            texture->set_source_box(wlr_fbox{0, (double)band.first_row, width, (double)band.rows});
+            data.pass->add_texture(texture, data.target, place_of(band.first_row, band.rows), data.damage,
+                band.fade ? (double)*band.fade : 1.0);
+        }
+
         if (after_render)
         {
             after_render();
@@ -109,6 +126,19 @@ double settling(double progress)
 {
     const double left = 1.0 - progress;
     return 1.0 - left * left * left;
+}
+
+void connect_surfaces(wf::scene::node_t *node, wf::signal::connection_t<wf::scene::node_damage_signal>& on_redraw)
+{
+    if (dynamic_cast<wf::scene::wlr_surface_node_t*>(node))
+    {
+        node->connect(&on_redraw);
+    }
+
+    for (auto& child : node->get_children())
+    {
+        connect_surfaces(child.get(), on_redraw);
+    }
 }
 
 // the program's own pixels inside its window, in the surface root's coordinates
@@ -196,7 +226,7 @@ bool read_rows(wf::auxilliary_buffer_t& buffer, std::vector<uint8_t>& into)
 }
 
 std::pair<int, int> wf::client_fade_t::changed_band(const std::vector<uint8_t>& before,
-    const std::vector<uint8_t>& after, int stride, int rows, int max_gap)
+    const std::vector<uint8_t>& after, int stride, int from, int end, int max_gap)
 {
     auto changed = [&] (int row)
     {
@@ -213,7 +243,7 @@ std::pair<int, int> wf::client_fade_t::changed_band(const std::vector<uint8_t>& 
     };
 
     int first = -1, last = -1, unchanged = 0;
-    for (int row = 0; row < rows; row++)
+    for (int row = from; row < end; row++)
     {
         if (changed(row))
         {
@@ -239,10 +269,7 @@ wf::client_fade_t::client_fade_t(wayfire_toplevel_view view) : view(view)
             end("dropped:resize");
         }
     };
-    on_commit.set_callback([this] (void*)
-    {
-        after_commit.run_once([this] () { client_drew(); });
-    });
+    on_redraw = [this] (auto) { after_redraw.run_once([this] () { client_drew(); }); };
     view->connect(&on_activated);
     view->connect(&on_geometry);
 }
@@ -301,20 +328,28 @@ void wf::client_fade_t::focus_changed()
     overlay->picture = std::move(picture);
     overlay->box   = box;
     overlay->scale = scale;
-    overlay->first_row = 0;
-    overlay->rows  = overlay->picture.get_size().height;
-    overlay->alpha = 1.0;
+    overlay->bands.clear();
+    overlay->bands.push_back({0, overlay->picture.get_size().height, nullptr});
     overlay->after_render = nullptr;
-    next_frame.disconnect();
 
-    fade = std::make_unique<wf::animation::simple_animation_t>(
-        wf::create_option<int>(wf::decor::decoration_theme_t{}.values().shadow_fade_ms), settling);
+    fade_length = wf::create_option<int>(wf::decor::decoration_theme_t{}.values().shadow_fade_ms);
     waiting = true;
     waiting_since = wf::get_current_time();
-    commits = 0;
-    on_commit.disconnect();
-    on_commit.connect(&view->get_wlr_surface()->events.commit);
-    wait_ends.set_timeout(WAIT_MS, [this] () { end("unchanged"); });
+    redraws = 0;
+    faded = false;
+    on_redraw.disconnect();
+    connect_surfaces(view->get_surface_root_node().get(), on_redraw);
+    wait_ends.set_timeout(WAIT_MS, [this] ()
+    {
+        if (!faded)
+        {
+            end("unchanged");
+            return;
+        }
+
+        stop_waiting();
+        step();
+    });
 }
 
 void wf::client_fade_t::client_drew()
@@ -324,7 +359,7 @@ void wf::client_fade_t::client_drew()
         return;
     }
 
-    commits++;
+    redraws++;
     wf::auxilliary_buffer_t now;
     std::vector<uint8_t> before, after;
     if (!capture(view, now, overlay->box, overlay->scale, overlay.get()) ||
@@ -335,44 +370,98 @@ void wf::client_fade_t::client_drew()
         return;
     }
 
-    const wf::dimensions_t size = now.get_size();
-    const auto [first, rows] = changed_band(before, after, size.width * 4, size.height,
-        int(std::round(8 * overlay->scale)));
-    if (rows == 0)
+    // rows leave one by one, or an edge or a moving page redrawn first would use up the wait for the bar
+    std::vector<client_fade_overlay_t::band_t> bands;
+    bool any_held = false, any_changed = false;
+    for (auto& band : overlay->bands)
+    {
+        if (band.fade)
+        {
+            bands.push_back(std::move(band));
+            continue;
+        }
+
+        int from = band.first_row;
+        const int end = band.first_row + band.rows;
+        while (from < end)
+        {
+            const auto [first, rows] = changed_band(before, after, now.get_size().width * 4, from, end,
+                int(std::round(8 * overlay->scale)));
+            const int unchanged_until = rows ? first : end;
+            if (unchanged_until > from)
+            {
+                bands.push_back({from, unchanged_until - from, nullptr});
+                any_held = true;
+            }
+
+            if (rows == 0)
+            {
+                break;
+            }
+
+            LOGI("[decor-fade] view=", view->get_id(), " app_id=", view->get_app_id(), " path=client top=",
+                std::lround(first / overlay->scale), " band=", std::lround(rows / overlay->scale), " wait_ms=",
+                wf::get_current_time() - waiting_since, " redraws=", redraws, " result=faded");
+            auto fade = std::make_unique<wf::animation::simple_animation_t>(fade_length, settling);
+            fade->animate(1.0, 0.0);
+            bands.push_back({first, rows, std::move(fade)});
+            any_changed = true;
+            from = first + rows;
+        }
+    }
+
+    overlay->bands = std::move(bands);
+    if (!any_changed)
     {
         return;
     }
 
-    waiting = false;
-    on_commit.disconnect();
-    wait_ends.disconnect();
-    wf::scene::damage_node(overlay, overlay->get_bounding_box());
-    overlay->first_row = first;
-    overlay->rows = rows;
-    LOGI("[decor-fade] view=", view->get_id(), " app_id=", view->get_app_id(), " path=client top=",
-        std::lround(overlay->shown().y - overlay->box.y), " band=", std::lround(overlay->shown().height), " wait_ms=",
-        wf::get_current_time() - waiting_since, " commits=", commits, " result=faded");
-
-    fade->animate(1.0, 0.0);
+    faded = true;
     overlay->after_render = [this] () { next_frame.run_once([this] () { step(); }); };
+    if (!any_held)
+    {
+        stop_waiting();
+    }
+
     step();
+}
+
+template<class Test>
+void wf::client_fade_t::drop_bands(Test test)
+{
+    auto& bands = overlay->bands;
+    bands.erase(std::remove_if(bands.begin(), bands.end(), test), bands.end());
+}
+
+void wf::client_fade_t::stop_waiting()
+{
+    waiting = false;
+    on_redraw.disconnect();
+    wait_ends.disconnect();
+    after_redraw.disconnect();
+    if (overlay)
+    {
+        wf::scene::damage_node(overlay, overlay->get_bounding_box());
+        drop_bands([] (auto& band) { return !band.fade; });
+    }
 }
 
 void wf::client_fade_t::step()
 {
-    if (!overlay || !fade)
+    if (!overlay)
     {
         return;
     }
 
-    if (!fade->running())
+    wf::scene::damage_node(overlay, overlay->get_bounding_box());
+    drop_bands([] (auto& band) { return band.fade && !band.fade->running(); });
+    if (overlay->bands.empty())
     {
         end("");
-        return;
+    } else if (std::none_of(overlay->bands.begin(), overlay->bands.end(), [] (auto& band) { return !!band.fade; }))
+    {
+        overlay->after_render = nullptr;
     }
-
-    overlay->alpha = *fade;
-    wf::scene::damage_node(overlay, overlay->get_bounding_box());
 }
 
 void wf::client_fade_t::end(const char *result)
@@ -380,13 +469,10 @@ void wf::client_fade_t::end(const char *result)
     if (waiting && *result)
     {
         LOGI("[decor-fade] view=", view->get_id(), " app_id=", view->get_app_id(), " path=client wait_ms=",
-            wf::get_current_time() - waiting_since, " commits=", commits, " result=", result);
+            wf::get_current_time() - waiting_since, " redraws=", redraws, " result=", result);
     }
 
-    waiting = false;
-    on_commit.disconnect();
-    wait_ends.disconnect();
-    after_commit.disconnect();
+    stop_waiting();
     next_frame.disconnect();
     if (overlay)
     {
