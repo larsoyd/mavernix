@@ -2782,6 +2782,11 @@ def mozilla_titlebar_css(theme):
         "  transition: none !important;",
         "}",
         "",
+        # a theme add-on may round every window it is not told is maximized
+        ":root[tiled] > body, :root[tiled] > body::before, :root[tiled] #gkshadow {",
+        "  border-radius: 0 !important;",
+        "}",
+        "",
     ]
     for name, classes in MOZILLA_BUTTONS.items():
         looks = buttons[name]

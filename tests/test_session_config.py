@@ -5662,6 +5662,12 @@ class TestMozillaTitlebar(TitlebarStyleCase):
         self.assertIn("transition: none !important;", icon)
         self.assertRegex(css, r"@media \(-moz-gtk-csd-reversed-placement\) \{\s*\.titlebar-buttonbox \{\s*padding-inline-start: 7px !important;")
 
+    def test_a_tiled_window_is_square_whatever_rounds_it(self):
+        css = (self.picture_theme(self.PICTURE_BUTTONS) / self.STYLE).read_text()
+        for part in ("> body", "> body::before", "#gkshadow"):
+            self.assertEqual(self.rule(css, f":root[tiled] {part}").strip(), "border-radius: 0 !important;")
+        self.assertEqual(css.count("body"), css.count(":root[tiled] > body"))
+
     def test_pictures_come_from_the_gtk_assets_at_both_densities(self):
         output = self.picture_theme(self.PICTURE_BUTTONS)
         css = (output / self.STYLE).read_text()
