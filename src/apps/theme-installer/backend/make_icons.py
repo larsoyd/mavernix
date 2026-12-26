@@ -573,6 +573,7 @@ ACTION_TEMPLATES = {
     "view-sidetree": f"{MAIL}/TB_SidebarTemplate.pdf", "sidebar-expand-left": f"{MAIL}/TB_SidebarTemplate.pdf",
     "edit-select-none": f"{PREVIEW}/TB_selection.pdf", "edit-select-text": f"{PREVIEW}/TB_text.pdf",
     "quickwizard": f"{PREVIEW}/TB_selection_magicwand.pdf",
+    "zoom-out": f"{PREVIEW}/TB_zoomOut.pdf", "zoom-in": f"{PREVIEW}/TB_zoomIn.pdf",
     "zoom-original": f"{PREVIEW}/TB_actualSize.pdf", "zoom-fit-best": f"{PREVIEW}/TB_fitPopup.pdf",
     "transform-crop": f"{PREVIEW}/TB_crop.pdf", "edit-image": f"{PREVIEW}/TB_edit.pdf",
     "object-rotate-left": f"{PREVIEW}/TB_rotate.pdf", "object-rotate-right": f"{PREVIEW}/TB_rotate_right.pdf",
@@ -644,11 +645,9 @@ ACTION_TEMPLATES = {
     "filter-symbolic": TOOLBAR_TEMPLATES / "filter.pdf",
     "view-filter": TOOLBAR_TEMPLATES / "filter.pdf",
 }
-IMAGE_KIT = "System/Library/Frameworks/Quartz.framework/Versions/A/Frameworks/ImageKit.framework/Versions/A/Resources"
-# drawn in their own colours: the search field's clear button and the zoom slider's ends
+# drawn in its own colours: the search field's clear button
 ACTION_PICTURES = {
     "edit-clear": 239, "edit-clear-locationbar-rtl": 239, "edit-clear-locationbar-ltr": 239,
-    "zoom-out": f"{IMAGE_KIT}/ik_zoomp_small.tiff", "zoom-in": f"{IMAGE_KIT}/ik_zoomp_big.tiff",
 }
 # kde and gtk scale the nearest file, so each size they ask for gets its own
 # by drawing density, 32 takes the 2x one like finder's 32 px side bar glyphs

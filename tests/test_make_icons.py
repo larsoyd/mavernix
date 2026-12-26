@@ -725,6 +725,12 @@ class StatusIconTests(unittest.TestCase):
                      "input-dialpad", "input-headset", "audio-headset", "audio-headphones"):
             self.assertIn(name, make_icons.ICONS)
 
+    def test_zoom_icons_are_painted_like_the_tool_bars_other_glyphs(self):
+        # a picture in its own colours went white on white at the ends of a zoom slider
+        for name, glyph in (("zoom-out", "TB_zoomOut.pdf"), ("zoom-in", "TB_zoomIn.pdf")):
+            self.assertNotIn(name, make_icons.ACTION_PICTURES)
+            self.assertEqual(make_icons.ACTION_TEMPLATES[name], f"{make_icons.PREVIEW}/{glyph}")
+
     def test_star_icons_use_favorites_star_not_bookmarks_book(self):
         bookmarks_template = make_icons.ACTION_TEMPLATES["bookmarks"]
         star_pdf = "Applications/FaceTime.app/Contents/Resources/vc-contacts-favorites-badge.pdf"
