@@ -9,10 +9,9 @@
 // reads the plugin's lines on stdin and answers on stdout, and leaves when the plugin closes its end
 int main(int argc, char** argv)
 {
-    // the look of the desktop's own file dialogs, whatever reaper was started with
+    // set up as the desktop's own file dialogs are, in the session's style
     qputenv("QT_QPA_PLATFORM", "wayland");
     qputenv("QT_QPA_PLATFORMTHEME", "kde");
-    qunsetenv("QT_STYLE_OVERRIDE");
     QApplication app(argc, argv);
     QGuiApplication::setDesktopFileName(QStringLiteral("cockos-reaper"));
     // shares the portal dialog's view settings, which are kept under this name

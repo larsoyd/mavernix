@@ -2634,6 +2634,18 @@ selected_separator = "images/controls/tab-selected-separator.png"
         return {element.get("id"): element for element in svg.iter() if element.get("id")}, \
             (kvantum / "DesktopTheme.kvconfig").read_text()
 
+    def test_dialogs_stand_on_the_window_colour_with_words_alone_on_their_buttons(self):
+        theme = self.themed_with_tabs(True)
+        toml = theme / "theme.toml"
+        # mojave light paints dialogs with a darker picture of its own
+        toml.write_text(toml.read_text().replace('kvantum_base = "KvFlatLight"', 'kvantum_base = "KvMojaveLight"'))
+        _, text = self.kvantum_output(theme)
+        settings = configparser.ConfigParser(interpolation=None, strict=False)
+        settings.read_string(text)
+        self.assertEqual(settings["Window"]["interior"], "false")
+        self.assertEqual(settings["Dialog"]["interior"], "false")
+        self.assertEqual(settings["Hacks"]["iconless_pushbutton"], "true")
+
     def test_arrows_keep_their_look_under_the_pointer(self):
         elements, _ = self.kvantum_output(self.themed_with_tabs(True))
         focused = [name for name in elements if re.fullmatch(r"(flat-)?arrow-[a-z]+-focused", name)]
@@ -5141,12 +5153,13 @@ class TestAutostartWaitsForTray(unittest.TestCase):
         restart = next(index for index, command in enumerate(calls) if "try-restart" in command)
         self.assertLess(calls.index(stop), restart)
 
-    def test_file_dialog_portal_never_takes_the_session_qt_theme(self):
+    def test_file_dialog_portal_takes_the_session_style_but_not_its_qt_theme(self):
         drop_in = SESSION_SOURCE_DIR / "portals" / "plasma-xdg-desktop-portal-kde.conf"
         lines = drop_in.read_text().splitlines()
         self.assertIn("[Service]", lines)
         self.assertIn("Environment=QT_QPA_PLATFORMTHEME=kde", lines)
-        self.assertIn("Environment=QT_STYLE_OVERRIDE=", lines)
+        # a cleared style leaves the dialog in breeze beside programs drawn by kvantum
+        self.assertNotIn("QT_STYLE_OVERRIDE", drop_in.read_text())
         build = (SESSION_SOURCE_DIR / "meson.build").read_text()
         self.assertIn("plasma-xdg-desktop-portal-kde.service.d", build)
         self.assertIn("'portals' / 'plasma-xdg-desktop-portal-kde.conf'", build)

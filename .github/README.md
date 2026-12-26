@@ -88,7 +88,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 
 ### Look and theme
 
-- Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs.
+- Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs. Their Open and Save dialogs are drawn with the same controls as Dolphin, dialogs stand on the window's own colour, and push buttons carry words alone.
 - Menus and tool bars in KDE programs show glyphs in the style of Mavericks' tool bar icons instead of Breeze's: Mavericks' own trash, info, share, tag, archive, selection, zoom and rotate glyphs, Finder's Applications glyph for Open With, and drawn ones in the same style for cut, duplicate, open, save, new window, quit, help and swap.
 - Firefox, Thunderbird, GIMP and Steam draw the theme's window buttons. For Steam this is opt in.
 - GTK alerts and tabs are drawn as in Mavericks.

@@ -775,10 +775,14 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
     general["popup_blurring"] = "false"
     # overlay scroll bars leave old view pieces in dolphin after a toolbar click on wayland
     general["transient_scrollbar"] = "false"
+    # words alone on push buttons, kvantum reads the kdeglobals key on a kde desktop only
+    settings["Hacks"]["iconless_pushbutton"] = "true"
 
     colors = settings["GeneralColors"]
     if "window_color" in controls:
         settings["Window"]["interior"] = "false"
+        if "Dialog" in settings:
+            settings["Dialog"]["interior"] = "false"
         window_color = kvantum_color(controls["window_color"])
         colors["window.color"] = window_color
         colors["inactive.window.color"] = window_color
@@ -3019,7 +3023,7 @@ def write_kde_settings(theme, output_directory):
             (schemes_directory / f"{scheme}.colors").write_text(
                 "\n".join(["[General]", f"ColorScheme={scheme}", f"Name={name}", ""] + color_lines))
 
-    # the file dialog's own style reads this, its save and cancel then carry words alone
+    # KDE programs drawn by another style read this, their push buttons then carry words alone
     lines += ["[KDE]", "ShowIconsOnPushButtons=false", ""]
 
     settings_directory = output_directory / "xdg"
