@@ -70,7 +70,10 @@ const QList<QPair<QString, QByteArray>> MOCKS{
                                  "QtObject { default property list<QtObject> children }\n"},
     {"Quickshell/World.qml", "pragma Singleton\n"
                              "import QtQml\n"
-                             "QtObject { property var launchers: ({}) }\n"},
+                             "QtObject {\n"
+                             "  property var launchers: ({})\n"
+                             "  property var shortcuts: ({})\n"
+                             "}\n"},
     {"Quickshell/Quickshell.qml", "pragma Singleton\n"
                                   "import QtQml\n"
                                   "QtObject {\n"
@@ -115,7 +118,7 @@ const QList<QPair<QString, QByteArray>> MOCKS{
      "  function steamIcon() { return '' }\n"
      "  function lutrisIcon() { return '' }\n"
      "  function shortcutName() { return '' }\n"
-     "  function shortcutIcon() { return '' }\n"
+     "  function shortcutIcon(appId) { return World.shortcuts[appId] ?? '' }\n"
      "  function programIcon() { return '' }\n"
      "}\n"},
     {"Shell/Native/IconFiles.qml",
@@ -165,6 +168,12 @@ Item {
         const source = tile.liveIconSource
         tile.destroy()
         return source
+    }
+    function shortcutTile(appId, icon) {
+        World.shortcuts = { [appId]: icon }
+        const source = tileSource({ appId: appId })
+        World.shortcuts = {}
+        return String(source)
     }
     function leaves(open) {
         const place = { key: "pip 1", isSeparator: false, kept: false, runsAs: "",
@@ -344,6 +353,9 @@ class TestPipDock : public QObject
         Compositor compositor;
         QVERIFY(compositor.start());
         QProcess process;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("GAME_NAME", "Firewatch");
+        process.setProcessEnvironment(environment);
         QVERIFY(runs(process, browser()));
         compositor.send("view-mapped", 4, "", "", process.processId());
         QTest::qWait(100);
@@ -352,6 +364,9 @@ class TestPipDock : public QObject
         compositor.send("view-app-id-changed", 4, "Toolkit", "Picture-in-Picture", process.processId());
         QTRY_VERIFY_WITH_TIMEOUT(!changed.isEmpty(), 1000);
         QTRY_COMPARE_WITH_TIMEOUT(compositor.launchers("Toolkit"), QStringList{"firefox"}, 1000);
+        const WindowGames& games = *compositor.games;
+        QCOMPARE(games.gameName("Toolkit", games.revision()), QString("Firewatch"));
+        QCOMPARE(games.gameName("", games.revision()), QString());
     }
 
     void aParentLauncherGivesTheEntry_data()
@@ -429,6 +444,13 @@ class TestPipDock : public QObject
         QVERIFY(QMetaObject::invokeMethod(harness.get(), "tileSource", Q_RETURN_ARG(QVariant, source),
                                           Q_ARG(QVariant, properties)));
         QCOMPARE(source.toString(), "image://themed/" + PIP_ICON);
+    }
+
+    void onlyATileWithAProgramDrawsAShortcutsIcon()
+    {
+        world({}, {});
+        QCOMPARE(ask("shortcutTile", "tool", "firefox"), QString("image://themed/firefox"));
+        QCOMPARE(ask("shortcutTile", "", "firefox"), QString());
     }
 
     void aPictureInPicturePlaceLeavesWithItsWindow_data()

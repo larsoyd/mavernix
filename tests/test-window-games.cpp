@@ -32,11 +32,10 @@ class TestWindowGames : public QObject
             socket->write(frame + body);
             socket->flush();
         };
-        auto mapped = [&](qint64 pid) {
-            send({{"event", "view-mapped"}, {"view", QJsonObject{
-                {"app-id", "steam_app_default"}, {"pid", pid}}}});
+        auto mapped = [&](const QString& appId, qint64 pid) {
+            send({{"event", "view-mapped"}, {"view", QJsonObject{{"app-id", appId}, {"pid", pid}}}});
         };
-        auto run = [&](const QString& name, const QString& expected) {
+        auto run = [&](const QString& appId, const QString& name, const QString& expected) {
             QProcess process;
             auto environment = QProcessEnvironment::systemEnvironment();
             environment.insert("GAME_NAME", name);
@@ -52,15 +51,16 @@ class TestWindowGames : public QObject
                        ('\0' + environ.readAll()).contains(QByteArray("\0GAME_NAME=", 11));
             };
             QTRY_VERIFY_WITH_TIMEOUT(named(), 2000);
-            mapped(process.processId());
+            mapped(appId, process.processId());
             QTest::qWait(100);
-            const QString actual = games.gameName("steam_app_default", games.revision());
+            const QString actual = games.gameName(appId, games.revision());
             QVERIFY(process.waitForFinished(3000));
             QCOMPARE(actual, expected);
         };
-        run("Firewatch", "Firewatch");
-        run("Facade", "Facade");
-        run("", "");
+        run("steam_app_default", "Firewatch", "Firewatch");
+        run("steam_app_default", "Facade", "Facade");
+        run("steam_app_default", "", "");
+        run("", "Firewatch", "");
     }
 
     void desktopShortcut()
@@ -140,6 +140,7 @@ class TestWindowGames : public QObject
             {"gone", "", "", "", ""},
             {"modorganizer.exe", "", "$$", "", ""},
             {"whatever.exe", other, "$$", "Other", "other"},
+            {"", other, "$$", "", ""},
         };
         for (const QStringList& one : cases)
         {

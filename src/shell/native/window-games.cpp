@@ -92,6 +92,18 @@ void WindowGames::startWatching()
     });
 }
 
+// all of it is kept by app id, and nameless windows share nothing
+void WindowGames::takeProcess(const QJsonObject& description)
+{
+    if (description.value("app-id").toString().isEmpty())
+    {
+        return;
+    }
+    takeWindow(description);
+    takeShortcut(description);
+    takeProgram(description);
+}
+
 void WindowGames::takeWindow(const QJsonObject& description)
 {
     const QString appId = description.value("app-id").toString();
@@ -110,9 +122,7 @@ void WindowGames::takeWindow(const QJsonObject& description)
 
 void WindowGames::takeView(const QJsonObject& description)
 {
-    takeWindow(description);
-    takeShortcut(description);
-    takeProgram(description);
+    takeProcess(description);
     if (description.value("role").toString("toplevel") != "toplevel")
     {
         return;
@@ -141,10 +151,7 @@ void WindowGames::changeView(const QJsonObject& description)
     view->title = title;
     if (renamed)
     {
-        const QJsonObject named{{"app-id", appId}, {"pid", view->pid}};
-        takeWindow(named);
-        takeShortcut(named);
-        takeProgram(named);
+        takeProcess({{"app-id", appId}, {"pid", view->pid}});
     }
     resolveLaunchers();
 }

@@ -55,6 +55,7 @@ class WindowGames : public QObject
     void startWatching();
     void takeView(const QJsonObject& description);
     void changeView(const QJsonObject& description);
+    void takeProcess(const QJsonObject& description);
     void takeWindow(const QJsonObject& description);
     void takeShortcut(const QJsonObject& description);
     void takeProgram(const QJsonObject& description);

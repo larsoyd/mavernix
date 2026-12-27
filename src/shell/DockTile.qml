@@ -175,6 +175,10 @@ Item {
         if (picture !== "") {
             return picture
         }
+        // a separator's tile stands for no program
+        if (entry === null && effectiveAppId === "" && effectiveTitle === "") {
+            return ""
+        }
         const name = entry !== null ? themeIcons.nameFor(entry)
             : WindowPrograms.icon(effectiveAppId, effectiveTitle)
         if (entry === null && name === "") {
