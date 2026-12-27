@@ -6655,9 +6655,25 @@ class TestCraftTheme(SessionTestCase):
         own = '[creative_apps.apps.filmcraft]\nwindow_color = "#505050"\ntext_color = "#ffffff"\nbase_color = "#363636"\n'
         theme = self.written(self.CONTROLS + self.LIGHT + own)
         for name, colors in (("shared", theme["light"]), ("filmcraft", theme["apps"]["filmcraft"]["light"])):
-            for ink, ratio in (("text.normal", 4.5), ("text.muted", 4.5), ("accent.text", 4.5), ("line.focus", 3), ("accent.border", 3)):
-                with self.subTest(look=name, ink=ink):
-                    self.assertGreaterEqual(self.contrast(colors[ink], colors["surface.panel"]), ratio)
+            for ink, ratio in (("text.normal", 4.5), ("text.muted", 4.5), ("accent.text", 4.5), ("line.focus", 3), ("accent.border", 3),
+                               *((f"status.{name}.border", 3) for name in ("good", "warn", "bad", "info"))):
+                for ground in ("surface.panel", "surface.background"):
+                    with self.subTest(look=name, ink=ink, ground=ground):
+                        self.assertGreaterEqual(self.contrast(colors[ink], colors[ground]), ratio)
+
+    def test_an_open_tab_stands_out_from_the_strip_it_is_on(self):
+        film = '[creative_apps.apps.filmcraft]\nwindow_color = "#505050"\n'
+        for controls, look, panel, strip in ((self.LIGHT, "light", "#ededed", "#dcdcdc"), (self.DARK, "dark", "#2c2c2c", "#232323")):
+            with self.subTest(look=look):
+                theme = self.written(self.CONTROLS + controls + film)
+                colors, own = theme[look], theme["apps"]["filmcraft"][look]
+                self.assertEqual((colors["surface.panel"], colors["surface.background"]), (panel, strip))
+                self.assertEqual((own["surface.panel"], own["surface.background"]), ("#505050", "#404040"))
+
+    def test_a_theme_can_give_the_strip_behind_tabs_a_colour(self):
+        theme = self.written(self.CONTROLS + self.LIGHT + '[creative_apps]\ntab_bar_color = "#a2a2a2"\n')
+        self.assertEqual((theme["light"]["surface.background"], theme["light"]["surface.panel"]), ("#a2a2a2", "#ededed"))
+        self.assertGreaterEqual(self.contrast(theme["light"]["accent.text"], "#a2a2a2"), 4.5)
 
     def test_a_tool_bar_running_between_two_colours_gives_the_one_between_them(self):
         theme = self.written(self.CONTROLS + self.LIGHT + '[controls.tool_bar]\nfill = ["#f0f0f0ff", "#e0e0e0"]\n')

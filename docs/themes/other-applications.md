@@ -261,6 +261,7 @@ base_color = "#ffffff"         # fields and lists
 disabled_text_color = "#808080"
 bar_color = "#d8d8d8"          # tool bars and headers
 bar_line_color = "#a0a0a0"     # the line under them
+tab_bar_color = "#d2d2d2"      # the strip behind a panel's tabs, an open tab has window_color
 canvas_color = "#8c8c8c"       # what lies round the page or picture
 line_color = "#cccccc"         # lines between parts
 control_color = "#f4f4f4"      # buttons

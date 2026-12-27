@@ -22,6 +22,8 @@ PARTS = (
 # parts with no colour of the desktop theme to stand in: without one the app keeps its own
 CHANNELS = ("red", "green", "blue")
 STATUS = {"good": "#66c547", "warn": "#ffc11f", "bad": "#f34648", "info": "#3875d7"}
+# how much darker the strip behind a panel's tabs is than the panel, whose colour an open tab has
+TAB_BAR, TAB_BAR_SHADE = "tab_bar_color", {"light": 0.07, "dark": 0.2}
 # this app lays so much of the accent under a selected row, whatever colour a theme names
 TINTED_ROWS, ROW_TINT = "designcraft", {"light": 0.28, "dark": 0.35}
 
@@ -104,7 +106,7 @@ def theme_parts(controls):
 
 def own_parts(table):
     """The parts a [creative_apps] table names."""
-    names = (*PARTS, *(f"{name}_color" for name in CHANNELS))
+    names = (*PARTS, TAB_BAR, *(f"{name}_color" for name in CHANNELS))
     return {name: table[name] for name in names if name in table}
 
 
@@ -114,9 +116,12 @@ def palette(parts):
     window, text, base = part["window_color"], part["text_color"], part["base_color"]
     control, accent, line = part["control_color"], part["accent_color"], part["line_color"]
     dark = is_dark(window)
+    tab_bar = part.get(TAB_BAR, mix(window, "#000000", TAB_BAR_SHADE["dark" if dark else "light"]))
+    # the ground that leaves a mark the least room
+    ground = min(window, tab_bar, key=lambda color: contrast(color, "#ffffff" if dark else "#000000"))
     channel_colors = {f"data.{name}": part[f"{name}_color"] for name in CHANNELS if f"{name}_color" in part}
     return channel_colors | {
-        "surface.background": window,
+        "surface.background": tab_bar,
         "surface.panel": window,
         "surface.page": window,
         "surface.chrome": part["bar_color"],
@@ -141,9 +146,9 @@ def palette(parts):
         "line.frame": part["bar_line_color"],
         "line.mark": mix(text, window, 0.3),
         "line.grip": mix(line, text, 0.25),
-        "line.focus": legible(part["focus_color"], window, MARK_CONTRAST),
-        "accent.border": legible(accent, window, MARK_CONTRAST),
-        "accent.text": legible(accent, window, TEXT_CONTRAST),
+        "line.focus": legible(part["focus_color"], ground, MARK_CONTRAST),
+        "accent.border": legible(accent, ground, MARK_CONTRAST),
+        "accent.text": legible(accent, ground, TEXT_CONTRAST),
         "accent.soft": mix(window, accent, 0.3),
         "accent.on_soft": text,
         "state.hover": mix(window, text, 0.08),
@@ -158,7 +163,7 @@ def palette(parts):
         "overlay.handle_stroke": part["object_color"],
         "overlay.handle_fill": "#ffffff",
         "overlay.guide": part["guide_color"],
-    } | {f"status.{name}.border": legible(color, window, MARK_CONTRAST) for name, color in STATUS.items()}
+    } | {f"status.{name}.border": legible(color, ground, MARK_CONTRAST) for name, color in STATUS.items()}
 
 
 def tinted_rows(parts, accent, variant):
