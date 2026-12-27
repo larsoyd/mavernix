@@ -1,6 +1,7 @@
 #include "defaults-pane.hpp"
 
 #include <QComboBox>
+#include <QFileInfo>
 #include <QLabel>
 #include <QProcess>
 #include <QStandardPaths>
@@ -62,6 +63,19 @@ static QString as_command_line(QStringList run)
     return run.join(QLatin1Char(' '));
 }
 
+// the user's own icon for the program while it still exists, as the dock shows it
+static QIcon shown_icon(const Choices& choices, const InstalledProgram& program)
+{
+    const QString id = program.id.chopped(QLatin1String(".desktop").size());
+    const QString choice = choices.value(QStringLiteral("app_icons"), id).toString();
+    // qt says it has an icon of no name
+    if (!choice.isEmpty() && QIcon::hasThemeIcon(choice))
+    {
+        return QIcon::fromTheme(choice);
+    }
+    return QFileInfo(choice).isFile() ? QIcon(choice) : program.icon;
+}
+
 DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent), choices(choices)
 {
     const auto word = [&choices](const QString& key, const QString& fallback) {
@@ -113,7 +127,7 @@ DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent),
             }
             for (const InstalledProgram& program : programs)
             {
-                list->addItem(program.icon, program.name, program.id);
+                list->addItem(shown_icon(choices, program), program.name, program.id);
                 if (is_usual(program))
                 {
                     list->setCurrentIndex(list->count() - 1);
@@ -178,7 +192,7 @@ void DefaultsPane::listTerminals()
     terminals->clear();
     for (const InstalledProgram& program : installed_terminals())
     {
-        terminals->addItem(program.icon, program.name, QProcess::splitCommand(program.command));
+        terminals->addItem(shown_icon(choices, program), program.name, QProcess::splitCommand(program.command));
     }
 
     int chosen = terminals->findData(run);

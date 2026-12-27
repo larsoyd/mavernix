@@ -56,7 +56,8 @@ static InstalledProgram describe(GAppInfo* program)
     described.name = QString::fromUtf8(g_app_info_get_name(program));
     const char* command_line = g_app_info_get_commandline(program);
     described.command = command_line != nullptr ? without_file_places(QString::fromUtf8(command_line)) : QString();
-    described.icon = icon_of(program);
+    const QIcon own_icon = icon_of(program);
+    described.icon = own_icon.isNull() ? QIcon::fromTheme(QStringLiteral("application-x-executable")) : own_icon;
     return described;
 }
 

@@ -68,6 +68,22 @@ class TestDefaultsPane : public QObject
         return names;
     }
 
+    QString write_picture(const QString& name, const QColor& colour)
+    {
+        const QString path = folder.filePath(name);
+        QDir().mkpath(QFileInfo(path).path());
+        QImage picture(16, 16, QImage::Format_ARGB32);
+        picture.fill(colour);
+        picture.save(path);
+        return path;
+    }
+
+    static QColor colour_of(const QComboBox* list, const QString& name)
+    {
+        const QImage picture = list->itemIcon(list->findText(name)).pixmap(16, 16).toImage();
+        return picture.isNull() ? QColor() : picture.pixelColor(8, 8);
+    }
+
     static void pick(QComboBox* list, const QString& name)
     {
         const int index = list->findText(name);
@@ -102,9 +118,10 @@ class TestDefaultsPane : public QObject
         write_entry("userapp-Thunderbird-A.desktop", "Thunderbird", "/bin/true %u", mail + hidden);
         write_entry("userapp-Mailer-A.desktop", "Mailer", "true %u", mail + hidden);
         write_entry("userapp-Mailer-B.desktop", "Mailer", "true %u", mail + hidden);
-        write_entry("files.desktop", "Files", "true %u", folders);
+        write_entry("files.desktop", "Files", "true %u",
+            folders + "Icon=" + write_picture(QStringLiteral("own.png"), Qt::blue).toUtf8() + "\n");
         write_entry("url-launcher.desktop", "URL Launcher", "true +open %U", folders + hidden + terminal);
-        write_entry("foot.desktop", "Foot", "foot", terminal);
+        write_entry("foot.desktop", "Foot", "foot", terminal + "Icon=in-another-theme\n");
         write_entry("foot-server.desktop", "Foot Server", "foot --server", terminal);
         write_entry("alacritty.desktop", "Alacritty", "through-tunnel alacritty", terminal);
         write_entry("konsole.desktop", "Konsole", "env \"A=b c\" konsole %U",
@@ -123,6 +140,12 @@ class TestDefaultsPane : public QObject
             QVERIFY(QFile::setPermissions(folder.filePath(QLatin1String(program)),
                 QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         }
+        write(QStringLiteral("icons/small/index.theme"),
+            "[Icon Theme]\nName=small\nDirectories=16x16/apps\n[16x16/apps]\nSize=16\nType=Fixed\n");
+        write_picture(QStringLiteral("icons/small/16x16/apps/application-x-executable.png"), Qt::green);
+        write_picture(QStringLiteral("icons/small/16x16/apps/of-the-theme.png"), Qt::yellow);
+        QIcon::setThemeSearchPaths({folder.filePath(QStringLiteral("icons"))});
+        QIcon::setThemeName(QStringLiteral("small"));
         write(QStringLiteral("config/mimeapps.list"),
             "[Default Applications]\n"
             "x-scheme-handler/https=google-chrome.desktop;\n"
@@ -251,6 +274,26 @@ class TestDefaultsPane : public QObject
         pick(list_of(pane, "terminal"), QStringLiteral("Foot"));
         QCOMPARE(kept_terminal().value(QStringLiteral("run")).toArray(), QJsonArray({QStringLiteral("foot")}));
         QVERIFY(kept_terminal().value(QStringLiteral("key")).toString().isEmpty());
+    }
+
+    void a_program_has_the_icon_the_dock_shows()
+    {
+        const QString files = QStringLiteral("Files");
+        const QString foot = QStringLiteral("Foot");
+        const auto colours_with = [&](const QString& files_choice, const QString& foot_choice) {
+            const QJsonObject icons{{QStringLiteral("files"), files_choice}, {QStringLiteral("foot"), foot_choice}};
+            write(QStringLiteral("choices.json"), QJsonDocument(QJsonObject{{QStringLiteral("app_icons"), icons}}).toJson());
+            Choices choices;
+            DefaultsPane pane(choices);
+            return QList<QColor>{colour_of(list_of(pane, "folders"), files), colour_of(list_of(pane, "terminal"), foot)};
+        };
+        const QColor plain_program(Qt::green);
+        QCOMPARE(colours_with(QString(), QString()), QList<QColor>({QColor(Qt::blue), plain_program}));
+        const QString picked = write_picture(QStringLiteral("picked.png"), Qt::red);
+        QCOMPARE(colours_with(picked, QStringLiteral("of-the-theme")), QList<QColor>({QColor(Qt::red), QColor(Qt::yellow)}));
+        // a choice that is gone gives way to the program's own
+        QCOMPARE(colours_with(folder.filePath(QStringLiteral("gone.png")), QStringLiteral("gone-name")),
+            QList<QColor>({QColor(Qt::blue), plain_program}));
     }
 
     void a_terminal_changed_elsewhere_shows_when_the_pane_is_opened_again()
