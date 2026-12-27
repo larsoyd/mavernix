@@ -124,7 +124,7 @@ write_application_themes() {
         cache_key=$(printf '%s\0%s\0%s\0%s\0%s\n' \
             "$theme_directory" "$icon_theme" "$cursor_size" \
             "$(stat -c '%Y:%s' "$theme_directory/theme.toml" "$session_dir/make_app_theme.py" 2>/dev/null || true)" \
-            "$(stat -c '%Y:%s' "$session_dir/write_interface_settings.py" 2>/dev/null || true)" \
+            "$(stat -c '%Y:%s' "$session_dir/write_interface_settings.py" "$session_dir/craft_theme.py" 2>/dev/null || true)" \
             | sha256sum | cut -d' ' -f1)
         cache_dir="$cache_root/$cache_key"
         if [[ -d "$cache_dir/share" || -d "$cache_dir/xdg" ]]; then
@@ -135,6 +135,7 @@ write_application_themes() {
                 link_mozilla_style
                 link_gimp_style
                 link_libreoffice_style
+                link_craft_style
                 return 0
             fi
             rm -rf "$app_theme"
@@ -166,6 +167,7 @@ write_application_themes() {
     link_mozilla_style
     link_gimp_style
     link_libreoffice_style
+    link_craft_style
 }
 
 # The theme's values into the session's dconf database; open GTK programs
@@ -476,6 +478,20 @@ link_libreoffice_style() {
     fi
     if ! python3 "$session_dir/link_libreoffice_style.py" "${arguments[@]}"; then
         echo "configure-desktop: could not set LibreOffice's look in its profile (message above); the desktop starts anyway." >&2
+    fi
+}
+
+# The Craft apps draw everything themselves and share a folder of themes, open ones follow at once.
+link_craft_style() {
+    local theme="$app_theme/share/themes/DesktopTheme" arguments=()
+    if [[ -n "${DESKTOP_NESTED:-}" ]]; then
+        return 0
+    fi
+    if [[ -f "$theme/craft/theme.json" && $(config_flag gtk use_theme yes) == yes ]]; then
+        arguments=("$theme")
+    fi
+    if ! python3 "$session_dir/link_craft_style.py" "${arguments[@]}"; then
+        echo "configure-desktop: could not give the Craft apps the desktop's look (message above); the desktop starts anyway." >&2
     fi
 }
 

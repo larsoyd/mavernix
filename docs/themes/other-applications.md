@@ -248,3 +248,41 @@ and the separate stepper and combo button need a Kvantum built with Mavernix's p
 ignores those settings and keeps its own look for them.
 
 These colours also reach KDE's programs. Those take their colours from their own settings rather than from the Qt style, so the translator writes them a colour scheme with the window, list, selection and text colours.
+
+## Creative apps
+
+The Craft apps (PhotoCraft, VectorCraft, DesignCraft, WordCraft, GridCraft, EffectCraft and FilmCraft) share one theme file. The desktop writes it from `[controls]`. This table is optional. It sets what the controls do not say, or replaces a colour for these apps only. Every key may be left out.
+
+```toml
+[creative_apps]
+window_color = "#efefef"       # panels and dialogs
+text_color = "#202020"
+base_color = "#ffffff"         # fields and lists
+disabled_text_color = "#808080"
+bar_color = "#d8d8d8"          # tool bars and headers
+bar_line_color = "#a0a0a0"     # the line under them
+canvas_color = "#8c8c8c"       # what lies round the page or picture
+line_color = "#cccccc"         # lines between parts
+control_color = "#f4f4f4"      # buttons
+stripe_color = "#f4f7fa"       # every other row of a list
+selected_color = "#3a6ea5"     # a selected row...
+selected_text_color = "#ffffff"   # ...and the text on it
+accent_color = "#3a6ea5"
+text_selection_color = "#b5d5ff"
+focus_color = "#79abdc"
+object_color = "#3a6ea5"       # the outline and handles of a selected object
+guide_color = "#3a6ea5"        # guides that show while an object is moved
+match_color = "#f7e800"        # found text
+tooltip_color = "#ffffe0"
+tooltip_text_color = "#000000"
+red_color = "#d03030"          # the red, green and blue curves and channels
+green_color = "#30a030"
+blue_color = "#3050d0"
+
+[creative_apps.apps]           # any names: a table for one app, by its short name, with any key above
+wordcraft = { canvas_color = "#b8bec6" }
+```
+
+DesignCraft works out two colours itself and ignores `canvas_color` and `selected_color`: the ground round the page is a shade of `window_color`, and a selected row is `window_color` with some of the shared `accent_color` in it.
+
+An app takes the theme for as long as the desktop's look is on for GTK programs. Its own brightness setting has no effect meanwhile. To use that setting again, pick one of the app's built-in themes, or turn the desktop's look off for GTK programs and log in again.

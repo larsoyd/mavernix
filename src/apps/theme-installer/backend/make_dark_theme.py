@@ -713,6 +713,19 @@ def change_dock(theme):
     theme.set("dock.side.shelf", "fill", f'"{DOCK_SIDE_FILL}"', note)
 
 
+def change_creative_apps(theme):
+    # the other apps take the dark controls, only the video apps have a dark original of their own
+    for app in ("wordcraft", "designcraft", "gridcraft"):
+        theme.remove_table(f"creative_apps.apps.{app}", "their originals are light.")
+    theme.lines_of("creative_apps")[1:] = [
+        'accent_color = "#3c7dd6"',
+        'focus_color = "#5199db"',
+        'object_color = "#5199db"',
+        'guide_color = "#5199db"',
+        "",
+    ]
+
+
 def change_controls(theme, prokit):
     theme.set("controls", "kvantum_base", '"KvMojave"',
               "the dark form of the stock theme the Sea Lion theme starts from.")
@@ -1108,6 +1121,7 @@ def build(work_dir, light_dir, output_dir):
     change_panel(theme, prokit)
     change_menu(theme, prokit)
     change_dock(theme)
+    change_creative_apps(theme)
     change_controls(theme, prokit)
     change_dialog_and_about(theme)
     change_desktop(theme)

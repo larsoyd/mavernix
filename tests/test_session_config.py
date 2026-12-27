@@ -1207,6 +1207,52 @@ class TestSeaLionUpdates(unittest.TestCase):
         self.assertEqual({key: controls[key] for key in made}, made)
         self.assertEqual({key: controls["tabs"][key] for key in tabs}, tabs)
 
+    @staticmethod
+    def as_an_update_names_them(creative_apps):
+        shared = {key: value for key, value in creative_apps.items() if key != "apps"}
+        return {"creative_apps": shared} | {f"creative_apps.apps.{app}": own for app, own in creative_apps["apps"].items()}
+
+    def light_theme_text(self):
+        class Colours(dict):
+            def __missing__(self, number):
+                return {"hex": "#808080", "alpha": 1.0}
+        return self.make_theme.build_theme_text(Colours(), (16, 16), {}, {}, [])
+
+    def test_the_craft_apps_look_like_the_programs_they_stand_in_for(self):
+        made = tomllib.loads(self.light_theme_text())["creative_apps"]
+        apps = made["apps"]
+        self.assertEqual((made["canvas_color"], made["selected_color"]), ("#929292", "#3875d7"))
+        self.assertEqual((apps["filmcraft"]["window_color"], apps["filmcraft"]["text_color"]), ("#505050", "#ffffff"))
+        self.assertEqual((apps["wordcraft"]["canvas_color"], apps["gridcraft"]["canvas_color"]), ("#bac0c7", "#d2d2d2"))
+        self.assertEqual((apps["effectcraft"], apps["designcraft"]), (apps["filmcraft"], apps["wordcraft"]))
+        update = self.updates[58]
+        self.assertEqual((update["themes"], "import_brings" in update), (["sea-lion"], False))
+        self.assertEqual(update["settings"], self.as_an_update_names_them(made))
+
+    def test_the_dark_look_keeps_only_the_video_apps_apart(self):
+        import inspect
+
+        import make_dark_theme
+        theme = make_dark_theme.ThemeText(self.light_theme_text())
+        make_dark_theme.change_creative_apps(theme)
+        made = tomllib.loads(theme.text())["creative_apps"]
+        self.assertEqual(set(made["apps"]), {"filmcraft", "effectcraft"})
+        self.assertEqual(made["apps"], {app: tomllib.loads(self.light_theme_text())["creative_apps"]["apps"][app] for app in made["apps"]})
+        self.assertEqual((made["accent_color"], "canvas_color" in made), ("#3c7dd6", False))
+        self.assertIn("change_creative_apps(theme)", inspect.getsource(make_dark_theme.build).split("theme.text()")[0])
+        update = self.updates[59]
+        self.assertEqual((update["themes"], "import_brings" in update), (["sea-lion-dark"], False))
+        self.assertEqual(update["settings"], self.as_an_update_names_them(made))
+
+    def test_every_colour_set_for_the_craft_apps_is_one_they_get(self):
+        sys.path.insert(0, str(SESSION_SOURCE_DIR))
+        self.addCleanup(sys.path.remove, str(SESSION_SOURCE_DIR))
+        import craft_theme
+        for revision in (58, 59):
+            for table, own in self.updates[revision]["settings"].items():
+                with self.subTest(revision=revision, table=table):
+                    self.assertEqual(craft_theme.own_parts(own), own)
+
     def test_the_dark_generator_leaves_control_labels_to_the_toolkit(self):
         import make_dark_theme
 
@@ -3878,17 +3924,62 @@ wait $shell || true
         self.assertNotIn("steam_drops.py", source.replace("undo_steam_drops.py", ""))
 
     def test_writing_the_themes_sets_up_each_program_that_needs_its_own_step(self):
-        steps = ("link_kvantum_theme", "link_qt6ct_settings", "link_mozilla_style", "link_gimp_style", "link_libreoffice_style")
+        steps = ("link_kvantum_theme", "link_qt6ct_settings", "link_mozilla_style", "link_gimp_style", "link_libreoffice_style",
+                 "link_craft_style")
         stubs = "".join(f"{step}() {{ echo {step}; }}\n" for step in steps)
         self.home.mkdir(parents=True)
         setup = f"python3() {{ :; }}\n{stubs}session_dir=/nowhere\nwrite_application_themes"
         result = self.session_functions("write_application_themes", setup=setup)
         self.assertEqual(result.stdout.split(), list(steps))
 
+        # the second login finds the written themes kept and still needs every step
+        theme, scripts = self.home / "theme", self.home / "scripts"
+        theme.mkdir()
+        scripts.mkdir()
+        (theme / "theme.toml").touch()
+        for name in ("make_app_theme.py", "write_interface_settings.py", "craft_theme.py"):
+            (scripts / name).touch()
+        made = self.home / "made"
+        setup = (f"setting() {{ [[ $1 == theme_directory ]] && echo {shlex.quote(str(theme))} || echo; }}\n"
+                 f"python3() {{ mkdir -p \"$3/share\"; echo made >> {shlex.quote(str(made))}; }}\n"
+                 f"{stubs}session_dir={shlex.quote(str(scripts))}\nwrite_application_themes")
+        cached = {"XDG_CACHE_HOME": str(self.home / "cache")}
+        for writes in (1, 1):
+            result = self.session_functions("write_application_themes", setup=setup, environment=cached)
+            self.assertEqual((result.stdout.split(), made.read_text().count("made")), (list(steps), writes))
+        (scripts / "craft_theme.py").write_text("changed")
+        self.session_functions("write_application_themes", setup=setup, environment=cached)
+        self.assertEqual(made.read_text().count("made"), 2)
+
+    def craft_theme(self, setup="link_craft_style", **options):
+        self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
+        setup = f"set -e\nsession_dir={shlex.quote(str(SESSION_SOURCE_DIR))}\nunset CRAFT_SUITE_DIR\n{setup}\necho carried on"
+        result = self.session_functions("link_craft_style", setup=setup, **options)
+        self.assertIn("carried on", result.stdout)
+        return self.home / ".config/ArtCraft/themes/library/mavernix.json", result
+
+    def test_the_craft_apps_get_the_written_theme_and_lose_it_without(self):
+        self.assertTrue(self.craft_theme()[0].exists())
+        self.assertFalse(self.craft_theme(qt_theme="no")[0].exists())
+        self.assertTrue(self.craft_theme()[0].exists())
+        self.assertFalse(self.craft_theme(setup="rm -r \"$app_theme\"\nlink_craft_style")[0].exists())
+
+    def test_a_nested_desktop_leaves_the_real_sessions_craft_apps_alone(self):
+        self.assertFalse(self.craft_theme(environment={"DESKTOP_NESTED": "1"})[0].exists())
+
+    def test_a_selection_of_the_craft_apps_that_cannot_be_read_does_not_stop_the_login(self):
+        selection = self.home / ".config/ArtCraft/themes/selection.json"
+        selection.parent.mkdir(parents=True)
+        selection.write_text("{")
+        library, result = self.craft_theme()
+        self.assertFalse(library.exists())
+        self.assertIn("configure-desktop", result.stderr)
+
     def test_every_script_the_login_runs_is_installed(self):
         run = set(re.findall(r'\$session_dir/(\w+\.py)', (SESSION_SOURCE_DIR / "configure-desktop").read_text()))
         build = (SESSION_SOURCE_DIR / "meson.build").read_text()
         self.assertIn("link_libreoffice_style.py", run)
+        self.assertIn("craft_theme.py", run)
         self.assertEqual([name for name in sorted(run) if f"'{name}'" not in build], [])
 
     def linked_reaper(self, built=True, **options):
@@ -6462,6 +6553,350 @@ class TestLibreOfficeLaunchers(SessionTestCase):
         self.write()
         self.assertEqual(own.read_text(), "#!/bin/sh\necho mine\n")
         self.assertEqual(self.launchers(), ["libreoffice", "lowriter"])
+
+
+class TestCraftTheme(SessionTestCase):
+    """The desktop theme as a theme file of the Craft apps."""
+
+    CONTROLS = '[theme]\nname = "Slate"\n\n[controls]\nkvantum_base = "KvFlatLight"\n'
+    LIGHT = 'window_color = "#ededed"\ntext_color = "#000000"\nbase_color = "#ffffff"\nhighlight_color = "#5199db"\n'
+    DARK = 'window_color = "#2c2c2c"\ntext_color = "#aaaaaa"\nbase_color = "#282828"\nhighlight_color = "#223e66"\n'
+    # an app refuses the whole file for one name it does not know, and these are the ones every version knows
+    SHARED_NAMES = set("""
+        accent.border accent.on_soft accent.soft accent.text caption.close_hover caption.close_text
+        data.blue data.cyan data.green data.luma data.magenta data.red data.scope data.yellow
+        data.series.0 data.series.1 data.series.2 data.series.3 data.series.4 data.series.5 data.series.6 data.series.7
+        line.border line.control_edge line.divider line.focus line.frame line.grip line.knob_edge line.mark
+        overlay.checker_dark overlay.checker_light overlay.grid overlay.guide overlay.halo overlay.handle_fill
+        overlay.handle_stroke overlay.line overlay.marquee overlay.stroke
+        state.disabled_fill state.hover state.match state.match_current state.pressed state.selected state.selected_hover
+        state.stripe state.text_selection
+        status.bad.border status.bad.solid status.bad.solid_hover status.bad.solid_pressed
+        status.good.border status.good.solid status.good.solid_hover status.good.solid_pressed
+        status.info.border status.info.solid status.info.solid_hover status.info.solid_pressed
+        status.warn.border status.warn.solid status.warn.solid_hover status.warn.solid_pressed
+        surface.background surface.canvas surface.canvas_pattern surface.chrome surface.control surface.inverse surface.knob
+        surface.page surface.panel surface.raised surface.scrim surface.shadow surface.sunken
+        text.disabled text.faint text.muted text.normal text.on_inverse text.on_selected text.on_status
+    """.split())
+
+    def written(self, theme):
+        folder = self.home / "theme"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "theme.toml").write_text(theme)
+        self.run_script("make_app_theme.py", folder, self.home / "app-theme")
+        file = self.home / "app-theme/share/themes/DesktopTheme/craft/theme.json"
+        return json.loads(file.read_text()) if file.exists() else None
+
+    @staticmethod
+    def luminance(color):
+        parts = [int(color[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+        red, green, blue = (part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4 for part in parts)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    def contrast(self, first, second):
+        dim, bright = sorted((self.luminance(first), self.luminance(second)))
+        return (bright + 0.05) / (dim + 0.05)
+
+    def test_the_file_carries_the_themes_name_and_colours(self):
+        theme = self.written(self.CONTROLS + self.LIGHT)
+        self.assertEqual((theme["schema"], theme["schema_version"], theme["id"], theme["name"], theme["variants"]),
+                         ("craft-design-theme", 1, "mavernix", "Slate", "light"))
+        colors = theme["light"]
+        self.assertEqual((colors["surface.panel"], colors["surface.sunken"], colors["text.normal"], colors["state.selected"]),
+                         ("#ededed", "#ffffff", "#000000", "#5199db"))
+        self.assertNotIn("dark", theme)
+        self.assertEqual(list(theme["apps"]), ["designcraft"])
+
+    def test_a_dark_theme_fills_the_dark_form(self):
+        theme = self.written(self.CONTROLS + self.DARK)
+        self.assertEqual(theme["variants"], "dark")
+        self.assertEqual(theme["dark"]["surface.panel"], "#2c2c2c")
+        self.assertNotIn("light", theme)
+
+    def test_designcrafts_selected_rows_stay_legible_on_the_tint_it_lays_there(self):
+        light = self.LIGHT.replace("#5199db", "#3875d7")
+        table = '[creative_apps.apps.designcraft]\ncanvas_color = "#bac0c7"\nselected_text_color = "#101010"\n'
+        dark = '[creative_apps]\naccent_color = "#3c7dd6"\n'
+        # the tints are what its window shows for these two themes
+        for look, colors, own, tint, ink in (("light", light, "", "#bacbe7", "#000000"), ("light", light, table, "#bacbe7", "#101010"),
+                                             ("dark", self.DARK, dark, "#324868", "#ffffff")):
+            with self.subTest(look=look, own=own):
+                theme = self.written(self.CONTROLS + colors + own)
+                app = theme["apps"]["designcraft"][look]
+                self.assertEqual((app["text.on_selected"], theme[look]["text.on_selected"]), (ink, "#ffffff"))
+                self.assertGreaterEqual(self.contrast(app["text.on_selected"], tint), 4.5)
+                self.assertEqual(app["state.selected_hover"], tint)
+                self.assertEqual(app.get("surface.canvas"), "#bac0c7" if own == table else None)
+
+    def test_only_names_every_app_version_knows_are_written(self):
+        own = '[creative_apps]\nred_color = "#fb2500"\n[creative_apps.apps.filmcraft]\nwindow_color = "#505050"\n'
+        theme = self.written(self.CONTROLS + self.LIGHT + own)
+        self.assertEqual(set(theme["light"]) - self.SHARED_NAMES, set())
+        self.assertEqual(set(theme["apps"]["filmcraft"]["light"]) - self.SHARED_NAMES, set())
+
+    def test_a_theme_sets_the_apps_colours_apart_from_its_controls(self):
+        theme = self.written(self.CONTROLS + self.LIGHT + '[creative_apps]\ncanvas_color = "#929292"\nmisspelt = "#123456"\n')
+        self.assertEqual(theme["light"]["surface.canvas"], "#929292")
+        self.assertEqual(theme["light"]["surface.panel"], "#ededed")
+        self.assertNotIn("#123456", json.dumps(theme))
+
+    def test_one_app_gets_colours_of_its_own_over_the_shared_ones(self):
+        own = ('[creative_apps]\ncanvas_color = "#929292"\nmatch_color = "#f7e800"\n'
+               '[creative_apps.apps.filmcraft]\ncanvas_color = "#363636"\nred_color = "#fb2500"\n')
+        theme = self.written(self.CONTROLS + self.LIGHT + own)
+        film = theme["apps"]["filmcraft"]["light"]
+        self.assertEqual((theme["light"]["surface.canvas"], film["surface.canvas"]), ("#929292", "#363636"))
+        self.assertEqual((film["state.match"], film["data.red"]), ("#f7e800", "#fb2500"))
+        self.assertNotIn("data.red", theme["light"])
+        self.assertEqual(list(theme["apps"]["filmcraft"]), ["light"])
+
+    def test_a_dark_app_look_inside_a_light_theme_stays_legible(self):
+        own = '[creative_apps.apps.filmcraft]\nwindow_color = "#505050"\ntext_color = "#ffffff"\nbase_color = "#363636"\n'
+        theme = self.written(self.CONTROLS + self.LIGHT + own)
+        for name, colors in (("shared", theme["light"]), ("filmcraft", theme["apps"]["filmcraft"]["light"])):
+            for ink, ratio in (("text.normal", 4.5), ("text.muted", 4.5), ("accent.text", 4.5), ("line.focus", 3), ("accent.border", 3)):
+                with self.subTest(look=name, ink=ink):
+                    self.assertGreaterEqual(self.contrast(colors[ink], colors["surface.panel"]), ratio)
+
+    def test_a_tool_bar_running_between_two_colours_gives_the_one_between_them(self):
+        theme = self.written(self.CONTROLS + self.LIGHT + '[controls.tool_bar]\nfill = ["#f0f0f0ff", "#e0e0e0"]\n')
+        self.assertEqual(theme["light"]["surface.chrome"], "#e8e8e8")
+
+    def test_every_colour_is_one_the_apps_read(self):
+        see_through = 'tooltip = { color = "#ffffc7f2", text_color = "#000000" }\n'
+        theme = self.written(self.CONTROLS + self.LIGHT + see_through)
+        self.assertEqual(theme["light"]["surface.inverse"], "#ffffc7")
+        for name, color in theme["light"].items():
+            with self.subTest(name=name):
+                self.assertRegex(color, r"^#[0-9a-f]{6}([0-9a-f]{2})?$")
+
+    def test_the_plain_theme_gets_a_file(self):
+        self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
+        file = self.home / "app-theme/share/themes/DesktopTheme/craft/theme.json"
+        self.assertEqual(json.loads(file.read_text())["variants"], "light")
+
+    def test_a_theme_without_the_colours_writes_none(self):
+        self.assertIsNone(self.written(self.CONTROLS + 'window_color = "#ededed"\ntext_color = "#000000"\n'))
+
+
+class TestCraftApps(SessionTestCase):
+    """The desktop theme in the folder the Craft apps share."""
+
+    def setUp(self):
+        super().setUp()
+        self.environment.pop("CRAFT_SUITE_DIR", None)
+        self.suite = self.home / ".config/ArtCraft/themes"
+        self.selection = self.suite / "selection.json"
+        self.library = self.suite / "library/mavernix.json"
+
+    def theme(self, variant="light", name="Slate"):
+        folder = self.home / f"theme-{variant}"
+        (folder / "craft").mkdir(parents=True, exist_ok=True)
+        (folder / "craft/theme.json").write_text(json.dumps({"id": "mavernix", "name": name, "variants": variant}))
+        return folder
+
+    def link(self, *theme, **options):
+        return self.run_script("link_craft_style.py", *theme, **options)
+
+    def read(self):
+        return json.loads(self.selection.read_text())
+
+    def write(self, **values):
+        self.suite.mkdir(parents=True, exist_ok=True)
+        self.selection.write_text(json.dumps({"schema_version": 2, "revision": 7, "library_revision": 3, **values}))
+
+    def test_the_apps_get_the_theme_and_show_it(self):
+        self.link(self.theme())
+        self.assertEqual(json.loads(self.library.read_text())["name"], "Slate")
+        state = self.read()
+        self.assertEqual(state["schema_version"], 2)
+        self.assertEqual(state["suite"], {"theme": {"light": "mavernix"}, "mode": "light"})
+        self.assertEqual((state["shown"], state["adopted"]), (["mavernix"], ["designcraft"]))
+        self.assertEqual((state["revision"], state["library_revision"]), (1, 1))
+
+    def test_a_second_login_changes_nothing(self):
+        self.link(self.theme())
+        before = [(file.read_text(), file.stat().st_mtime_ns) for file in (self.selection, self.library)]
+        self.link(self.theme())
+        self.assertEqual([(file.read_text(), file.stat().st_mtime_ns) for file in (self.selection, self.library)], before)
+
+    def test_new_colours_reach_open_apps(self):
+        self.link(self.theme())
+        self.link(self.theme(name="Slate 2"))
+        self.assertEqual(json.loads(self.library.read_text())["name"], "Slate 2")
+        self.assertEqual((self.read()["revision"], self.read()["library_revision"]), (2, 2))
+
+    def test_a_switch_to_a_dark_theme_takes_the_mode_along(self):
+        self.link(self.theme())
+        self.link(self.theme("dark"))
+        self.assertEqual(self.read()["suite"], {"theme": {"dark": "mavernix"}, "mode": "dark"})
+        self.link(self.theme())
+        self.assertEqual(self.read()["suite"], {"theme": {"light": "mavernix"}, "mode": "light"})
+
+    def test_what_the_user_picked_in_an_app_stays(self):
+        picked = {"theme": {"light": "craft.pro", "dark": "ocean"}, "mode": "dark", "contrast": "high"}
+        self.write(suite=picked, apps={"photocraft": {"mode": "dark"}}, shown=["ocean"])
+        self.link(self.theme())
+        state = self.read()
+        self.assertEqual((state["suite"], state["apps"]), (picked, {"photocraft": {"mode": "dark"}}))
+        self.assertEqual(state["shown"], ["mavernix", "ocean"])
+
+    def test_what_filmcraft_writes_at_its_first_start_is_no_choice(self):
+        start = {"theme": {"dark": "craft.studio", "light": "craft.pro"}, "mode": "dark", "contrast": "standard"}
+        self.write(suite=start | {"motion": "reduced"}, written_by="filmcraft 0.21.1")
+        self.link(self.theme())
+        self.assertEqual(self.read()["suite"], {"theme": {"light": "mavernix"}, "mode": "light", "contrast": "standard", "motion": "reduced"})
+        for suite, writer in ((start | {"mode": "light"}, "filmcraft 0.21.1"), (start | {"contrast": "high"}, "filmcraft 0.21.1"),
+                              (start | {"theme": {"dark": "craft.studio", "light": "ocean"}}, "filmcraft 0.21.1"), (start, "photocraft 0.24.6"),
+                              (start, None)):
+            with self.subTest(suite=suite, writer=writer):
+                self.write(suite=suite, written_by=writer)
+                self.link(self.theme())
+                self.assertEqual(self.read()["suite"], suite)
+
+    def test_a_mode_goes_unset_beside_a_theme_the_user_picked(self):
+        self.write(suite={"theme": {"light": "ocean"}})
+        self.link(self.theme())
+        self.assertEqual(self.read()["suite"], {"theme": {"light": "ocean"}})
+
+    def test_a_mode_the_user_picked_stays_while_the_theme_does(self):
+        self.link(self.theme())
+        state = self.read()
+        state["suite"]["mode"] = "system"
+        self.selection.write_text(json.dumps(state))
+        self.link(self.theme())
+        self.assertEqual(self.read()["suite"]["mode"], "system")
+        self.link(self.theme("dark"))
+        self.assertEqual(self.read()["suite"], {"theme": {"dark": "mavernix"}, "mode": "system"})
+
+    def test_keys_of_other_versions_are_kept(self):
+        self.write(suite={"theme": {"later": "x"}, "hue": 4}, icons="round", favorites=["ocean"])
+        self.link(self.theme())
+        state = self.read()
+        self.assertEqual((state["icons"], state["favorites"], state["suite"]["hue"]), ("round", ["ocean"], 4))
+        self.assertEqual(state["suite"]["theme"], {"later": "x", "light": "mavernix"})
+        self.assertEqual((state["revision"], state["library_revision"]), (8, 4))
+
+    def test_the_first_form_of_the_file_is_brought_along(self):
+        self.write(schema_version=1, suite={"theme": "ocean", "mode": "dark"}, apps={"wordcraft": {"theme": "navy"}})
+        self.link(self.theme())
+        self.assertEqual(self.read()["schema_version"], 2)
+        self.assertEqual(self.read()["suite"], {"theme": {"light": "ocean", "dark": "ocean"}, "mode": "dark"})
+        self.assertEqual(self.read()["apps"], {"wordcraft": {"theme": {"light": "navy", "dark": "navy"}}})
+
+    def test_a_file_that_lists_no_shown_themes_shows_the_ones_in_use(self):
+        self.write(suite={"theme": {"light": "ocean", "dark": "craft.pro"}})
+        self.link(self.theme())
+        self.assertEqual(self.read()["shown"], ["mavernix", "ocean"])
+
+    def test_parts_an_app_left_empty_are_no_fault(self):
+        self.write(suite=None, apps=None, shown=None, favorites=None, adopted=None)
+        self.link(self.theme())
+        state = self.read()
+        self.assertEqual((state["suite"]["theme"], state["shown"]), ({"light": "mavernix"}, ["mavernix"]))
+        self.assertEqual({"apps", "favorites"} & state.keys(), set())
+
+    def test_without_the_theme_the_apps_get_their_own_look_back(self):
+        self.link(self.theme())
+        self.link()
+        self.assertFalse(self.library.exists())
+        state = self.read()
+        self.assertEqual((state["suite"], state["shown"]), ({}, []))
+        self.assertNotIn("adopted", state)
+        self.assertEqual(state["library_revision"], 2)
+        self.link()
+        self.assertEqual(self.read(), state)
+
+    def test_leaving_keeps_the_users_own_choices(self):
+        self.link(self.theme())
+        state = self.read()
+        state["suite"] = {"theme": {"light": "mavernix", "dark": "ocean"}, "mode": "dark"}
+        state["apps"] = {"designcraft": {"mode": "dark"}, "wordcraft": {"theme": {"light": "mavernix"}, "size": "compact"},
+                         "gridcraft": {"theme": {"light": "mavernix"}}}
+        state["shown"].append("ocean")
+        state["favorites"] = ["mavernix", "ocean"]
+        self.selection.write_text(json.dumps(state))
+        self.link()
+        state = self.read()
+        self.assertEqual(state["suite"], {"theme": {"dark": "ocean"}, "mode": "dark"})
+        self.assertEqual(state["apps"], {"designcraft": {"mode": "dark"}, "wordcraft": {"size": "compact"}})
+        self.assertEqual((state["shown"], state["favorites"], state["adopted"]), (["ocean"], ["ocean"], ["designcraft"]))
+
+    def test_an_app_the_user_set_apart_is_left_as_it_was_asked(self):
+        self.write(apps={"designcraft": {"mode": "dark"}}, adopted=["designcraft"])
+        self.link(self.theme())
+        self.link()
+        self.assertEqual(self.read()["adopted"], ["designcraft"])
+        self.write(apps={"designcraft": {"mode": "dark"}})
+        self.link(self.theme())
+        self.assertNotIn("adopted", self.read())
+
+    def test_the_library_counts_as_changed_only_when_it_is(self):
+        self.link(self.theme())
+        self.write()
+        self.link(self.theme())
+        self.assertEqual((self.read()["revision"], self.read()["library_revision"]), (8, 3))
+
+    def test_an_app_reading_meanwhile_sees_the_old_file_whole(self):
+        self.write(shown=["ocean"])
+        with open(self.selection) as reader:
+            self.link(self.theme())
+            self.assertEqual(json.load(reader)["shown"], ["ocean"])
+
+    def test_nothing_is_made_for_a_user_without_the_theme_or_the_apps(self):
+        self.link()
+        self.assertFalse(self.suite.exists())
+
+    def test_a_file_that_cannot_be_read_is_left_as_it_is(self):
+        for text in ("{", "[]", '{"schema_version": 3}', '{"revision": 1}', '{"schema_version": 2, "suite": []}',
+                     '{"schema_version": 2, "suite": {"theme": "x"}}', '{"schema_version": 2, "shown": "x"}',
+                     '{"schema_version": 2, "apps": {"wordcraft": 1}}', '{"schema_version": 2, "revision": "x"}'):
+            for theme in ((self.theme(),), ()):
+                with self.subTest(text=text, linked=bool(theme)):
+                    self.suite.mkdir(parents=True, exist_ok=True)
+                    self.selection.write_text(text)
+                    result = self.link(*theme, may_fail=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("link_craft_style: ", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(self.selection.read_text(), text)
+                    self.assertFalse(self.library.exists())
+
+    def test_a_library_file_of_ours_that_was_damaged_is_written_again(self):
+        self.link(self.theme())
+        self.library.write_bytes(b"\xff\xfe{")
+        self.link(self.theme())
+        self.assertEqual(json.loads(self.library.read_text())["name"], "Slate")
+
+    def test_a_folder_that_cannot_be_made_is_said_in_one_line(self):
+        self.suite.parent.parent.mkdir(parents=True)
+        self.suite.parent.write_text("a file where the folder belongs")
+        result = self.link(self.theme(), may_fail=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertRegex(result.stderr, r"\Alink_craft_style: .*ArtCraft.*\n\Z")
+
+    def test_the_folder_the_apps_are_told_to_share_is_used(self):
+        other = self.home / "suite"
+        self.link(self.theme(), environment={"CRAFT_SUITE_DIR": str(other)})
+        self.assertTrue((other / "library/mavernix.json").exists())
+        self.assertFalse(self.suite.exists())
+
+    def test_apps_told_to_share_nothing_get_nothing(self):
+        self.link(self.theme(), environment={"CRAFT_SUITE_DIR": ""})
+        self.assertFalse(self.suite.exists())
+
+    def test_it_waits_for_an_app_that_is_writing(self):
+        import fcntl
+        self.suite.mkdir(parents=True)
+        with open(self.suite / "selection.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = self.link(self.theme(), may_fail=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("busy", result.stderr)
+            self.assertFalse(self.selection.exists())
+        self.link(self.theme())
+        self.assertEqual(self.read()["revision"], 1)
 
 
 class TestReaperMenu(SessionTestCase):

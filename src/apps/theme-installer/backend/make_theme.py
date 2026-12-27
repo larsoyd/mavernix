@@ -85,6 +85,69 @@ TAB_LABEL_LINES = """selected_text_shadow = "#0000004d"
 selected_text_grown = false
 """
 
+# iMovie's colours for the video apps
+VIDEO_APP_LINES = """window_color = "#505050"
+text_color = "#ffffff"
+base_color = "#363636"
+disabled_text_color = "#969696"
+bar_color = "#737373"
+bar_line_color = "#3e3e3e"
+canvas_color = "#363636"
+line_color = "#3e3e3e"
+control_color = "#5c5c5c"
+stripe_color = "#595959"
+selected_color = "#447aca"
+selected_text_color = "#ffffff"
+accent_color = "#447aca"
+text_selection_color = "#447aca"
+object_color = "#fdd507"
+guide_color = "#fdd507"
+tooltip_color = "#f7f7c9"
+tooltip_text_color = "#000000"
+red_color = "#fb2500"
+green_color = "#2ea000"
+blue_color = "#212eec"
+"""
+# Pages' for the page apps
+PAGE_APP_LINES = """bar_color = "#b7b7b7"
+bar_line_color = "#818181"
+canvas_color = "#bac0c7"
+line_color = "#aeaeae"
+object_color = "#0094ff"
+guide_color = "#0433ff"
+match_color = "#f7e800"
+"""
+# Numbers' for the sheet app
+SHEET_APP_LINES = """bar_color = "#b7b7b7"
+bar_line_color = "#919191"
+canvas_color = "#d2d2d2"
+line_color = "#aeaeae"
+stripe_color = "#c6d9ed"
+object_color = "#4178d2"
+guide_color = "#0433ff"
+match_color = "#f7e800"
+"""
+# Preview and the system's own colours for the rest
+CREATIVE_APPS_TABLES = f"""[creative_apps]
+canvas_color = "#929292"
+accent_color = "#3875d7"
+selected_color = "#3875d7"
+focus_color = "#5b9cd9"
+line_color = "#cccccc"
+stripe_color = "#f3f6fa"
+object_color = "#0069ff"
+
+[creative_apps.apps.filmcraft]
+{VIDEO_APP_LINES}
+[creative_apps.apps.effectcraft]
+{VIDEO_APP_LINES}
+[creative_apps.apps.wordcraft]
+{PAGE_APP_LINES}
+[creative_apps.apps.designcraft]
+{PAGE_APP_LINES}
+[creative_apps.apps.gridcraft]
+{SHEET_APP_LINES}"""
+
 # The system's interface face in LucidaGrande.ttc.
 TITLE_FONT_FAMILY = "Lucida Grande"
 
@@ -2399,6 +2462,7 @@ theme = "SeaLion"
 theme = "SeaLion"
 size = 24
 
+{CREATIVE_APPS_TABLES}
 [controls]
 kvantum_base = "KvMojaveLight"
 window_color = "{CONTROL_WINDOW_COLOR}"

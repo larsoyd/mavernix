@@ -13,6 +13,7 @@ gtk.css for GTK 3 and 4, plus KDE and GTK settings, written to:
     OUTPUT/share/themes/DesktopTheme/mozilla/titlebar.css
     OUTPUT/share/themes/DesktopTheme/mozilla/global-menu.css
     OUTPUT/share/themes/DesktopTheme/steam/window-buttons.css
+    OUTPUT/share/themes/DesktopTheme/craft/theme.json
     OUTPUT/xdg/Kvantum/kvantum.kvconfig      (names the Kvantum theme)
     OUTPUT/xdg/gtk-3.0/settings.ini          (names the icon theme, if any)
     OUTPUT/xdg/kdeglobals                    (the same, and the colours, for KDE's programs)
@@ -28,6 +29,7 @@ import base64
 import configparser
 import copy
 import io
+import json
 import math
 import re
 import shutil
@@ -36,6 +38,7 @@ import tomllib
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
+from craft_theme import craft_theme
 from themes import usable_icon_theme, with_pointer_size
 from write_interface_settings import wanted_interface_values
 
@@ -2904,6 +2907,15 @@ def write_gimp_style(theme, output_directory):
     (folder / "titlebar.css").write_text(gimp_titlebar_css(theme))
 
 
+def write_craft_style(theme, output_directory):
+    style = craft_theme(theme)
+    if not style:
+        return
+    folder = output_directory / "share" / "themes" / APP_THEME_NAME / "craft"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "theme.json").write_text(json.dumps(style, indent=2) + "\n")
+
+
 def kde_color(text):
     """ "#rrggbb" as KDE's settings write a colour: "red,green,blue"."""
     red, green, blue, alpha = color_tuple(text)
@@ -3140,6 +3152,7 @@ def main():
     write_mozilla_style(theme, arguments.output)
     write_gimp_style(theme, arguments.output)
     write_steam_style(theme, arguments.theme, arguments.output)
+    write_craft_style(theme, arguments.output)
     write_kde_settings(theme, arguments.output)
     write_qt6ct_settings(theme, arguments.output)
     toolkits = "Qt and GTK" if wrote_qt else "GTK only"
