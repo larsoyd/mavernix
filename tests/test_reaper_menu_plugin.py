@@ -168,8 +168,8 @@ def session(host, swell, plugin):
         wait(lambda: drain() or sum("[reaper-menu] registrar owner=" in line for line in log) == 2,
              "the plugin to see the registrar again")
         send("tick 10")
-        wait(lambda: any(call[0] == "RegisterWindow" and call[2] == 101 for call in calls[before:]),
-             "the main window to register again")
+        wait(lambda: {call[2] for call in calls[before:] if call[0] == "RegisterWindow"} >= {101, 103},
+             "the shown windows to register again")
         check(top(service, path)[-1][1] == CLOSED, "the status was lost over a registrar restart")
         print("[reaper-plugin] PASS a restarted registrar gets the windows and the status again", flush=True)
 
