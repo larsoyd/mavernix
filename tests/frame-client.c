@@ -116,6 +116,7 @@ static int map_window(struct wl_display *display, const char *title)
     toplevel = xdg_surface_get_toplevel(xdg);
     xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
     xdg_toplevel_set_title(toplevel, title);
+    xdg_toplevel_set_app_id(toplevel, title);
     decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(decorations, toplevel);
     zxdg_toplevel_decoration_v1_set_mode(decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
     configured = 0;

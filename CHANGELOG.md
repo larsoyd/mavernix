@@ -16,6 +16,7 @@
 - Login items can open hidden: tick Hide beside a program in Settings, Startup, and its first window goes to the Dock at login without being drawn or taking the keyboard. It works for programs with no start-hidden option of their own, such as Lutris and Thunderbird (see docs/configuration.md).
 - Steam's close, minimize and zoom buttons can take the theme's look at the left of its windows, in the Mac's order, with `[steam] window_buttons = true`. It patches one of Steam's stylesheets and patches it again after Steam updates, with no debugging port (see docs/configuration.md).
 
+- An app with a strip of tabs under its title bar can have the selected tab run on into the bar, as in Terminal on OS X, by adding `X-Mavernix-JoinedToolBar=tabs` to its desktop entry (see docs/app-store.md).
 - Settings, Desktop, Menu bar line sets how dark the line under the menu bar is, from none to Mavericks' solid black, which is where it starts.
 
 ### Changed

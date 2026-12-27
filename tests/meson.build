@@ -852,6 +852,9 @@ test('frame-protocol', python, args: [files('test_frame_protocol.py'), frame_cli
 test('bar-join', python, args: [files('test_bar_join.py'), frame_client,
         meson.current_build_dir() / '../src/compositor/decoration'],
     depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
+test('tab-bar', python, args: [files('test_tab_bar.py'), frame_client,
+        meson.current_build_dir() / '../src/compositor/decoration'],
+    depends: themed_decoration_plugin, timeout: 40, is_parallel: false)
 test('gtk-server-frames', python, args: [files('test_gtk_server_frames.py'), gtk_menu_module,
         meson.current_build_dir() / '../src/compositor/decoration'],
     depends: themed_decoration_plugin, timeout: 110, is_parallel: false)

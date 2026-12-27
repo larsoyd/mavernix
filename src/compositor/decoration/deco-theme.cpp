@@ -77,6 +77,12 @@ int decoration_theme_t::get_title_height() const
 
 int decoration_theme_t::get_top_margin() const
 {
+    // a strip of tabs draws its own line
+    if (tool_bar == tool_bar_t::TABS)
+    {
+        return theme->titlebar_height;
+    }
+
     // Active and inactive must take the same room, or a window would jump
     // when it gains or loses focus.
     const size_t separator_lines = std::max(theme->titlebar_separator.size(),
@@ -301,9 +307,9 @@ cairo_surface_t*decoration_theme_t::render_rim_bottom(int width, int height, dou
     return surface;
 }
 
-void decoration_theme_t::set_tool_bar_joined(bool joined)
+void decoration_theme_t::set_tool_bar(tool_bar_t bar)
 {
-    tool_bar_joined = joined;
+    tool_bar = bar;
 }
 
 void decoration_theme_t::set_square_corners(bool square)
@@ -340,7 +346,8 @@ cairo_surface_t*decoration_theme_t::render_titlebar(int width, int height, doubl
     cairo_save(cr);
     themed::rounded_rectangle_path(cr, 0, 0, width, height, top_corners);
     cairo_clip(cr);
-    const themed::fill_t& background = tool_bar_joined ?
+    const bool joined = tool_bar == tool_bar_t::JOINED;
+    const themed::fill_t& background = joined ?
         (active ? theme->titlebar_background_joined : theme->titlebar_background_joined_inactive) :
         (active ? theme->titlebar_background : theme->titlebar_background_inactive);
 
@@ -351,7 +358,8 @@ cairo_surface_t*decoration_theme_t::render_titlebar(int width, int height, doubl
     themed::paint_fill_carried_on(cr, background, width, theme->titlebar_height * scale, height, scale);
 
     /* Separator lines, stacked upwards, first colour lowest. */
-    const auto& separator = tool_bar_joined ?
+    const std::vector<themed::rgba_t> none;
+    const auto& separator = (tool_bar == tool_bar_t::TABS) ? none : joined ?
         (active ? theme->titlebar_separator_joined : theme->titlebar_separator_joined_inactive) :
         (active ? theme->titlebar_separator : theme->titlebar_separator_inactive);
     double line_bottom = height;

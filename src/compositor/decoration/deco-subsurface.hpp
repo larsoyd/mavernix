@@ -7,6 +7,7 @@
 #include <wayfire/toplevel-view.hpp>
 
 #include "corner-clip.hpp"
+#include "deco-theme.hpp"
 
 class simple_decoration_node_t;
 namespace wf
@@ -32,12 +33,11 @@ class simple_decorator_t : public wf::custom_data_t
     wf::signal::connection_t<wf::view_tiled_signal> on_view_tiled;
 
   public:
-    /** @param tool_bar_joined  The window matches the plugin's joined_views. */
-    simple_decorator_t(wayfire_toplevel_view view, bool tool_bar_joined, bool round_tiled);
+    simple_decorator_t(wayfire_toplevel_view view, decor::tool_bar_t tool_bar, bool round_tiled);
     ~simple_decorator_t();
     wf::decoration_margins_t get_margins(const wf::toplevel_state_t& state);
     // only the title bar's picture changes, its size stays
-    void set_tool_bar_joined(bool joined);
+    void set_tool_bar(decor::tool_bar_t bar);
     void set_round_tiled(bool round);
     void update_frame();
 };

@@ -129,7 +129,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     struct titlebar_picture_t
     {
         wf::owned_texture_t tex;
-        bool drawn_joined = false;
+        wf::decor::tool_bar_t drawn_tool_bar = wf::decor::tool_bar_t::APART;
         double drawn_corner_radius = -1.0;
         title_place_t title;
     };
@@ -140,7 +140,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         const double corner_radius = theme.get_corner_radius();
         const bool unchanged =
             (picture.tex.get_size() == target_size) &&
-            (picture.drawn_joined == theme.tool_bar_joined) &&
+            (picture.drawn_tool_bar == theme.tool_bar) &&
             (picture.drawn_corner_radius == corner_radius) &&
             (picture.title == title);
         if (unchanged)
@@ -153,7 +153,7 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
         theme.draw_text(surface, title.text, title.box, scale, active, title.center, title.order);
         picture.tex = wf::owned_texture_t{surface};
         cairo_surface_destroy(surface);
-        picture.drawn_joined = theme.tool_bar_joined;
+        picture.drawn_tool_bar = theme.tool_bar;
         picture.drawn_corner_radius = corner_radius;
         picture.title = title;
     }
@@ -859,13 +859,13 @@ class simple_decoration_node_t : public wf::scene::node_t, public wf::pointer_in
     }
 };
 
-wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view, bool tool_bar_joined, bool round_tiled) :
+wf::simple_decorator_t::simple_decorator_t(wayfire_toplevel_view view, decor::tool_bar_t tool_bar, bool round_tiled) :
     round_tiled(round_tiled)
 {
     this->view = view;
     view_while_alive = view->weak_from_this();
     deco = std::make_shared<simple_decoration_node_t>(view);
-    deco->theme.set_tool_bar_joined(tool_bar_joined);
+    deco->theme.set_tool_bar(tool_bar);
     deco->resize(wf::dimensions(view->get_pending_geometry()));
     wf::scene::add_back(view->get_surface_root_node(), deco);
 
@@ -917,9 +917,9 @@ wf::simple_decorator_t::~simple_decorator_t()
     wf::scene::remove_child(deco);
 }
 
-void wf::simple_decorator_t::set_tool_bar_joined(bool joined)
+void wf::simple_decorator_t::set_tool_bar(decor::tool_bar_t bar)
 {
-    deco->theme.set_tool_bar_joined(joined);
+    deco->theme.set_tool_bar(bar);
     wf::scene::damage_node(deco, deco->get_bounding_box());
 }
 

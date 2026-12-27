@@ -63,7 +63,7 @@ A theme counts as installed when `~/.local/share/mavernix/themes/NAME/theme.toml
 
 The store unpacks the bundle into `~/.local/share/mavernix/apps/NAME/bundle/`. It copies the desktop entry to `~/.local/share/applications/`, pointing its `Exec` at `command` and its `Icon` at the listing's icon. With an `icon_name`, the entry's `Icon` is that name instead, and the listing's icon (an SVG, or a square PNG) goes into `~/.local/share/icons/hicolor/` under it, the theme every icon theme falls back to; removing the app takes it away again. A listing without an icon, or whose icon the release lacks, shows the icon theme's plain program in the store, and the entry keeps its own `Icon`. That puts the app in the app grid. Name the entry after the app's window: the dock recognises windows by it (`QGuiApplication::setDesktopFileName` in a Qt app).
 
-To have the title bar run on into your toolbar, as the store's does, add `X-Mavernix-JoinedToolBar=true` to the desktop entry. Your toolbar then has to carry on the title bar's look itself.
+To have the title bar run on into your toolbar, as the store's does, add `X-Mavernix-JoinedToolBar=true` to the desktop entry. Your toolbar then has to carry on the title bar's look itself. For a strip of tabs right under the title bar, as in a terminal, write `X-Mavernix-JoinedToolBar=tabs`: the title bar keeps its own look but draws no line at its lower edge, so the selected tab can carry on from it, and the strip draws the line beside that tab.
 
 A bundle has to run wherever it lands, so:
 

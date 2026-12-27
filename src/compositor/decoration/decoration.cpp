@@ -33,8 +33,8 @@ extern "C"
 #include "wayfire/toplevel-view.hpp"
 #include "wayfire/toplevel.hpp"
 
-// An app can ask for a joined tool bar itself, in its desktop entry.
-static bool app_asks_to_join(const std::string& app_id)
+// an app can say in its desktop entry what lies under its title bar
+static std::optional<wf::decor::tool_bar_t> tool_bar_in_entry(const std::string& app_id)
 {
     const char *home = std::getenv("HOME");
     const char *data_dirs = std::getenv("XDG_DATA_DIRS");
@@ -50,12 +50,17 @@ static bool app_asks_to_join(const std::string& app_id)
         {
             if (line == "X-Mavernix-JoinedToolBar=true")
             {
-                return true;
+                return wf::decor::tool_bar_t::JOINED;
+            }
+
+            if (line == "X-Mavernix-JoinedToolBar=tabs")
+            {
+                return wf::decor::tool_bar_t::TABS;
             }
         }
     }
 
-    return false;
+    return std::nullopt;
 }
 
 class wayfire_decoration : public wf::plugin_interface_t
@@ -81,7 +86,7 @@ class wayfire_decoration : public wf::plugin_interface_t
 
         if (auto deco = toplevel->toplevel()->get_data<wf::simple_decorator_t>())
         {
-            deco->set_tool_bar_joined(tool_bar_joined(toplevel));
+            deco->set_tool_bar(tool_bar_under(toplevel));
         }
     }
 
@@ -102,15 +107,18 @@ class wayfire_decoration : public wf::plugin_interface_t
     }
 
     // any one source joins: the config's matcher, the desktop entry, or the client itself
-    bool tool_bar_joined(wayfire_toplevel_view view)
+    wf::decor::tool_bar_t tool_bar_under(wayfire_toplevel_view view)
     {
+        using wf::decor::tool_bar_t;
         const auto asked = client_asked(view);
-        const char *source = joined_views.matches(view) ? "rule" :
-            app_asks_to_join(view->get_app_id()) ? "desktop-entry" :
-            asked.value_or(false) ? "client" : "no";
+        const auto entry = tool_bar_in_entry(view->get_app_id());
+        const tool_bar_t bar = entry == tool_bar_t::TABS ? tool_bar_t::TABS :
+            entry || joined_views.matches(view) || asked.value_or(false) ? tool_bar_t::JOINED : tool_bar_t::APART;
+        const char *source = bar == tool_bar_t::TABS ? "tabs" : joined_views.matches(view) ? "rule" :
+            entry ? "desktop-entry" : asked.value_or(false) ? "client" : "no";
         LOGI("[decor] view=", view->get_id(), " app_id=", view->get_app_id(), " mode=server joined=", source,
             " client_said=", asked ? (*asked ? "joined" : "apart") : "nothing");
-        return std::string(source) != "no";
+        return bar;
     }
 
     // Frames are remade after the whole reload, not on the theme option
@@ -407,7 +415,7 @@ class wayfire_decoration : public wf::plugin_interface_t
         auto toplevel = view->toplevel();
 
         toplevel->store_data(std::make_unique<wf::simple_decorator_t>(
-            view, tool_bar_joined(view), round_tiled_title_bars));
+            view, tool_bar_under(view), round_tiled_title_bars));
         auto deco     = toplevel->get_data<wf::simple_decorator_t>();
         auto& pending = toplevel->pending();
         pending.margins = deco->get_margins(pending);

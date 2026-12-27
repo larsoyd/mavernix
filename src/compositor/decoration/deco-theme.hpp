@@ -13,6 +13,16 @@ namespace wf
 {
 namespace decor
 {
+// what lies right under the title bar, and so how its lower edge looks
+enum class tool_bar_t
+{
+    APART,
+    // the bar's fill runs on into a tool bar
+    JOINED,
+    // the bar keeps its own fill, and the selected tab of a strip carries on from its last row
+    TABS,
+};
+
 /**
  * Holds the window theme and draws the pieces of a window frame from it.
  * Every render_* function returns a cairo surface in device pixels, which
@@ -29,7 +39,7 @@ class decoration_theme_t
 
     /** @return The height of the title bar, in logical pixels */
     int get_title_height() const;
-    /** @return The title bar plus the separator lines under it */
+    /** @return The title bar plus the separator lines under it, which a strip of tabs goes without */
     int get_top_margin() const;
     /** @return The width of the frame line around the window */
     int get_border_size() const;
@@ -45,7 +55,7 @@ class decoration_theme_t
     /** Set which buttons this window has */
     void set_buttons(button_type_t flags);
     button_type_t button_flags;
-    bool tool_bar_joined = false;
+    tool_bar_t tool_bar = tool_bar_t::APART;
     bool square_corners  = false;
 
     /** The colour of the frame line beside and below the window's content. */
@@ -79,8 +89,7 @@ class decoration_theme_t
     double get_corner_radius() const;
     // rounds every corner at least this much, logical pixels
     void set_least_corner_radius(double radius);
-    /** A tool bar right under the title bar takes the theme's "joined" look. */
-    void set_tool_bar_joined(bool joined);
+    void set_tool_bar(tool_bar_t bar);
     void set_square_corners(bool square);
 
     /** @return The radius of the window's bottom corners, in logical pixels (0: square). */
