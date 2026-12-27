@@ -96,7 +96,7 @@ static const KnownPane known_panes[] = {
         "wifi wi-fi wlan wireless internet ethernet cable lan ip router password"},
     {"bluetooth", "preferences-system-bluetooth", "Bluetooth", "pair headphones keyboard mouse speaker devices"},
     {"keyboard", "input-keyboard", "Keyboard", "shortcuts keys hotkeys layout language input sources typing repeat"},
-    {"defaults", "applications-other", "Default Apps", "default programs browser mail open with"},
+    {"defaults", "applications-other", "Default Apps", "default programs browser mail terminal open with"},
     {"startup", "preferences-system-startup", "Startup", "login autostart start programs items"},
     {"login", "preferences-desktop-user", "Login Screen",
         "login greeter welcome lock background wallpaper blur transition handoff sync users sessions"},

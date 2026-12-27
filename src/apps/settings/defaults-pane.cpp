@@ -2,6 +2,8 @@
 
 #include <QComboBox>
 #include <QLabel>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -38,11 +40,32 @@ static const QList<KindGroup>& kind_groups()
     return groups;
 }
 
-DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent)
+static const QString commands_table = QStringLiteral("commands");
+static const QString terminal_name = QStringLiteral("terminal");
+static const int widest_command_px = 220;
+
+static QString word_of(const Choices& choices, const QString& key, const QString& fallback)
 {
     const QVariantMap words = choices.configTable(QStringLiteral("settings")).value(QStringLiteral("words")).toMap();
-    const auto word = [&words](const QString& key, const QString& fallback) {
-        return words.value(key, fallback).toString();
+    return words.value(key, fallback).toString();
+}
+
+static QString as_command_line(QStringList run)
+{
+    for (QString& part : run)
+    {
+        if (part.contains(QLatin1Char(' ')))
+        {
+            part = QLatin1Char('"') + part + QLatin1Char('"');
+        }
+    }
+    return run.join(QLatin1Char(' '));
+}
+
+DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent), choices(choices)
+{
+    const auto word = [&choices](const QString& key, const QString& fallback) {
+        return word_of(choices, key, fallback);
     };
 
     auto* rows = new QVBoxLayout(this);
@@ -69,6 +92,7 @@ DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent)
         const QString title = word(QStringLiteral("defaults_") + name, QLatin1String(group.title));
 
         auto* list = new QComboBox;
+        list->setObjectName(name);
         const QList<InstalledProgram> programs = programs_for_kind(kinds.first());
         const QString usual = usual_program_id(kinds.first());
         if (programs.isEmpty())
@@ -80,16 +104,17 @@ DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent)
         {
             // If none of them is the usual one yet, the list says so
             // instead of showing the first program as if it had been chosen.
-            const bool usual_is_listed = std::any_of(programs.begin(), programs.end(),
-                [&usual](const InstalledProgram& program) { return program.id == usual; });
-            if (!usual_is_listed)
+            const auto is_usual = [&usual](const InstalledProgram& program) {
+                return program.id == usual || program.hidden_twins.contains(usual);
+            };
+            if (std::none_of(programs.begin(), programs.end(), is_usual))
             {
                 list->addItem(word(QStringLiteral("defaults_not_set"), QStringLiteral("Not set")), QString());
             }
             for (const InstalledProgram& program : programs)
             {
                 list->addItem(program.icon, program.name, program.id);
-                if (program.id == usual)
+                if (is_usual(program))
                 {
                     list->setCurrentIndex(list->count() - 1);
                 }
@@ -108,6 +133,23 @@ DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent)
         lists.append(list);
     }
 
+    terminals = new QComboBox;
+    terminals->setObjectName(terminal_name);
+    listTerminals();
+    connect(terminals, &QComboBox::activated, this, [this, problem_label](int index) {
+        const QStringList run = terminals->itemData(index).toStringList();
+        if (run.isEmpty())
+        {
+            return;
+        }
+        // the whole entry is written, its key stays as it was
+        QVariantMap command = this->choices.value(commands_table, terminal_name).toMap();
+        command.insert(QStringLiteral("run"), run);
+        problem_label->setText(this->choices.set(commands_table, terminal_name, command));
+    });
+    form->addRow(word(QStringLiteral("defaults_terminal"), QStringLiteral("Terminal:")), terminals);
+    lists.append(terminals);
+
     // The lists are of one width, the widest one's, so that they line up.
     int widest_px = 0;
     for (const QComboBox* list : lists)
@@ -121,4 +163,33 @@ DefaultsPane::DefaultsPane(Choices& choices, QWidget* parent) : QWidget(parent)
 
     rows->addLayout(form);
     rows->addWidget(problem_label);
+}
+
+void DefaultsPane::showEvent(QShowEvent* event)
+{
+    listTerminals();
+    QWidget::showEvent(event);
+}
+
+void DefaultsPane::listTerminals()
+{
+    const QStringList run =
+        choices.value(commands_table, terminal_name).toMap().value(QStringLiteral("run")).toStringList();
+    terminals->clear();
+    for (const InstalledProgram& program : installed_terminals())
+    {
+        terminals->addItem(program.icon, program.name, QProcess::splitCommand(program.command));
+    }
+
+    int chosen = terminals->findData(run);
+    if (chosen < 0)
+    {
+        // a command of the user's own stays in the list, to be picked again
+        const bool runs = !run.isEmpty() && !QStandardPaths::findExecutable(run.first()).isEmpty();
+        const QString name = runs ? terminals->fontMetrics().elidedText(as_command_line(run), Qt::ElideRight, widest_command_px)
+                                  : word_of(choices, QStringLiteral("defaults_not_set"), QStringLiteral("Not set"));
+        terminals->insertItem(0, name, runs ? run : QStringList());
+        chosen = 0;
+    }
+    terminals->setCurrentIndex(chosen);
 }

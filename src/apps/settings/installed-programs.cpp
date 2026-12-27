@@ -67,7 +67,7 @@ static void sort_by_name(QList<InstalledProgram>& programs)
     });
 }
 
-QList<InstalledProgram> installed_programs()
+static QList<InstalledProgram> shown_programs(bool (*wanted)(GAppInfo*))
 {
     QList<InstalledProgram> programs;
     GList* every = g_app_info_get_all();
@@ -75,7 +75,7 @@ QList<InstalledProgram> installed_programs()
     {
         GAppInfo* program = G_APP_INFO(entry->data);
         // Those meant to be seen in menus; the others are helpers.
-        if (g_app_info_should_show(program))
+        if (g_app_info_should_show(program) && wanted(program))
         {
             programs.append(describe(program));
         }
@@ -85,21 +85,50 @@ QList<InstalledProgram> installed_programs()
     return programs;
 }
 
+QList<InstalledProgram> installed_programs()
+{
+    return shown_programs([](GAppInfo*) { return true; });
+}
+
+static bool is_terminal(GAppInfo* program)
+{
+    const QString categories = QString::fromUtf8(g_desktop_app_info_get_categories(G_DESKTOP_APP_INFO(program)));
+    const QString command_line = QString::fromUtf8(g_app_info_get_commandline(program));
+    // a terminal's server ("foot --server") opens no window
+    return categories.split(QLatin1Char(';')).contains(QLatin1String("TerminalEmulator")) &&
+           !command_line.split(QLatin1Char(' ')).contains(QLatin1String("--server"));
+}
+
+QList<InstalledProgram> installed_terminals()
+{
+    return shown_programs(is_terminal);
+}
+
 QList<InstalledProgram> programs_for_kind(const QString& kind)
 {
     QList<InstalledProgram> programs;
+    QList<InstalledProgram> hidden;
     GList* registered = g_app_info_get_all_for_type(kind.toUtf8().constData());
     for (GList* entry = registered; entry != nullptr; entry = entry->next)
     {
-        const InstalledProgram described = describe(G_APP_INFO(entry->data));
-        const bool known = std::any_of(programs.begin(), programs.end(),
-            [&described](const InstalledProgram& other) { return other.id == described.id; });
-        if (!known)
-        {
-            programs.append(described);
-        }
+        GAppInfo* program = G_APP_INFO(entry->data);
+        (g_app_info_should_show(program) ? programs : hidden).append(describe(program));
     }
     g_list_free_full(registered, g_object_unref);
+
+    for (const InstalledProgram& twin : hidden)
+    {
+        const auto same_name = std::find_if(programs.begin(), programs.end(),
+            [&twin](const InstalledProgram& other) { return other.name == twin.name; });
+        if (same_name != programs.end())
+        {
+            same_name->hidden_twins.append(twin.id);
+        }
+        else
+        {
+            programs.append(twin);
+        }
+    }
     sort_by_name(programs);
     return programs;
 }

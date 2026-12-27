@@ -56,7 +56,8 @@ def write_mimeapps_list(groups, output_folder):
 
 def read_terminal(shell_settings_file):
     config = json.loads(Path(shell_settings_file).read_text())["config"]
-    command = config.get("commands", {}).get("terminal", {}).get("run", [])
+    # null is how a user override deletes a command
+    command = (config.get("commands", {}).get("terminal") or {}).get("run", [])
     if not isinstance(command, list) or not all(isinstance(word, str) for word in command):
         raise SystemExit("[commands] terminal: 'run' must be a list of words.")
     return command

@@ -16,10 +16,14 @@ struct InstalledProgram
     // Without the entry's file name fields ("%U").
     QString command;
     QIcon icon;
+    // entries of the same name that menus leave out, as Chrome and Thunderbird have
+    QStringList hidden_twins;
 };
 
 // Every program meant to be seen in menus, by name.
 QList<InstalledProgram> installed_programs();
+
+QList<InstalledProgram> installed_terminals();
 
 // The programs that can open this kind of file ("image/png"), by name.
 QList<InstalledProgram> programs_for_kind(const QString& kind);

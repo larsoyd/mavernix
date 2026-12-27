@@ -361,6 +361,17 @@ tests = {
         'include': test_sources / 'apps/settings',
         'dependencies': [qt_widgets, gio],
     },
+    'defaults-pane': {
+        'sources': [
+            test_sources / 'apps/settings/defaults-pane.cpp',
+            test_sources / 'apps/settings/installed-programs.cpp',
+            test_sources / 'apps/settings/pane-parts.cpp',
+            test_sources / 'apps/settings/choices.cpp',
+            qt.compile_moc(headers: test_sources / 'apps/settings/defaults-pane.hpp', dependencies: qt_widgets),
+        ],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [qt_widgets, gio],
+    },
     'windows-pane': {
         'sources': [
             test_sources / 'apps/settings/windows-pane.cpp',

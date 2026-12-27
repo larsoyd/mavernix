@@ -4118,6 +4118,30 @@ class TestDefaultPrograms(SessionTestCase):
     def test_without_a_terminal_command_kde_keeps_its_own(self):
         self.assertIsNone(self.written_kdeglobals({"commands": {}}))
 
+    def test_a_removed_terminal_command_leaves_kde_its_own(self):
+        # Settings removes a command by writing null in its place
+        self.assertIsNone(self.written_kdeglobals({"commands": {"terminal": None}}))
+
+    def test_a_terminal_picked_in_settings_reaches_kde_programs_without_a_new_login(self):
+        source = (SESSION_SOURCE_DIR / "configure-desktop").read_text()
+        step = re.search(r"^choices\)\n(.*?)^    ;;", source, re.M | re.S)[1]
+        writer = re.search(r"^write_default_programs\(\) \{.*?^\}\n", source, re.M | re.S)[0]
+        others = "".join(f"{name}() {{ :; }}\n" for name in
+                         ("read_current", "write_compositor_settings", "write_interface_settings", "export_greeter_look"))
+        state = self.home / "state"
+        state.mkdir(parents=True)
+        choices = self.home / ".config" / "mavernix" / "plain.json"
+        choices.parent.mkdir(parents=True)
+        for run in (["kwi"], ["through-tunnel", "alacritty"]):
+            choices.write_text(json.dumps({"commands": {"terminal": {"key": "<super> KEY_ENTER", "run": run}}}))
+            script = (f"set -euo pipefail\n{others}{writer}set -- choices {shlex.quote(str(state))}\nstate_dir=$2\n"
+                      f"shell_settings=$state_dir/shell.json\nsession_dir={shlex.quote(str(SESSION_SOURCE_DIR))}\n"
+                      f"config={shlex.quote(str(CONFIG_DIR / 'plain.toml'))}\n{step}")
+            subprocess.run(["bash", "-c", script], check=True, env=self.environment, timeout=30, capture_output=True)
+            written = state / "default-programs" / "kdeglobals"
+            self.assertTrue(written.exists(), "the settings change wrote no programs for KDE")
+            self.assertIn(f"TerminalApplication[$i]={shlex.join(run)}", written.read_text().splitlines())
+
 
 class TestCsdFrames(SessionTestCase):
     FLOATING = ("window.csd:not(.popup):not(.maximized):not(.fullscreen):not(.tiled)"

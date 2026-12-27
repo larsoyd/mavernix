@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class Choices;
+class QComboBox;
 
 class DefaultsPane : public QWidget
 {
@@ -15,4 +16,15 @@ class DefaultsPane : public QWidget
 
   public:
     DefaultsPane(Choices& choices, QWidget* parent = nullptr);
+
+  protected:
+    // the Keyboard pane can remove the terminal's command or restore it
+    void showEvent(QShowEvent* event) override;
+
+  private:
+    void listTerminals();
+
+    Choices& choices;
+    // sets the command of the terminal shortcut, which KDE programs open too
+    QComboBox* terminals;
 };
