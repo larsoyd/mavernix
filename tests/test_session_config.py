@@ -3637,6 +3637,25 @@ wait $shell || true
         self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
         self.assertIn("unset QT_QPA_PLATFORMTHEME\n", self.desktop_environment(qt_theme="no"))
 
+    def locked_widget_styles(self, **options):
+        self.desktop_environment(**options)
+        settings = (self.home / "app-theme" / "xdg" / "kdeglobals").read_text().splitlines()
+        return [(settings[index - 1], line) for index, line in enumerate(settings) if line.startswith("widgetStyle")]
+
+    def test_the_desktops_widget_style_beats_one_plasma_left(self):
+        # kde's quick programs without widgets read the style here, unlocked the user's Breeze wins
+        self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
+        self.assertEqual(self.locked_widget_styles(), [("[KDE]", "widgetStyle[$i]=kvantum")])
+
+    def test_a_user_who_turned_the_qt_theme_off_keeps_their_widget_style(self):
+        self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
+        self.assertEqual(self.locked_widget_styles(qt_theme="no"), [])
+
+    def test_a_desktop_without_a_kvantum_theme_names_no_widget_style(self):
+        self.run_script("make_app_theme.py", THEMES_DIR / "plain", self.home / "app-theme")
+        shutil.rmtree(self.home / "app-theme" / "xdg" / "Kvantum")
+        self.assertEqual(self.locked_widget_styles(), [])
+
     def link_settings(self, **options):
         return self.session_functions("link_qt6ct_settings", setup="link_qt6ct_settings", **options)
 

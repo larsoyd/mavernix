@@ -632,6 +632,12 @@ test('folder-grid-scroll', folder_grid_scroll_test, env: {'QT_QPA_PLATFORM': 'of
 
 python = find_program('python3')
 test(
+    'quick-style-install',
+    python,
+    args: [files('test_quick_style_install.py')],
+    env: {'BUILD_DIR': meson.project_build_root()},
+)
+test(
     'greeter-look',
     python,
     args: [files('test_greeter_look.py')],

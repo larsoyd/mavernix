@@ -323,6 +323,8 @@ write_environment() {
         # Qt complain.
         if [[ -d "$app_theme/xdg/Kvantum" && $(config_flag qt use_theme yes) == yes ]]; then
             qt_style=kvantum
+            # kde's quick programs without widgets read it here, the lock beats a style plasma left
+            printf '\n[KDE]\nwidgetStyle[$i]=%s\n' "$qt_style" >> "$app_theme/xdg/kdeglobals"
         fi
         if [[ $(config_flag gtk use_theme yes) == yes ]]; then
             gtk_theme=DesktopTheme

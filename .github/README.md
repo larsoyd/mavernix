@@ -89,7 +89,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 
 ### Look and theme
 
-- Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs. Their Open and Save dialogs are drawn with the same controls as Dolphin, dialogs stand on the window's own colour, and push buttons carry words alone.
+- Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs. Their Open and Save dialogs are drawn with the same controls as Dolphin, dialogs stand on the window's own colour, and push buttons carry words alone. KDE programs built on Qt Quick take the theme's colours and controls too, even when Plasma left another style behind. Their menus, menu bars and tooltips follow with the patched qqc2-desktop-style build.
 - Menus and tool bars in KDE programs show glyphs in the style of Mavericks' tool bar icons instead of Breeze's: Mavericks' own trash, info, share, tag, archive, selection, zoom and rotate glyphs, Finder's Applications glyph for Open With, and drawn ones in the same style for cut, duplicate, open, save, new window, quit, help and swap.
 - Firefox, Thunderbird, GIMP and Steam draw the theme's window buttons. For Steam this is opt in.
 - The Craft apps take the desktop theme's colours. In Sea Lion, FilmCraft and EffectCraft look like iMovie, WordCraft and DesignCraft like Pages, GridCraft like Numbers, and PhotoCraft and VectorCraft like Preview. EffectCraft, GridCraft, VectorCraft and WordCraft need the patched builds.
