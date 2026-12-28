@@ -3,11 +3,13 @@
 Needs Xvfb and python-gobject with GTK 3 and 4. SESSION_SOURCE_DIR names src/session.
 """
 
+import contextlib
 import os
 import resource
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -855,90 +857,8 @@ def count_near(image, colour):
     return sum(near(image.getpixel((x, y)), colour, 6) for y in range(image.height) for x in range(image.width))
 
 
-def run(root, display):
-    theme, output = root / "theme", root / "app-theme"
-    write_theme(theme)
-    paths = (SESSION_SOURCE_DIR / "paths.py.in").read_text().replace("@DATA_DIR@", str(root / "data"))
-    (root / "paths.py").write_text(paths.replace("@LIBRARY_DIR@", "/nowhere").replace("@QT_PLUGIN_DIR@", "/nowhere"))
-    home = root / "home"
-    environment = {key: value for key, value in os.environ.items() if not key.startswith(("WAYLAND", "GTK", "XDG_"))}
-    environment.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"), XDG_DATA_HOME=str(home / "data"),
-                       XDG_CACHE_HOME=str(home / "cache"), XDG_RUNTIME_DIR=str(root), PYTHONPATH=str(root),
-                       DISPLAY=display, GDK_BACKEND="x11", GSK_RENDERER="cairo", GTK_A11Y="none",
-                       NO_AT_BRIDGE="1", PULSE_SERVER="unix:/nonexistent", KDE_DEBUG="1",
-                       GTK_THEME="DesktopTheme", XDG_DATA_DIRS=f"{output / 'share'}:/usr/share")
-    made = subprocess.run([sys.executable, str(SESSION_SOURCE_DIR / "make_app_theme.py"), str(theme), str(output)],
-                          env=environment, capture_output=True, text=True, timeout=60)
-    if made.returncode != 0:
-        return [f"make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}"]
-    failures = run_states(root, environment)
-    gtk_module = os.environ.get("GTK_MODULE")
-    if gtk_module:
-        environment["GTK3_MODULES"] = gtk_module
-        environment["MAVERNIX_GLOBAL_MENU"] = "0"
-    for version in ("3", "4"):
-        for scale in (1, 2):
-            folder = root / f"gtk{version}-{scale}x"
-            folder.mkdir()
-            drawn = subprocess.run([sys.executable, __file__, "--render", version, str(scale), str(folder)],
-                                   env={**environment, "GDK_SCALE": str(scale)}, capture_output=True, text=True,
-                                   timeout=60)
-            errors = drawn.stderr.count("Theme parsing error")
-            # a negative margin the theme leaves on a node makes gtk 4 warn on every layout
-            sizes = drawn.stderr.count("sizes must be >= 0")
-            where = f"gtk={version} scale={scale}"
-            if drawn.returncode != 0 or errors or sizes:
-                failures.append(f"{where} render exit={drawn.returncode} parse_errors={errors} size_warnings={sizes}"
-                                f" {drawn.stderr[-400:]}")
-                continue
-            for name, check in (("button", check_button), ("progress", check_progress), ("slider", check_slider),
-                                ("check", check_box)):
-                image = Image.open(folder / f"{name}.png").convert("RGBA")
-                found = check(image, scale)
-                # stock dims a label in an inactive window, which is text and not the picture
-                box = colour_box(image, BOX) if name == "check" else None
-                for state in ("hover", "backdrop"):
-                    if (name, state) != ("progress", "hover"):
-                        other = Image.open(folder / f"{name}-{state}.png").convert("RGBA")
-                        found += check_same(image, other, state, box)
-                failures += [f"{where} control={name} {line}" for line in found]
-                print(f"[gtk-controls] {where} control={name} result={'fail' if found else 'pass'}", flush=True)
-    return failures
-
-
-def run_states(root, environment):
-    """The states the theme draws on its own: selection, focus, inactive window, motion."""
-    theme, output = root / "states-theme", root / "states-app-theme"
-    write_states_theme(theme)
-    environment = {**environment, "XDG_DATA_DIRS": f"{output / 'share'}:/usr/share",
-                   "XDG_CONFIG_DIRS": str(output / "xdg")}
-    made = subprocess.run([sys.executable, str(SESSION_SOURCE_DIR / "make_app_theme.py"), str(theme), str(output)],
-                          env=environment, capture_output=True, text=True, timeout=60)
-    if made.returncode != 0:
-        return [f"states make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}"]
-    failures = []
-    gtk_module = os.environ.get("GTK_MODULE")
-    if gtk_module:
-        environment["GTK3_MODULES"] = gtk_module
-        environment["MAVERNIX_GLOBAL_MENU"] = "0"
-    for version in ("3", "4"):
-        folder = root / f"states-gtk{version}"
-        folder.mkdir()
-        drawn = subprocess.run([sys.executable, __file__, "--states", version, str(folder)], env=environment,
-                               capture_output=True, text=True, timeout=90)
-        errors = drawn.stderr.count("Theme parsing error")
-        where = f"gtk={version} states"
-        if drawn.returncode != 0 or errors:
-            failures.append(f"{where} render exit={drawn.returncode} parse_errors={errors} {drawn.stderr[-400:]}")
-            continue
-        found = check_states(folder)
-        failures += [f"{where} {line}" for line in found]
-        print(f"[gtk-controls] {where} result={'fail' if found else 'pass'}", flush=True)
-    return failures
-
-
-def main():
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+@contextlib.contextmanager
+def private_display():
     reader, writer = os.pipe()
     server = subprocess.Popen(["Xvfb", "-displayfd", str(writer), "-screen", "0", "1280x1200x24", "-nolisten", "tcp"],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(writer,),
@@ -948,12 +868,110 @@ def main():
         with os.fdopen(reader) as answer:
             number = answer.readline().strip()
         if not number.isdigit():
-            sys.exit("[gtk-controls] refused: no private X display came up")
-        with tempfile.TemporaryDirectory(prefix="mavernix-gtk-controls-") as folder:
-            failures = run(Path(folder), f":{number}")
+            raise RuntimeError("no private X display came up")
+        yield f":{number}"
     finally:
         server.terminate()
         server.wait(timeout=5)
+
+
+def private_environment(root, name, output):
+    home = root / f"home-{name}"
+    runtime = home / "runtime"
+    runtime.mkdir(parents=True, mode=0o700)
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("WAYLAND", "GTK", "XDG_"))}
+    environment.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"), XDG_DATA_HOME=str(home / "data"),
+                       XDG_CACHE_HOME=str(home / "cache"), XDG_RUNTIME_DIR=str(runtime), PYTHONPATH=str(root),
+                       GDK_BACKEND="x11", GSK_RENDERER="cairo", GTK_A11Y="none",
+                       NO_AT_BRIDGE="1", PULSE_SERVER="unix:/nonexistent", KDE_DEBUG="1",
+                       GTK_THEME="DesktopTheme", XDG_DATA_DIRS=f"{output / 'share'}:/usr/share")
+    gtk_module = os.environ.get("GTK_MODULE")
+    if gtk_module:
+        environment["GTK3_MODULES"] = gtk_module
+        environment["MAVERNIX_GLOBAL_MENU"] = "0"
+    return environment
+
+
+def make_app_theme(root, name, write):
+    theme, output = root / f"{name}-theme", root / f"{name}-app-theme"
+    write(theme)
+    made = subprocess.run([sys.executable, str(SESSION_SOURCE_DIR / "make_app_theme.py"), str(theme), str(output)],
+                          env=private_environment(root, f"{name}-maker", output), capture_output=True, text=True,
+                          timeout=60)
+    if made.returncode != 0:
+        raise RuntimeError(f"{name} make_app_theme exit={made.returncode} {made.stderr.strip()[-400:]}")
+    return output
+
+
+def run_controls(root, output, version, scale):
+    where = f"gtk={version} scale={scale}"
+    folder = root / f"gtk{version}-{scale}x"
+    folder.mkdir()
+    environment = private_environment(root, folder.name, output)
+    with private_display() as display:
+        drawn = subprocess.run([sys.executable, __file__, "--render", version, str(scale), str(folder)],
+                               env={**environment, "DISPLAY": display, "GDK_SCALE": str(scale)}, capture_output=True,
+                               text=True, timeout=60)
+    errors = drawn.stderr.count("Theme parsing error")
+    # a negative margin the theme leaves on a node makes gtk 4 warn on every layout
+    sizes = drawn.stderr.count("sizes must be >= 0")
+    if drawn.returncode != 0 or errors or sizes:
+        return [f"{where} render exit={drawn.returncode} parse_errors={errors} size_warnings={sizes}"
+                f" {drawn.stderr[-400:]}"]
+    failures = []
+    for name, check in (("button", check_button), ("progress", check_progress), ("slider", check_slider),
+                        ("check", check_box)):
+        image = Image.open(folder / f"{name}.png").convert("RGBA")
+        found = check(image, scale)
+        # stock dims a label in an inactive window, which is text and not the picture
+        box = colour_box(image, BOX) if name == "check" else None
+        for state in ("hover", "backdrop"):
+            if (name, state) != ("progress", "hover"):
+                other = Image.open(folder / f"{name}-{state}.png").convert("RGBA")
+                found += check_same(image, other, state, box)
+        failures += [f"{where} control={name} {line}" for line in found]
+        print(f"[gtk-controls] {where} control={name} result={'fail' if found else 'pass'}", flush=True)
+    return failures
+
+
+def run_states(root, output, version):
+    """The states the theme draws on its own: selection, focus, inactive window, motion."""
+    where = f"gtk={version} states"
+    folder = root / f"states-gtk{version}"
+    folder.mkdir()
+    environment = private_environment(root, folder.name, output)
+    with private_display() as display:
+        drawn = subprocess.run([sys.executable, __file__, "--states", version, str(folder)],
+                               env={**environment, "DISPLAY": display, "XDG_CONFIG_DIRS": str(output / "xdg")},
+                               capture_output=True, text=True, timeout=90)
+    errors = drawn.stderr.count("Theme parsing error")
+    if drawn.returncode != 0 or errors:
+        return [f"{where} render exit={drawn.returncode} parse_errors={errors} {drawn.stderr[-400:]}"]
+    found = check_states(folder)
+    print(f"[gtk-controls] {where} result={'fail' if found else 'pass'}", flush=True)
+    return [f"{where} {line}" for line in found]
+
+
+def run(root):
+    paths = (SESSION_SOURCE_DIR / "paths.py.in").read_text().replace("@DATA_DIR@", str(root / "data"))
+    (root / "paths.py").write_text(paths.replace("@LIBRARY_DIR@", "/nowhere").replace("@QT_PLUGIN_DIR@", "/nowhere"))
+    # each draws on a display of its own, so one's pointer and focus never reach another
+    with ThreadPoolExecutor() as pool:
+        controls = pool.submit(make_app_theme, root, "controls", write_theme)
+        states = pool.submit(make_app_theme, root, "states", write_states_theme)
+        jobs = [pool.submit(run_states, root, states.result(), version) for version in ("3", "4")]
+        jobs += [pool.submit(run_controls, root, controls.result(), version, scale)
+                 for version in ("3", "4") for scale in (1, 2)]
+        return [line for job in jobs for line in job.result()]
+
+
+def main():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    with tempfile.TemporaryDirectory(prefix="mavernix-gtk-controls-") as folder:
+        try:
+            failures = run(Path(folder))
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            failures = [f"{type(error).__name__} {error}"]
     for line in failures:
         print(f"[gtk-controls] FAIL {line}", flush=True)
     print(f"[gtk-controls] result={'fail' if failures else 'pass'} failures={len(failures)}", flush=True)
