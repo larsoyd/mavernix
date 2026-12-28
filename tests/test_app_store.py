@@ -125,7 +125,8 @@ class AppStoreTestCase(unittest.TestCase):
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
         self.server.folder = str(self.site)
         self.requests = self.server.requests = []
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # stopping the server waits out one poll, half a second by default
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.address = f"http://127.0.0.1:{self.server.server_address[1]}"
 
         self.saved_environment = dict(os.environ)
