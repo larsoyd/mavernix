@@ -724,7 +724,9 @@ def check_states(folder):
     expect(stock_blue == 0, f"stock focus edge on joined button in an inactive window pixels={stock_blue} want=0")
     corner = shots["search"].getpixel((ax, ay))
     expect(near(corner, WINDOW, 6), f"joined button top left={corner} want window {WINDOW}, a rounded corner")
-    lit = shown("active", "push", DEFAULT) + shown("active", "push", DEFAULT_PULSED)
+    # the capture lands anywhere in the pulse, which fades between the two blues
+    lit = sum(near(pixel[:2], DEFAULT[:2], 6) and DEFAULT_PULSED[2] - 6 <= pixel[2]
+              for pixel in part("active", "push").getdata())
     expect(lit > 100, f"default button pixels={lit} want>100")
     dim = shown("backdrop", "push", DEFAULT_ASLEEP)
     expect(dim > 100, f"default button in an inactive window pixels={dim} want>100")
