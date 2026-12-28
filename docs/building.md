@@ -19,6 +19,8 @@ cd packaging/arch
 makepkg -si
 ```
 
+Both build upstream's releases. The `larsoyd` branch has [a package of its own](../.github/README.md#building-this-branch).
+
 ## On Fedora
 
 Fedora 44 and 45 have an older Wayfire and Quickshell than Mavernix needs, so `packaging/fedora` builds those too, as packages, along with Mavernix; [its README](../packaging/fedora/README.md) says how. There's no repository to install them from yet.
@@ -43,23 +45,25 @@ Fedora 44 and 45 have an older Wayfire and Quickshell than Mavernix needs, so `p
 | foot (optional) | | `foot` | the terminal that the dock and Super+Enter open. Prefer another terminal? Name it in the config instead. |
 | A colour emoji font (optional) | | `noto-fonts-emoji` | the pictures in the emoji menu |
 | 7-Zip, cpio, bzip2 and lbzip2, libicns, FFmpeg, Poppler, bubblewrap | | `7zip` `cpio` `bzip2` `lbzip2` `libicns` `ffmpeg` `poppler` `bubblewrap` | the Theme Installer: reading the installer, converting icons, sounds and drawings, and its sandbox |
-| libdbusmenu-glib | 18.10.20180917 | `libdbusmenu-glib` | handing REAPER's and Wine programs' menus to the menu bar |
+| libdbusmenu, for GLib and GTK 3 | 18.10.20180917 | `libdbusmenu-glib` `libdbusmenu-gtk3` | handing the menus of REAPER, Wine and GTK 3 programs to the menu bar |
+| pefile | | `python-pefile` | the icon of a Windows program on its desktop shortcut |
+| xsettingsd | | `xsettingsd` | handing the theme to X11 programs |
 | MinGW-w64 GCC | 16.2.0 | `mingw-w64-gcc` | building the small Windows part that reads a Wine program's menu bar from inside Wine |
 | ddcutil headers | 3.0.2 (2.1 is the oldest that can work) | `ddcutil` | building the brightness slider for external monitors. Settings loads the library only if it is installed. |
 | GTK 4 | 4.24.2 | `gtk4` | building the part that draws the labels of GTK 4 header bar buttons. Only GTK 4 programs load it. |
-| Meson, Ninja, a C++17 compiler, GLM, Vulkan headers, Qt Shader Tools, Wayland protocols | Meson 1.12.1, Qt 6.12.0, 1.50 | `base-devel` `meson` `ninja` `glm` `vulkan-headers` `qt6-shadertools` `wayland-protocols` | building (Wayfire's own headers need GLM and the Vulkan headers, the dock's shader is compiled with `qsb`, and the GTK module asks a screen for its real scale) |
+| Meson, Ninja, CMake, a C++17 compiler, GLM, Vulkan headers, Qt Shader Tools, Wayland protocols | Meson 1.12.1, Qt 6.12.0, 1.50 | `base-devel` `meson` `ninja` `cmake` `glm` `vulkan-headers` `qt6-shadertools` `wayland-protocols` | building (Wayfire's own headers need GLM and the Vulkan headers, the dock's shader is compiled with `qsb`, and the GTK module asks a screen for its real scale) |
 
 On Arch, you can grab all of it at once:
 
 ```sh
 # to build
-sudo pacman -S --needed base-devel meson ninja wayfire glm vulkan-headers qt6-shadertools tomlplusplus \
+sudo pacman -S --needed base-devel meson ninja cmake wayfire glm vulkan-headers qt6-shadertools tomlplusplus \
     qt6-base qt6-declarative qt6-multimedia qt6-wayland librsvg glib2 kguiaddons kio \
-    libdbusmenu-glib mingw-w64-gcc ddcutil wayland-protocols gtk4
+    libdbusmenu-glib libdbusmenu-gtk3 mingw-w64-gcc ddcutil wayland-protocols gtk4
 
 # to run
-sudo pacman -S --needed quickshell python python-pillow qt6-svg kvantum qt6ct \
-    pipewire wireplumber gsettings-desktop-schemas gvfs \
+sudo pacman -S --needed quickshell python python-pillow python-pefile qt6-svg kvantum qt6ct \
+    pipewire wireplumber gsettings-desktop-schemas gvfs xsettingsd \
     adwaita-icon-theme adwaita-icon-theme-legacy adwaita-cursors ttf-dejavu \
     7zip cpio bzip2 lbzip2 libicns ffmpeg poppler bubblewrap
 ```
@@ -86,6 +90,8 @@ sudo meson install -C build
 ```
 
 The tests run Windows programs in a throwaway Wine prefix on a private X server, so `meson test` also needs `wine`, `xorg-server-xvfb` and `xorg-xwininfo`. The GTK label test draws into pictures of its own, which needs `python-cairo` beside `python-gobject`.
+
+The suite is written for a machine that runs the `larsoyd` branch every day. On Arch's own packages some tests fail for lack of a patched `wayfire` or `kvantum`, a font such as Helvetica or Lucida Grande, or `wordcraft-cli`. The build is fine without them.
 
 By default this installs into `/usr/local`. Use `meson setup build --prefix=/usr` if you want `/usr` instead.
 

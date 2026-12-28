@@ -1,0 +1,68 @@
+# Maintainer: larsoyd <okstudios96@gmail.com>
+# builds the newest commit of the larsoyd branch, the PKGBUILD in arch builds a release
+
+pkgname=mavernix-larsoyd-git
+pkgver=0.8.2.r350.g35b8df61
+pkgrel=1
+pkgdesc='A lightweight Wayland desktop session with a classic look, larsoyd branch'
+arch=('x86_64')
+url='https://github.com/larsoyd/mavernix'
+license=('GPL-3.0-or-later' 'MIT')
+depends=(
+  'wayfire>=0.11.0' 'wayfire<0.12'
+  'quickshell'
+  'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'qt6-svg' 'qt6-imageformats'
+  'librsvg' 'glib2' 'tomlplusplus' 'libxcb' 'libdbusmenu-gtk3' 'libdbusmenu-glib'
+  'kguiaddons' 'kio' 'kwindowsystem'
+  'python' 'python-pillow' 'python-pefile'
+  'kvantum' 'qt6ct'
+  'gsettings-desktop-schemas'
+  'xsettingsd' 'xorg-xwayland' 'xorg-xrandr'
+  'gvfs'
+  'adwaita-icon-theme' 'adwaita-icon-theme-legacy' 'adwaita-cursors' 'ttf-dejavu'
+  '7zip' 'cpio' 'bzip2' 'lbzip2' 'libicns' 'ffmpeg' 'poppler' 'bubblewrap'
+)
+makedepends=('git' 'meson' 'ninja' 'cmake' 'glm' 'vulkan-headers' 'wayland-protocols' 'gtk4'
+             'qt6-shadertools' 'mingw-w64-gcc' 'ddcutil')
+optdepends=(
+  'foot: the terminal the dock and Super+Enter open'
+  "pipewire: sound, and the panel's volume item"
+  'wireplumber: sound'
+  "networkmanager: the panel's network item"
+  "bluez: the panel's Bluetooth item"
+  "upower: the panel's battery item"
+  'grim: pictures of the screen'
+  'slurp: pictures of a part of the screen'
+  'wl-clipboard: pictures of the screen into the clipboard'
+  'libheif: the Mojave wallpapers, on an installer that has them only as HEIC pictures'
+  'ddcutil: external monitor brightness in Displays'
+  'noto-fonts-emoji: the pictures in the emoji menu'
+  'kio-extras: previews of documents and films on the desktop'
+  'network-manager-applet: asking for a network password NetworkManager needs again, and networks that sign in with a user name or a certificate'
+  'dex: starting the programs in ~/.config/autostart'
+  "hwdata: the graphics card's name in About This Computer"
+  'xdg-desktop-portal-gtk: desktop settings and fallback file choosers'
+  'xdg-desktop-portal-kde: Dolphin-style file choosers'
+  'xdg-desktop-portal-wlr: screen sharing'
+  'qqc2-desktop-style: KDE programs built on Kirigami, such as System Monitor'
+)
+provides=("mavernix=${pkgver%%.r*}")
+conflicts=('mavernix')
+source=('git+https://github.com/larsoyd/mavernix.git#branch=larsoyd')
+sha256sums=('SKIP')
+
+pkgver() {
+  git -C mavernix describe --long --tags --match 'v[0-9]*' | sed 's/^v//;s/-\([0-9]*\)-g/.r\1.g/'
+}
+
+build() {
+  arch-meson mavernix build
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+
+  install -Dm644 mavernix/src/compositor/decoration/LICENSE-wayfire \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE-wayfire"
+}

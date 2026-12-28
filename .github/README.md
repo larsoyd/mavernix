@@ -9,7 +9,21 @@ This is the `larsoyd` branch of a fork of [Mavernix](https://github.com/Mavernix
 
 For what Mavernix is, how to install it and how to use it, read the [project README on main](https://github.com/larsoyd/mavernix/blob/main/README.md). This page only covers how this branch differs.
 
-To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.md). The release changes live in [CHANGELOG.md](../CHANGELOG.md).
+The release changes live in [CHANGELOG.md](../CHANGELOG.md).
+
+## Building this branch
+
+On Arch Linux, the branch has a package that fetches its newest commit and takes the place of `mavernix`:
+
+```sh
+git clone https://github.com/larsoyd/mavernix.git
+cd mavernix/packaging/arch-larsoyd
+makepkg -si
+```
+
+It builds and runs on Arch's own packages. The changes below that name a patched build need a package from [mavernix-packages](https://github.com/larsoyd/mavernix-packages), which says what each one adds. Take its `wlroots0.20` and `wayfire` on a display scaled below 1, where Arch's Wayfire can crash, and install them before you build this package. After every Wayfire update, build it again.
+
+To build by hand or run the tests, follow [docs/building.md](../docs/building.md).
 
 ## Changes on this branch
 
@@ -92,7 +106,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 - Qt and KDE programs use the theme's fonts, icons, tooltips, scroll bars, tool bar buttons and file dialogs. Their Open and Save dialogs are drawn with the same controls as Dolphin, dialogs stand on the window's own colour, and push buttons carry words alone. KDE programs built on Qt Quick take the theme's colours and controls too, even when Plasma left another style behind. Their menus, menu bars and tooltips follow with the patched qqc2-desktop-style build.
 - Menus and tool bars in KDE programs show glyphs in the style of Mavericks' tool bar icons instead of Breeze's: Mavericks' own trash, info, share, tag, archive, selection, zoom and rotate glyphs, Finder's Applications glyph for Open With, and drawn ones in the same style for cut, duplicate, open, save, new window, quit, help and swap.
 - Firefox, Thunderbird, GIMP and Steam draw the theme's window buttons. For Steam this is opt in.
-- The Craft apps take the desktop theme's colours. In Sea Lion, FilmCraft and EffectCraft look like iMovie, WordCraft and DesignCraft like Pages, GridCraft like Numbers, and PhotoCraft and VectorCraft like Preview. EffectCraft, GridCraft, VectorCraft and WordCraft need the patched builds.
+- The Craft apps take the desktop theme's colours. In Sea Lion, FilmCraft and EffectCraft look like iMovie, WordCraft and DesignCraft like Pages, GridCraft like Numbers, and PhotoCraft and VectorCraft like Preview. EffectCraft, GridCraft, VectorCraft and WordCraft only do so in patched builds of my own, which are not in mavernix-packages.
 - GTK alerts and tabs are drawn as in Mavericks.
 - Controls in GTK and Qt programs follow Mavericks in every state. The default button pulses, progress bars move, and selections, buttons and boxes turn grey in a window behind. Fields being typed in get the blue focus ring, round on round search fields, and a field joined to a button stands a little apart from it so the ring shows whole. Filter buttons get a funnel drawn in the style of Mavericks' tool bar icons. Steppers, combo boxes, scroll bars, column titles, tree triangles, segmented buttons, tick marks, group boxes and the busy spinner use Mavericks' pictures. On Qt this needs the patched Kvantum build.
 - Qt, GTK 3, GTK 4 and libadwaita push buttons, dialog buttons, pop-up buttons and switches follow Mavericks: 22 px buttons and pop-ups with regular weight text, no text drop shadows, focus dashes or extra width on default buttons, and bevelled round Aqua switches. GTK 3, GTK 4 and libadwaita header bars draw 23 px tool bar buttons inside a 36 px bar, joining linked button groups with a divider. Libadwaita keeps its own card and preferences layout under the desktop theme; this needs the patched libadwaita build.
@@ -112,7 +126,7 @@ To build it, check out `larsoyd` and follow [docs/building.md](../docs/building.
 
 - REAPER opens and saves through the desktop's file dialog, with its own options kept underneath.
 - LibreOffice starts as a KDE program, so it uses KDE's file dialog. There is a config switch for this.
-- Links and files from xdg-open open as their own service, so the program that asked never waits on the one it opened.
+- Links and files from xdg-open open as their own service, so the program that asked never waits on the one it opened. This needs the patched xdg-utils build.
 - Dolphin and other KDE programs open the desktop's own terminal.
 - Open With in KDE programs lists every installed program, as one list like Finder's Applications folder, with games and utilities in their own folders.
 - A screenshot program can take the pointer out of its grab for a few seconds.
