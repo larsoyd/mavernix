@@ -838,7 +838,7 @@ test('reaper-menu-plugin', python,
     depends: fake_swell, timeout: 45)
 test('reaper-menu-wayland', python,
     args: [files('test_reaper_menu_wayland.py'), reaper_plugin_host, meson.current_build_dir(), reaper_menu_plugin],
-    depends: fake_swell, timeout: 100, is_parallel: false)
+    depends: fake_swell, timeout: 100)
 reaper_save_panel_test = executable('test-reaper-save-panel', 'test-reaper-save-panel.cpp',
     qt.compile_moc(sources: 'test-reaper-save-panel.cpp', dependencies: [qt_test, kio_widgets]),
     include_directories: include_directories('../src/reaper-files'), link_with: save_panel_library,
@@ -850,12 +850,14 @@ test('reaper-files-plugin', python,
 
 test('menu-session', python, args: files('test_menu_session.py'))
 test('gtk-global-menu', python, args: [files('test_gtk_global_menu.py'), gtk_menu_module],
-    depends: borderless_maximized_plugin, timeout: 65, is_parallel: false)
+    depends: borderless_maximized_plugin, timeout: 65)
 test('menu-routes', python, args: [files('test_gtk_global_menu.py'), gtk_menu_module, '--routes', menu_probe],
-    depends: menu_discovery_plugin, timeout: 65, is_parallel: false)
-test('decorations', python, args: [files('test_decorations.py'), gtk_menu_module,
-        meson.current_build_dir() / '../src/compositor/decoration'],
-    depends: themed_decoration_plugin, timeout: 130, is_parallel: false)
+    depends: menu_discovery_plugin, timeout: 65)
+foreach part : ['1', '2', '3']
+    test('decorations-' + part, python, args: [files('test_decorations.py'), gtk_menu_module,
+            meson.current_build_dir() / '../src/compositor/decoration'],
+        env: {'DECOR_PART': part + '/3'}, depends: themed_decoration_plugin, timeout: 130)
+endforeach
 frame_client_code = []
 xdg_decoration_xml = dependency('wayland-protocols').get_variable('pkgdatadir') / 'unstable/xdg-decoration/xdg-decoration-unstable-v1.xml'
 foreach xml : [[frame_protocol_xml, 'mavernix-frame-v1'], [xdg_decoration_xml, 'xdg-decoration-unstable-v1']]
@@ -868,20 +870,22 @@ frame_client = executable('frame-client', 'frame-client.c', frame_client_code, x
     dependencies: dependency('wayland-client'))
 test('frame-protocol', python, args: [files('test_frame_protocol.py'), frame_client,
         meson.current_build_dir() / '../src/compositor/decoration'],
-    depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
+    depends: themed_decoration_plugin, timeout: 75)
 test('bar-join', python, args: [files('test_bar_join.py'), frame_client,
         meson.current_build_dir() / '../src/compositor/decoration'],
-    depends: themed_decoration_plugin, timeout: 75, is_parallel: false)
+    depends: themed_decoration_plugin, timeout: 75)
 test('tab-bar', python, args: [files('test_tab_bar.py'), frame_client,
         meson.current_build_dir() / '../src/compositor/decoration'],
-    depends: themed_decoration_plugin, timeout: 40, is_parallel: false)
-test('gtk-server-frames', python, args: [files('test_gtk_server_frames.py'), gtk_menu_module,
-        meson.current_build_dir() / '../src/compositor/decoration'],
-    depends: themed_decoration_plugin, timeout: 110, is_parallel: false)
+    depends: themed_decoration_plugin, timeout: 40)
+foreach part : ['1', '2', '3']
+    test('gtk-server-frames-' + part, python, args: [files('test_gtk_server_frames.py'), gtk_menu_module,
+            meson.current_build_dir() / '../src/compositor/decoration'],
+        env: {'SSD_PART': part + '/3'}, depends: themed_decoration_plugin, timeout: 110)
+endforeach
 test('gtk-smooth-labels', python, args: [files('test_gtk_smooth_labels.py'), gtk_menu_module],
-    timeout: 110, is_parallel: false)
+    timeout: 110)
 test('gtk4-smooth-labels', python, args: [files('test_gtk4_smooth_labels.py'), gtk4_label_module],
-    timeout: 120, is_parallel: false)
+    timeout: 120)
 
 wine_menu_apps = []
 foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']]

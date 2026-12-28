@@ -153,7 +153,9 @@ def session():
     (entries / "decor-keep-entry.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Keep\nExec=true\nX-Mavernix-ClientDecorations=keep\n")
     only = os.environ.get("DECOR_CASES", "").split()
-    rows = [row for row in EXPECTED if not only or row[0] in only]
+    # every parts-th case, so the parts together are all of them
+    part, parts = map(int, os.environ.get("DECOR_PART", "1/1").split("/"))
+    rows = [row for row in EXPECTED[part - 1::parts] if not only or row[0] in only]
     failures = []
     try:
         with wayfire(ini, failures) as compositor:
@@ -163,7 +165,8 @@ def session():
                 failures += run_case(compositor, os.environ["XDG_RUNTIME_DIR"], *row)
     except (AssertionError, OSError, RuntimeError) as error:
         failures.append(f"{type(error).__name__}: {error}")
-    print(f"[decor] result cases={len(rows)} failures={len(failures)}", flush=True)
+    print(f"[decor] result part={part}/{parts} cases={len(rows)} of={len(EXPECTED)} failures={len(failures)}",
+          flush=True)
     for line in failures:
         print(f"[decor] failure {line}", flush=True)
     sys.exit(1 if failures else 0)

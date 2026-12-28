@@ -284,11 +284,15 @@ def session():
     ini = ("[core]\nplugins = ipc ipc-rules stipc move themed-decoration\nxwayland = false\n"
            f"preferred_decoration_mode = server\n[themed-decoration]\ntheme = {theme}\n")
     only = os.environ.get("SSD_CASES", "").split()
-    runs = [(ini, (header_bar, dialog, hide_and_show, empty_bar, layout_lock, replaced_bar, late_refusal, popup,
-                   inner_bar)),
-            (ini.replace("preferred_decoration_mode = server", "preferred_decoration_mode = client"), (client_mode,))]
-    for config, scenarios in runs:
-        scenarios = [s for s in scenarios if not only or s.__name__ in only]
+    # every parts-th scenario, so the parts together are all of them
+    part, parts = map(int, os.environ.get("SSD_PART", "1/1").split("/"))
+    client_ini = ini.replace("preferred_decoration_mode = server", "preferred_decoration_mode = client")
+    every = [empty_bar, header_bar, dialog, hide_and_show, layout_lock, replaced_bar, late_refusal, popup, inner_bar,
+             client_mode]
+    chosen = [s for s in every[part - 1::parts] if not only or s.__name__ in only]
+    print(f"[ssd] part={part}/{parts} scenarios={','.join(s.__name__ for s in chosen)}", flush=True)
+    for config, scenarios in ((ini, [s for s in chosen if s is not client_mode]),
+                              (client_ini, [s for s in chosen if s is client_mode])):
         if not scenarios:
             continue
         try:
