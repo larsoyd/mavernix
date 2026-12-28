@@ -1,0 +1,164 @@
+-- What a user can count on, proved from the tables and formulas of the other files
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, max, min, refl, true,
+    ℕ, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.layout.specs.Gaps use end_with_gap, end_without_gap, larger_half, start_with_gap, start_without_gap
+from Rattle.layout.specs.Seams use all_fit, distance, fits, moved
+from Rattle.layout.specs.Snaps use
+    Move, Place, away, back, bottom_half, bottom_left, bottom_right, edges_of, floating, left_half, other, place_of,
+    right_half, stay, table, to, top_half, top_left, top_right, whole
+from Rattle.layout.types use
+    Down, Left, Right, STILL, Up, seams-Held as Held, snaps-Key as Key
+from native.List use get_elem?
+
+-- Gaps. A side comes back from its gap when it is on the border or more than a gap away from it,
+-- as the sides of every real tile are
+
+pub a_left_side_comes_back : (border side gap : ℕ)
+    → (side ≡ border) ⊎ (border + gap < side)
+    → start_without_gap border (start_with_gap border side gap) gap ≡ side
+a_left_side_comes_back border side gap at = grind (at)
+
+pub a_right_side_comes_back : (border side gap : ℕ)
+    → 2 * gap ≤ side → (side ≡ border) ⊎ (side + gap < border)
+    → end_without_gap border (end_with_gap border side gap) gap ≡ side
+a_right_side_comes_back border side gap room at = grind (room, at)
+
+pub neighbours_end_one_gap_apart : (first last side gap : ℕ)
+    → side ≢ first → side ≢ last → gap ≤ side
+    → end_with_gap last side gap + gap ≡ start_with_gap first side gap
+neighbours_end_one_gap_apart first last side gap a b room = grind (a, b, room)
+
+-- Arrow keys
+
+mod _ (holds : Place → Bool) where
+  -- A finite check, and what it says of each place
+  abbrev pub everywhere : Bool
+  everywhere =
+      (holds floating && holds other && holds whole && holds left_half && holds right_half && holds top_half)
+      && (holds bottom_half && holds top_left && holds top_right && holds bottom_left && holds bottom_right)
+
+  pub at_each : everywhere ≡ true → (place : Place) → holds place ≡ true
+  at_each all floating = grind_qf
+  at_each all other = grind_qf
+  at_each all whole = grind_qf
+  at_each all left_half = grind_qf
+  at_each all right_half = grind_qf
+  at_each all top_half = grind_qf
+  at_each all bottom_half = grind_qf
+  at_each all top_left = grind_qf
+  at_each all top_right = grind_qf
+  at_each all bottom_left = grind_qf
+  at_each all bottom_right = grind_qf
+
+abbrev pub number : Place → ℕ
+number floating = 0
+number other = 1
+number whole = 2
+number left_half = 3
+number right_half = 4
+number top_half = 5
+number bottom_half = 6
+number top_left = 7
+number top_right = 8
+number bottom_left = 9
+number bottom_right = 10
+
+abbrev pub same : Place → Place → Bool
+same a b = eqb (number a) (number b)
+
+-- A half, a quarter or the whole screen
+abbrev pub tile : Place → Bool
+tile place = ltb 1 (number place)
+
+-- A key that tiles leads to a tile, and the next key finds the window in it
+abbrev pub lands_well : Move → Bool
+lands_well (to place) = tile place && same (place_of (edges_of place)) place
+lands_well stay = true
+lands_well back = true
+lands_well away = true
+
+pub every_key_lands_well : (key : Key) (place : Place) → lands_well (table key place) ≡ true
+every_key_lands_well Left = at_each (λ place. lands_well (table Left place)) refl
+every_key_lands_well Right = at_each (λ place. lands_well (table Right place)) refl
+every_key_lands_well Up = at_each (λ place. lands_well (table Up place)) refl
+every_key_lands_well Down = at_each (λ place. lands_well (table Down place)) refl
+
+-- Down leads out of every tile, back to the window's own size, in at most three presses
+abbrev pub gets_out : ℕ → Move → Bool
+gets_out _ back = true
+gets_out (suc presses) (to place) = gets_out presses (table Down place)
+gets_out zero (to place) = false
+gets_out _ stay = false
+gets_out _ away = false
+
+pub down_gets_out : (place : Place) → tile place ≡ true → gets_out 2 (table Down place) ≡ true
+down_gets_out place is_tile =
+    let all = at_each (λ place. cond (tile place) (gets_out 2 (table Down place)) true) refl place in
+    grind_qf (all, is_tile)
+
+abbrev pub after : Place → Move → Place
+after place (to next) = next
+after place stay = place
+after place back = floating
+after place away = floating
+
+abbrev pub follow : Place → List Key → Place
+follow place [] = place
+follow place (key ∷ rest) = follow (after place (table key place)) rest
+
+abbrev pub way_to : Place → List Key
+way_to whole = [ Up ]
+way_to left_half = [ Left ]
+way_to right_half = [ Right ]
+way_to top_left = [ Left, Up ]
+way_to top_right = [ Right, Up ]
+way_to bottom_left = [ Left, Down ]
+way_to bottom_right = [ Right, Down ]
+way_to _ = []
+
+-- The arrow keys reach the whole screen, both side halves and all four quarters from a floating window
+abbrev pub reachable : Place → Bool
+reachable top_half = false
+reachable bottom_half = false
+reachable place = tile place
+
+pub keys_reach : (place : Place) → reachable place ≡ true → same (follow floating (way_to place)) place ≡ true
+keys_reach place is_tile =
+    let all = at_each (λ place. cond (reachable place) (same (follow floating (way_to place)) place) true) refl place in
+    grind_qf (all, is_tile)
+
+-- Seams
+
+-- What a move that fits leaves of one window
+pub record Good (floor first last : ℕ) (w : Held) (new : ℕ × ℕ) : Type 0 where
+  pub room : floor ≤ new.1
+  pub least : w.least ≤ new.1
+  pub most : 0 < w.most → new.1 ≤ w.most
+  pub inside_end : w.before ≡ true → new.0 + new.1 ≤ last
+  pub inside_start : w.before ≡ false → first ≤ new.0
+
+pub a_move_that_fits_is_good : (floor first last by : ℕ) (w : Held)
+    → fits floor first last by w ≡ true → Good floor first last w (moved w by)
+a_move_that_fits_is_good floor first last by w fit = record {
+  room = grind_qf;
+  least = grind_qf;
+  most = λ some. grind_qf;
+  inside_end = λ side. grind_qf;
+  inside_start = λ side. grind_qf;
+}
+
+pub every_window_fits : (floor first last by : ℕ) (windows : List Held) (i : ℕ) (w : Held)
+    → all_fit floor first last by windows ≡ true → get_elem? windows i ≡ Some w → fits floor first last by w ≡ true
+every_window_fits floor first last by [] i w all at = grind
+every_window_fits floor first last by (x ∷ rest) zero w all at = grind
+every_window_fits floor first last by (x ∷ rest) (suc i) w all at =
+    every_window_fits floor first last by rest i w grind_qf at
+
+-- Two windows on either side of the seam stay as far apart as they were, so no hole opens
+pub no_hole_opens : (floor first last by : ℕ) (a b : Held)
+    → a.before ≡ true → b.before ≡ false
+    → fits floor first last by a ≡ true → fits floor first last by b ≡ true
+    → (moved b by).0 + (a.start + a.length) ≡ b.start + ((moved a by).0 + (moved a by).1)
+no_hole_opens floor first last by a b ahead behind fit_a fit_b = grind_qf

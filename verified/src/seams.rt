@@ -1,0 +1,172 @@
+//! The line between tiled windows that moves when it is dragged, seen in one direction at a time.
+//! A window has a start and a length along the way the line moves, and lies across it
+
+use crate::STILL;
+
+ghost { from native.List use get_elem? };
+
+/// A window as the search for the windows on a seam sees it
+#[derive(Copy, Clone)]
+pub struct Tile {
+    pub start: u32,
+    pub length: u32,
+    pub across: u32,
+    pub breadth: u32,
+    ghost small: { start < 2 ^ 28 × length < 2 ^ 28 × across < 2 ^ 28 × breadth < 2 ^ 28 },
+}
+
+/// A window on the seam, with the sizes it can take. A greatest length of 0 is no limit
+#[derive(Copy, Clone)]
+pub struct Held {
+    pub before: bool,
+    pub start: u32,
+    pub length: u32,
+    pub least: u32,
+    pub most: u32,
+    ghost small: { start < 2 ^ 28 × length < 2 ^ 28 × least < 2 ^ 28 × most < 2 ^ 28 },
+}
+
+pub fn near(a: u32, b: u32, tolerance: u32) -> bool
+    ensures { result ≡ specs.near a b tolerance }
+{
+    if a < b { b - a <= tolerance } else { a - b <= tolerance }
+}
+
+fn on_seam(w: Tile, seam: u32, tolerance: u32) -> bool
+    ensures { result ≡ specs.on_seam seam tolerance w }
+{
+    near(w.start + w.length, seam, tolerance) | near(w.start, seam, tolerance)
+}
+
+pub fn overlap(a: Tile, b: Tile) -> bool
+    ensures { result ≡ specs.overlap a b }
+{
+    (a.across < b.across + b.breadth) & (b.across < a.across + a.breadth)
+}
+
+/// Whether a window lies beside one that is already taken
+fn touches(windows: &[Tile], taken: &[bool], w: Tile) -> bool
+    requires { length taken.now ≡ length windows.now }
+    ensures some {
+        result ≡ true → (i : ℕ) × (a : _) × get_elem? windows.now i ≡ Some a × get_elem? taken.now i ≡ Some true
+            × specs.overlap w a ≡ true
+    }
+    ensures none {
+        result ≡ false → (i : ℕ) (a : _) → get_elem? windows.now i ≡ Some a → get_elem? taken.now i ≡ Some true
+            → specs.overlap w a ≡ false
+    }
+{
+    let mut i = 0;
+    while i < windows.len() {
+        if taken[i] && overlap(w, windows[i]) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Takes each window on the seam that lies beside one already taken, and tells if there was any
+fn grow(windows: &[Tile], seam: u32, tolerance: u32, taken: &mut [bool]) -> bool
+    requires { length taken.old ≡ length windows.now }
+    ensures long { length taken.new ≡ length windows.now }
+    ensures kept { (i : ℕ) → get_elem? taken.old i ≡ Some true → get_elem? taken.new i ≡ Some true }
+    ensures joined {
+        (dragged : ℕ) → specs.AllJoined windows.now seam tolerance dragged taken.old
+            → specs.AllJoined windows.now seam tolerance dragged taken.new
+    }
+    ensures fewer { result ≡ true → specs.left taken.new < specs.left taken.old }
+    ensures done { result ≡ false → taken.new ≡ taken.old × specs.Closed windows.now seam tolerance taken.old }
+{
+    let mut grew = false;
+    let mut i = 0;
+    while i < windows.len() {
+        if !taken[i] && on_seam(windows[i], seam, tolerance) && touches(windows, taken, windows[i]) {
+            taken[i] = true;
+            grew = true;
+        }
+        i += 1;
+    }
+    grew
+}
+
+/// Marks the dragged window and all that move with it: those on the seam, joined side by side to it
+pub fn joined(windows: &[Tile], seam: u32, tolerance: u32, dragged: usize) -> Vec<bool>
+    requires { dragged < length windows.now }
+    ensures long { length result ≡ length windows.now }
+    ensures only { specs.AllJoined windows.now seam tolerance dragged result }
+    ensures every {
+        (i : ℕ) → specs.Joined windows.now seam tolerance dragged i → get_elem? result i ≡ Some true
+    }
+{
+    let mut taken = Vec::new();
+    'fill: for _ in windows {
+        taken.push(false);
+    }
+    taken[dragged] = true;
+    'more: while grow(windows, seam, tolerance, &mut taken) {}
+    taken
+}
+
+/// The moves that suit one window, from the first to the second
+fn room(w: Held, floor: u32, first: u32, last: u32) -> (u32, u32)
+    requires { floor < 2 ^ 28 × first < 2 ^ 28 × last < 2 ^ 29 }
+    ensures { (move : ℕ) → move < 2 ^ 32 → leb result.0 move && leb move result.1 ≡ specs.fits floor first last move w }
+{
+    let least = if w.least < floor { floor } else { w.least };
+    if w.before {
+        let edge = STILL + last - (w.start + w.length);
+        let grown = if w.most == 0 { u32::MAX } else { STILL + w.most - w.length };
+        (STILL + least - w.length, if edge < grown { edge } else { grown })
+    } else {
+        let edge = STILL + first - w.start;
+        let grown = if w.most == 0 { 0 } else { STILL + w.length - w.most };
+        (if edge < grown { grown } else { edge }, STILL + w.length - least)
+    }
+}
+
+/// How far the seam may follow the pointer: the nearest move that suits every window, or none
+pub fn limit(windows: &[Held], wanted: u32, floor: u32, first: u32, last: u32) -> u32
+    requires { floor < 2 ^ 28 × first < 2 ^ 28 × last < 2 ^ 29 }
+    ensures suits {
+        (move : ℕ) → move < 2 ^ 32 → specs.all_fit floor first last move windows.now ≡ true
+            → specs.all_fit floor first last result windows.now ≡ true
+    }
+    ensures nearest {
+        (move : ℕ) → move < 2 ^ 32 → specs.all_fit floor first last move windows.now ≡ true
+            → specs.distance wanted result ≤ specs.distance wanted move
+    }
+    ensures stuck {
+        ((move : ℕ) → move < 2 ^ 32 → specs.all_fit floor first last move windows.now ≡ false)
+            → result ≡ types.STILL
+    }
+{
+    let mut lowest = 0;
+    let mut highest = u32::MAX;
+    for &w in windows {
+        let (low, high) = room(w, floor, first, last);
+        if lowest < low {
+            lowest = low;
+        }
+        if high < highest {
+            highest = high;
+        }
+    }
+    if highest < lowest {
+        STILL
+    } else if wanted < lowest {
+        lowest
+    } else if highest < wanted {
+        highest
+    } else {
+        wanted
+    }
+}
+
+/// Where a window on the seam starts and how long it is after a move
+pub fn moved(w: Held, by: u32) -> (u32, u32)
+    requires { specs.CanMove w by }
+    ensures { result ≡ specs.moved w by }
+{
+    if w.before { (w.start, w.length + by - STILL) } else { (w.start + by - STILL, w.length + STILL - by) }
+}

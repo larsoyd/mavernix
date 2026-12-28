@@ -1,0 +1,33 @@
+//! The room between tiled windows, one side of a window at a time
+
+/// Moves a left or top side in, by the whole gap on the border and by the larger half elsewhere
+pub fn start_with_gap(border: u32, side: u32, gap: u32) -> u32
+    requires { side + gap < 2 ^ 32 }
+    ensures { result ≡ specs.start_with_gap border side gap }
+{
+    if side == border { side + gap } else { side + (gap - gap / 2) }
+}
+
+/// Moves a right or bottom side in, by the whole gap on the border and by the smaller half elsewhere
+pub fn end_with_gap(border: u32, side: u32, gap: u32) -> u32
+    requires { gap ≤ side }
+    ensures { result ≡ specs.end_with_gap border side gap }
+{
+    if side == border { side - gap } else { side - gap / 2 }
+}
+
+/// Finds the left or top side a gap was put on
+pub fn start_without_gap(border: u32, side: u32, gap: u32) -> u32
+    requires { gap * 2 < 2 ^ 32 }
+    ensures { result ≡ specs.start_without_gap border side gap }
+{
+    if side <= border || side - border <= gap + gap / 2 { border } else { side - (gap - gap / 2) }
+}
+
+/// Finds the right or bottom side a gap was put on
+pub fn end_without_gap(border: u32, side: u32, gap: u32) -> u32
+    requires { gap * 2 < 2 ^ 32 × side + gap < 2 ^ 32 }
+    ensures { result ≡ specs.end_without_gap border side gap }
+{
+    if border <= side || border - side <= gap + gap / 2 { border } else { side + gap / 2 }
+}

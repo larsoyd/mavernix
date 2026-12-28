@@ -1,0 +1,50 @@
+-- What taking one more window does to the list of taken ones
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], false, inl, inr, refl, true, ℕ, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set
+from Rattle.layout.specs use AllJoined, Closed, Joined, beside, itself, left
+from Rattle.layout.types use seams-Tile as Tile
+from native.List use get_elem?, replicate, set
+from std.Path use ap, subst, sym
+
+pub left_falls : (taken : List Bool) (i : ℕ) → get_elem? taken i ≡ Some false → left (set taken i true) < left taken
+left_falls [] i at = absurd (grind_qf (at))
+left_falls (x ∷ rest) zero at = grind_qf (at)
+left_falls (x ∷ rest) (suc i) at = omega (left_falls rest i at)
+
+pub stays_taken : (taken : List Bool) (i j : ℕ)
+    → get_elem? taken j ≡ Some true → get_elem? (set taken i true) j ≡ Some true
+stays_taken [] i j at = absurd (grind_qf (at))
+stays_taken (x ∷ rest) zero zero at = refl
+stays_taken (x ∷ rest) zero (suc j) at = at
+stays_taken (x ∷ rest) (suc i) zero at = at
+stays_taken (x ∷ rest) (suc i) (suc j) at = stays_taken rest i j at
+
+pub none_taken : (n j : ℕ) → get_elem? (replicate n false) j ≢ Some true
+unfolding replicate
+none_taken zero j at = grind_qf (at)
+none_taken (suc n) zero at = grind_qf (at)
+none_taken (suc n) (suc j) at = none_taken n j at
+
+pub one_more : (n : ℕ) → replicate n false ++ [ false ] ≡ replicate (suc n) false
+unfolding replicate
+one_more zero = refl
+one_more (suc n) = ap (λ rest. false ∷ rest) (one_more n)
+
+mod _ (windows : List Tile) (seam tolerance dragged : ℕ) where
+  pub stays_joined : (taken : List Bool) (i : ℕ)
+      → AllJoined windows seam tolerance dragged taken → Joined windows seam tolerance dragged i
+      → AllJoined windows seam tolerance dragged (set taken i true)
+  stays_joined taken i all new j at =
+      elim (at_set taken i j true at) [
+        | inl same ↦ subst (Joined windows seam tolerance dragged) (sym same.0) new
+        | inr was ↦ all j was.1
+      ]
+
+  -- Nothing joined to the dragged window is left out once no window can be added
+  pub closed_has_all : (taken : List Bool) → Closed windows seam tolerance taken → get_elem? taken dragged ≡ Some true
+      → (i : ℕ) → Joined windows seam tolerance dragged i → get_elem? taken i ≡ Some true
+  closed_has_all taken closed has i itself = has
+  closed_has_all taken closed has _ (beside i j a b way at_i at_j on over) =
+      closed i j a b (closed_has_all taken closed has i way) at_i at_j on over

@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "layout_replay",
+    o3 = True,
+    whole_program = True,
+    deps = [
+        "//:layout",
+        "@rattle//library/std",
+    ],
+)

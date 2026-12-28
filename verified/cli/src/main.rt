@@ -1,0 +1,167 @@
+//! Answers cases from standard input with the proved rules, both as little endian 32-bit words.
+//! A case is its kind, the number of words that follow, and those words. An answer is a count and its words
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use layout::{
+    Edges, Held, Key, Other, STILL, Step, Tile, end_with_gap, end_without_gap, fit_end, fit_start, joined, limit,
+    moved, near, press, start_with_gap, start_without_gap,
+};
+use std::io::{Read, Write};
+
+/// A length or a place, which the rules take below 2 to the 28th
+fn small(n: u32) -> u32
+    ensures { result < 2 ^ 28 }
+{
+    assert!(n < 268435456);
+    n
+}
+
+fn gaps(case: &[u32], out: &mut Vec<u32>) {
+    let (first, last, start, end) = (small(case[0]), small(case[1]), small(case[2]), small(case[3]));
+    let (gap, short) = (small(case[4]), small(case[5]));
+    assert!(gap <= end);
+    let (left, right) = (start_with_gap(first, start, gap), end_with_gap(last, end, gap));
+    assert!(short <= right);
+    out.push(left);
+    out.push(right);
+    out.push(start_without_gap(first, left, gap));
+    out.push(end_without_gap(last, right - short, gap));
+}
+
+fn key(case: &[u32], out: &mut Vec<u32>) {
+    let at = Edges { top: case[1] != 0, bottom: case[2] != 0, left: case[3] != 0, right: case[4] != 0 };
+    let pressed = match case[0] {
+        0 => Key::Left,
+        1 => Key::Right,
+        2 => Key::Up,
+        _ => Key::Down,
+    };
+    let none = Edges { top: false, bottom: false, left: false, right: false };
+    let (kind, to) = match press(pressed, at) {
+        Step::Nothing => (0, none),
+        Step::Tile(to) => (1, to),
+        Step::Restore => (2, none),
+        Step::Minimize => (3, none),
+    };
+    out.push(kind);
+    for edge in [to.top, to.bottom, to.left, to.right] {
+        out.push(edge as u32);
+    }
+}
+
+/// Marks each window 0, 1 for one that ends on the seam and moves its end, or 2 for one that moves its start
+fn seam(case: &[u32], out: &mut Vec<u32>) {
+    let (seam, tolerance, dragged) = (small(case[0]), case[1], case[2] as usize);
+    let mut windows = Vec::new();
+    for w in case[3..].chunks_exact(4) {
+        windows.push(Tile { start: small(w[0]), length: small(w[1]), across: small(w[2]), breadth: small(w[3]) });
+    }
+    assert!(dragged < windows.len());
+    let taken = joined(&windows, seam, tolerance, dragged);
+    for i in 0..windows.len() {
+        let ends = near(windows[i].start + windows[i].length, seam, tolerance);
+        out.push(if !taken[i] { 0 } else if ends { 1 } else { 2 });
+    }
+}
+
+fn drag(case: &[u32], out: &mut Vec<u32>) {
+    let (wanted, floor, first, last) = (case[0], small(case[1]), small(case[2]), small(case[3]));
+    let mut windows = Vec::new();
+    for w in case[4..].chunks_exact(5) {
+        windows.push(Held {
+            before: w[0] != 0,
+            start: small(w[1]),
+            length: small(w[2]),
+            least: small(w[3]),
+            most: small(w[4]),
+        });
+    }
+    let by = limit(&windows, wanted, floor, first, last);
+    out.push(by);
+    for &w in &windows {
+        assert!(by < 2147483648);
+        if w.before {
+            assert!(STILL <= w.length + by);
+        } else {
+            assert!(by <= STILL + w.length && STILL <= w.start + by);
+        }
+        let (start, length) = moved(w, by);
+        out.push(start);
+        out.push(length);
+    }
+}
+
+/// Fits a new tile sideways and then up and down, each way against the border it is tiled to: 0 for the
+/// left or top one, 1 for the right or bottom one, 2 for both or neither
+fn fit(case: &[u32], out: &mut Vec<u32>) {
+    let (mut x, mut y) = (small(case[2]), small(case[3]));
+    let (mut right, mut bottom) = (small(case[4]), small(case[5]));
+    let floor = small(case[6]);
+    let (mut beside, mut above) = (Vec::new(), Vec::new());
+    for o in case[7..].chunks_exact(6) {
+        let (left, top, width, height) = (small(o[2]), small(o[3]), small(o[4]), small(o[5]));
+        beside.push(Other { facing: o[0] != 0, start: left, length: width, across: top, breadth: height });
+        above.push(Other { facing: o[1] != 0, start: top, length: height, across: left, breadth: width });
+    }
+    assert!(x <= right && y <= bottom);
+    if case[0] == 0 {
+        right = small(fit_end(&beside, x, right, y, bottom - y, floor));
+    } else if case[0] == 1 {
+        x = small(fit_start(&beside, x, right, y, bottom - y, floor));
+    }
+    assert!(x <= right);
+    if case[1] == 0 {
+        bottom = small(fit_end(&above, y, bottom, x, right - x, floor));
+    } else if case[1] == 1 {
+        y = small(fit_start(&above, y, bottom, x, right - x, floor));
+    }
+    for side in [x, y, right, bottom] {
+        out.push(side);
+    }
+}
+
+fn answer(words: &[u32]) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        let case = &words[at + 2..at + 2 + words[at + 1] as usize];
+        let head = out.len();
+        out.push(0);
+        match words[at] {
+            1 => gaps(case, &mut out),
+            2 => key(case, &mut out),
+            3 => seam(case, &mut out),
+            4 => drag(case, &mut out),
+            5 => fit(case, &mut out),
+            kind => panic!("[layout] refused: reason=unknown_kind kind={} at={}", kind, at),
+        }
+        out[head] = (out.len() - head - 1) as u32;
+        at += 2 + case.len();
+    }
+    out
+}
+
+fn main() -> u8 {
+    let mut bytes = Vec::new();
+    if std::io::stdin().read_to_end(&mut bytes).is_err() || bytes.len() % 4 != 0 {
+        eprintln!("[layout] refused: reason=unreadable_input bytes={}", bytes.len());
+        return 2;
+    }
+    let mut words = Vec::new();
+    for b in bytes.chunks_exact(4) {
+        words.push(u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    }
+    let mut told = Vec::new();
+    for word in answer(&words) {
+        for b in word.to_le_bytes() {
+            told.push(b);
+        }
+    }
+    if std::io::stdout().write_all(&told).is_err() {
+        eprintln!("[layout] failed: reason=unwritable_output");
+        return 1;
+    }
+    0
+}

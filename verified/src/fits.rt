@@ -1,0 +1,55 @@
+//! A new tile grows or shrinks to meet the tiles across from it
+
+/// A tile of the same work area. It faces the new one when it is tiled to the opposite border
+#[derive(Copy, Clone)]
+pub struct Other {
+    pub facing: bool,
+    pub start: u32,
+    pub length: u32,
+    pub across: u32,
+    pub breadth: u32,
+    ghost small: { start < 2 ^ 28 × length < 2 ^ 28 × across < 2 ^ 28 × breadth < 2 ^ 28 },
+}
+
+fn meets(o: Other, across: u32, breadth: u32) -> bool
+    requires { across + breadth < 2 ^ 32 }
+    ensures { result ≡ specs.meets across breadth o }
+{
+    o.facing & (across < o.across + o.breadth) & (o.across < across + breadth)
+}
+
+/// The new end of a tile that keeps its start
+pub fn fit_end(others: &[Other], start: u32, end: u32, across: u32, breadth: u32, floor: u32) -> u32
+    requires { across + breadth < 2 ^ 32 × start + floor < 2 ^ 32 }
+    ensures { result ≡ specs.fit_end others.now start end across breadth floor }
+{
+    let mut meet = end;
+    let mut found = false;
+    for &o in others {
+        if meets(o, across, breadth) {
+            if !found | (o.start < meet) {
+                meet = o.start;
+            }
+            found = true;
+        }
+    }
+    if start + floor <= meet { meet } else { end }
+}
+
+/// The new start of a tile that keeps its end
+pub fn fit_start(others: &[Other], start: u32, end: u32, across: u32, breadth: u32, floor: u32) -> u32
+    requires { across + breadth < 2 ^ 32 × start < 2 ^ 29 × floor < 2 ^ 28 }
+    ensures { result ≡ specs.fit_start others.now start end across breadth floor }
+{
+    let mut meet = start;
+    let mut found = false;
+    for &o in others {
+        if meets(o, across, breadth) {
+            if !found | (meet < o.start + o.length) {
+                meet = o.start + o.length;
+            }
+            found = true;
+        }
+    }
+    if meet + floor <= end { meet } else { start }
+}

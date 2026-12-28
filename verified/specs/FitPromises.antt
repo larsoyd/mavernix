@@ -1,0 +1,174 @@
+-- A new tile meets the nearest tile that faces it, covers none of them and keeps the least size
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, max, min, refl, true,
+    ℕ, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.layout.specs.Fits use end_at, first_start, fit_end, fit_start, last_end, later, meets, sooner, start_at
+from Rattle.layout.types use fits-Other as Other
+from native.List use get_elem?
+from std.Path use subst
+
+-- What holds of the first tile and of each later one holds of all
+pub of_all : (P : Other → Type 0) (x : Other) (rest : List Other)
+    → P x → ((i : ℕ) (o : Other) → get_elem? rest i ≡ Some o → P o)
+    → (i : ℕ) (o : Other) → get_elem? (x ∷ rest) i ≡ Some o → P o
+of_all P x rest one each zero o at = subst P (grind_qf (at)) one
+of_all P x rest one each (suc i) o at = each i o at
+
+pub keep_low : (b : Bool) (n meet : ℕ) (so_far : Option ℕ)
+    → ((m : ℕ) → cond b (sooner n so_far) so_far ≡ Some m → meet ≤ m)
+    → ((m : ℕ) → so_far ≡ Some m → meet ≤ m) × (b ≡ true → meet ≤ n)
+keep_low false n meet so_far each = (each, λ e. absurd (grind_qf (e)))
+keep_low true n meet None each = ((λ m e. absurd (grind_qf (e))), λ e. each n refl)
+keep_low true n meet (Some k) each =
+    ((λ m e. grind_qf (each (min k n) refl, e)), λ e. grind_qf (each (min k n) refl))
+
+pub put_low : (b : Bool) (n bound : ℕ) (so_far : Option ℕ)
+    → ((m : ℕ) → so_far ≡ Some m → bound ≤ m) → (b ≡ true → bound ≤ n)
+    → (m : ℕ) → cond b (sooner n so_far) so_far ≡ Some m → bound ≤ m
+put_low false n bound so_far each new m is = each m is
+put_low true n bound None each new m is = grind_qf (new refl, is)
+put_low true n bound (Some k) each new m is = grind_qf (each k refl, new refl, is)
+
+pub first_none : (b : Bool) (n : ℕ) (so_far : Option ℕ)
+    → cond b (sooner n so_far) so_far ≡ None → (so_far ≡ None) × (b ≡ false)
+first_none false n so_far is = (is, refl)
+first_none true n None is = absurd (grind_qf (is))
+first_none true n (Some k) is = absurd (grind_qf (is))
+
+pub first_is_low : (across breadth : ℕ) (so_far : Option ℕ) (others : List Other) (meet : ℕ)
+    → first_start across breadth so_far others ≡ Some meet
+    → ((m : ℕ) → so_far ≡ Some m → meet ≤ m)
+      × ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true → meet ≤ o.start)
+first_is_low across breadth so_far [] meet is = ((λ m old. grind_qf (is, old)), λ i o at fit. absurd (grind_qf (at)))
+first_is_low across breadth so_far (x ∷ rest) meet is =
+    let later_on = first_is_low across breadth
+      (cond (meets across breadth x) (sooner x.start so_far) so_far) rest meet is in
+    let now = keep_low (meets across breadth x) x.start meet so_far later_on.0 in
+    (now.0, of_all (λ y. meets across breadth y ≡ true → meet ≤ y.start) x rest now.1 later_on.1)
+
+pub first_is_one : (across breadth : ℕ) (so_far : Option ℕ) (others : List Other) (bound meet : ℕ)
+    → ((m : ℕ) → so_far ≡ Some m → bound ≤ m)
+    → ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true → bound ≤ o.start)
+    → first_start across breadth so_far others ≡ Some meet → bound ≤ meet
+first_is_one across breadth so_far [] bound meet old each is = old meet is
+first_is_one across breadth so_far (x ∷ rest) bound meet old each is =
+    first_is_one across breadth (cond (meets across breadth x) (sooner x.start so_far) so_far) rest bound meet
+      (put_low (meets across breadth x) x.start bound so_far old (each 0 x refl)) (λ i. each (suc i)) is
+
+pub first_is_none : (across breadth : ℕ) (so_far : Option ℕ) (others : List Other)
+    → first_start across breadth so_far others ≡ None
+    → (so_far ≡ None) × ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ false)
+first_is_none across breadth so_far [] is = (is, λ i o at. absurd (grind_qf (at)))
+first_is_none across breadth so_far (x ∷ rest) is =
+    let later_on = first_is_none across breadth
+      (cond (meets across breadth x) (sooner x.start so_far) so_far) rest is in
+    let now = first_none (meets across breadth x) x.start so_far later_on.0 in
+    (now.0, of_all (λ y. meets across breadth y ≡ false) x rest now.1 later_on.1)
+
+mod _ (others : List Other) (start end across breadth floor : ℕ) where
+  pub a_fitted_end_covers_none :
+      ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true → start + floor ≤ o.start)
+      → (i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true
+      → fit_end others start end across breadth floor ≤ o.start
+  a_fitted_end_covers_none room i o at fit = go (first_start across breadth None others) refl
+    where
+      go : (found : Option ℕ) → first_start across breadth None others ≡ found
+          → end_at start end floor found ≤ o.start
+      go None is = absurd (grind_qf ((first_is_none across breadth None others is).1 i o at, fit))
+      go (Some meet) is =
+          let low : meet ≤ o.start = (first_is_low across breadth None others meet is).1 i o at fit in
+          let high : start + floor ≤ meet =
+            first_is_one across breadth None others (start + floor) meet (λ m e. absurd (grind_qf (e))) room is in
+          grind_qf (low, high)
+
+  pub a_fitted_end_keeps_the_floor :
+      (fit_end others start end across breadth floor ≡ end)
+      ⊎ (start + floor ≤ fit_end others start end across breadth floor)
+  a_fitted_end_keeps_the_floor = go (first_start across breadth None others)
+    where
+      go : (found : Option ℕ) → (end_at start end floor found ≡ end) ⊎ (start + floor ≤ end_at start end floor found)
+      go None = inl refl
+      go (Some meet) = grind_qf
+
+-- The same from the other side
+
+pub keep_high : (b : Bool) (n meet : ℕ) (so_far : Option ℕ)
+    → ((m : ℕ) → cond b (later n so_far) so_far ≡ Some m → m ≤ meet)
+    → ((m : ℕ) → so_far ≡ Some m → m ≤ meet) × (b ≡ true → n ≤ meet)
+keep_high false n meet so_far each = (each, λ e. absurd (grind_qf (e)))
+keep_high true n meet None each = ((λ m e. absurd (grind_qf (e))), λ e. each n refl)
+keep_high true n meet (Some k) each =
+    ((λ m e. grind_qf (each (max k n) refl, e)), λ e. grind_qf (each (max k n) refl))
+
+pub put_high : (b : Bool) (n bound : ℕ) (so_far : Option ℕ)
+    → ((m : ℕ) → so_far ≡ Some m → m ≤ bound) → (b ≡ true → n ≤ bound)
+    → (m : ℕ) → cond b (later n so_far) so_far ≡ Some m → m ≤ bound
+put_high false n bound so_far each new m is = each m is
+put_high true n bound None each new m is = grind_qf (new refl, is)
+put_high true n bound (Some k) each new m is = grind_qf (each k refl, new refl, is)
+
+pub last_none : (b : Bool) (n : ℕ) (so_far : Option ℕ)
+    → cond b (later n so_far) so_far ≡ None → (so_far ≡ None) × (b ≡ false)
+last_none false n so_far is = (is, refl)
+last_none true n None is = absurd (grind_qf (is))
+last_none true n (Some k) is = absurd (grind_qf (is))
+
+pub last_is_high : (across breadth : ℕ) (so_far : Option ℕ) (others : List Other) (meet : ℕ)
+    → last_end across breadth so_far others ≡ Some meet
+    → ((m : ℕ) → so_far ≡ Some m → m ≤ meet)
+      × ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true → o.start + o.length ≤ meet)
+last_is_high across breadth so_far [] meet is = ((λ m old. grind_qf (is, old)), λ i o at fit. absurd (grind_qf (at)))
+last_is_high across breadth so_far (x ∷ rest) meet is =
+    let later_on = last_is_high across breadth
+      (cond (meets across breadth x) (later (x.start + x.length) so_far) so_far) rest meet is in
+    let now = keep_high (meets across breadth x) (x.start + x.length) meet so_far later_on.0 in
+    (now.0, of_all (λ y. meets across breadth y ≡ true → y.start + y.length ≤ meet) x rest now.1 later_on.1)
+
+pub last_is_one : (across breadth : ℕ) (so_far : Option ℕ) (others : List Other) (bound meet : ℕ)
+    → ((m : ℕ) → so_far ≡ Some m → m ≤ bound)
+    → ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true → o.start + o.length ≤ bound)
+    → last_end across breadth so_far others ≡ Some meet → meet ≤ bound
+last_is_one across breadth so_far [] bound meet old each is = old meet is
+last_is_one across breadth so_far (x ∷ rest) bound meet old each is =
+    last_is_one across breadth (cond (meets across breadth x) (later (x.start + x.length) so_far) so_far) rest bound meet
+      (put_high (meets across breadth x) (x.start + x.length) bound so_far old (each 0 x refl)) (λ i. each (suc i)) is
+
+pub last_is_none : (across breadth : ℕ) (so_far : Option ℕ) (others : List Other)
+    → last_end across breadth so_far others ≡ None
+    → (so_far ≡ None) × ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ false)
+last_is_none across breadth so_far [] is = (is, λ i o at. absurd (grind_qf (at)))
+last_is_none across breadth so_far (x ∷ rest) is =
+    let later_on = last_is_none across breadth
+      (cond (meets across breadth x) (later (x.start + x.length) so_far) so_far) rest is in
+    let now = last_none (meets across breadth x) (x.start + x.length) so_far later_on.0 in
+    (now.0, of_all (λ y. meets across breadth y ≡ false) x rest now.1 later_on.1)
+
+mod _ (others : List Other) (start end across breadth floor : ℕ) where
+  pub a_fitted_start_covers_none :
+      ((i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true
+          → o.start + o.length + floor ≤ end)
+      → (i : ℕ) (o : Other) → get_elem? others i ≡ Some o → meets across breadth o ≡ true
+      → o.start + o.length ≤ fit_start others start end across breadth floor
+  a_fitted_start_covers_none room i o at fit = go (last_end across breadth None others) refl
+    where
+      go : (found : Option ℕ) → last_end across breadth None others ≡ found
+          → o.start + o.length ≤ start_at start end floor found
+      go None is = absurd (grind_qf ((last_is_none across breadth None others is).1 i o at, fit))
+      go (Some meet) is =
+          let low : o.start + o.length ≤ meet = (last_is_high across breadth None others meet is).1 i o at fit in
+          let high : meet ≤ end - floor =
+            last_is_one across breadth None others (end - floor) meet (λ m e. absurd (grind_qf (e)))
+              (λ i o at fit. omega only (room i o at fit)) is in
+          let real : o.start + o.length + floor ≤ end = room i o at fit in
+          grind_qf (low, high, real)
+
+  pub a_fitted_start_keeps_the_floor :
+      (fit_start others start end across breadth floor ≡ start)
+      ⊎ (fit_start others start end across breadth floor + floor ≤ end)
+  a_fitted_start_keeps_the_floor = go (last_end across breadth None others)
+    where
+      go : (found : Option ℕ)
+          → (start_at start end floor found ≡ start) ⊎ (start_at start end floor found + floor ≤ end)
+      go None = inl refl
+      go (Some meet) = grind_qf

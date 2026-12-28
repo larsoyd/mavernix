@@ -1,0 +1,69 @@
+-- Which windows a dragged seam takes along and how far it may go.
+-- A move is counted from STILL: a smaller number moves the seam back, a larger one ahead
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], cond, eqb, false, leb, length, ltb, max, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.layout.types use STILL, seams-Held as Held, seams-Tile as Tile
+from native.List use get_elem?
+
+abbrev pub distance : ℕ → ℕ → ℕ
+distance a b = (a - b) + (b - a)
+
+abbrev pub near : (a b tolerance : ℕ) → Bool
+near a b tolerance = leb (distance a b) tolerance
+
+abbrev pub on_seam : (seam tolerance : ℕ) → Tile → Bool
+on_seam seam tolerance w = near (w.start + w.length) seam tolerance || near w.start seam tolerance
+
+abbrev pub overlap : Tile → Tile → Bool
+overlap a b = ltb a.across (b.across + b.breadth) && ltb b.across (a.across + a.breadth)
+
+mod _ (windows : List Tile) (seam tolerance : ℕ) where
+  -- The dragged window, and each one on the seam that lies beside another of them
+  pub data Joined (dragged : ℕ) : ℕ → Type 0 where
+    itself : Joined dragged dragged
+    beside : (i j : ℕ) (a b : Tile) → Joined dragged i → get_elem? windows i ≡ Some a → get_elem? windows j ≡ Some b
+        → on_seam seam tolerance b ≡ true → overlap b a ≡ true → Joined dragged j
+
+  abbrev pub AllJoined : (dragged : ℕ) → List Bool → Type 0
+  AllJoined dragged taken = (i : ℕ) → get_elem? taken i ≡ Some true → Joined dragged i
+
+  -- No window on the seam is left that lies beside a taken one
+  abbrev pub Closed : List Bool → Type 0
+  Closed taken =
+      (i j : ℕ) (a b : Tile) → get_elem? taken i ≡ Some true → get_elem? windows i ≡ Some a
+      → get_elem? windows j ≡ Some b → on_seam seam tolerance b ≡ true → overlap b a ≡ true
+      → get_elem? taken j ≡ Some true
+
+abbrev pub left : List Bool → ℕ
+left [] = 0
+left (one ∷ rest) = cond one 0 1 + left rest
+
+-- Both keep the size limits, the floor and the work area, which runs from `first` to `last`
+abbrev pub fits_before : (floor last move : ℕ) → Held → Bool
+fits_before floor last move w =
+    leb (STILL + max w.least floor) (w.length + move)
+    && (eqb w.most 0 || leb (w.length + move) (STILL + w.most))
+    && leb (w.start + w.length + move) (STILL + last)
+
+abbrev pub fits_after : (floor first move : ℕ) → Held → Bool
+fits_after floor first move w =
+    leb (max w.least floor + move) (STILL + w.length)
+    && (eqb w.most 0 || leb (STILL + w.length) (move + w.most))
+    && leb (STILL + first) (w.start + move)
+
+abbrev pub fits : (floor first last move : ℕ) → Held → Bool
+fits floor first last move w = cond w.before (fits_before floor last move w) (fits_after floor first move w)
+
+abbrev pub all_fit : (floor first last move : ℕ) → List Held → Bool
+all_fit floor first last move [] = true
+all_fit floor first last move (w ∷ rest) = fits floor first last move w && all_fit floor first last move rest
+
+abbrev pub CanMove : Held → ℕ → Type 0
+CanMove w by =
+    by < 2 ^ 31
+    × (w.before ≡ true → STILL ≤ w.length + by)
+    × (w.before ≡ false → by ≤ STILL + w.length × STILL ≤ w.start + by)
+
+abbrev pub moved : Held → ℕ → ℕ × ℕ
+moved w by = cond w.before (w.start, w.length + by - STILL) (w.start + by - STILL, w.length + STILL - by)

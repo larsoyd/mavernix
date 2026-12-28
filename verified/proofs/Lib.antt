@@ -1,0 +1,133 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use inl, inr, leb, length, true, Some, false, ◌&&◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set, at_set_same
+from Rattle.layout.crate.needs use
+    seams-grow-loop-i-preserved-goal, seams-grow-returns-clause-done-goal, seams-joined-fill-preserved-goal,
+    seams-joined-more-init-goal, seams-joined-returns-clause-every-goal, seams-limit-returns-clause-stuck-goal,
+    seams-touches-returns-clause-none-goal
+from Rattle.layout.crate.proofs.Taking use closed_has_all, left_falls, none_taken, one_more, stays_joined, stays_taken
+from Rattle.layout.specs use AllJoined, Joined, beside, itself, left
+from native.List use get_elem?, get_elem?-eq-none, lengths, replicate, set
+from std.Path use subst, sym, ◌∙◌
+
+pub mod Taking
+pub from Rattle.core.specs.Lemmas.Auto use with_lists as default_tactic
+
+pub seams-touches-returns-clause-none {𝓁} : seams-touches-returns-clause-none-goal {𝓁}
+seams-touches-returns-clause-none known _ i a at took =
+    let cases : (i < known.loop-i.i) ⊎ (known.loop-i.i ≤ i) = omega in
+    elim cases [
+      | inl below ↦ known.loop-i.invariant i a below at took
+      | inr past ↦
+          let end : length known.args.windows.now ≤ i = omega only (past, known.loop-i-test.is, known.len.ensures.value) in
+          absurd (grind_qf only (at, get_elem?-eq-none known.args.windows.now end))
+    ]
+
+pub seams-grow-loop-i-preserved {𝓁} : seams-grow-loop-i-preserved-goal {𝓁}
+seams-grow-loop-i-preserved known =
+    let old = known.loop-i.invariant in
+    let one = known.element-taken.is in
+    elim known.after-if-not-taken.branch [
+      | inl way ↦
+          let beside_one = way.touches.ensures.some way.if-touches.is in
+          let free : get_elem? known.loop-i.taken known.loop-i.i ≡ Some false = grind_qf only (one, way.if-not-taken.is) in
+          let fewer : left known.after-if-not-taken.taken < left known.loop-i.taken =
+            grind_qf only (way.taken-is, left_falls known.loop-i.taken known.loop-i.i free) in
+          ( omega only (known.after-if-not-taken.taken-keeps_length, old.0)
+          , (λ j at. grind_qf only (way.taken-is, stays_taken known.loop-i.taken known.loop-i.i j (old.1 j at)))
+          , (λ dragged all.
+              let was = old.2 dragged all in
+              subst (AllJoined known.args.windows.now known.args.seam known.args.tolerance dragged) (sym way.taken-is)
+                (stays_joined known.args.windows.now known.args.seam known.args.tolerance dragged
+                  known.loop-i.taken known.loop-i.i was
+                  (beside beside_one.0 known.loop-i.i beside_one.1 way.element-windows.value
+                    (was beside_one.0 beside_one.3) beside_one.2 way.element-windows.is
+                    (grind_qf only (way.on_seam.ensures.value, way.if-on_seam.is)) beside_one.4)))
+          , λ _. grind only (fewer, old.3, old.4)
+          , (λ still. absurd (grind_qf only (still, way.grew-is)))
+          , λ still. absurd (grind_qf only (still, way.grew-is))
+          )
+      | inr way ↦
+          ( omega only (known.after-if-not-taken.taken-keeps_length, old.0)
+          , (λ j at. grind_qf only (way.taken-is, old.1 j at))
+          , (λ dragged all.
+              subst (AllJoined known.args.windows.now known.args.seam known.args.tolerance dragged) (sym way.taken-is)
+                (old.2 dragged all))
+          , (λ grew. grind_qf only (way.taken-is, old.3 (sym way.grew-is ∙ grew)))
+          , (λ still. way.taken-is ∙ old.4 (sym way.grew-is ∙ still))
+          , λ still i j a b below taken at_i at_j on over.
+              let same : known.loop-i.taken ≡ known.args.taken.old = old.4 (sym way.grew-is ∙ still) in
+              let cases : (j < known.loop-i.i) ⊎ (j ≡ known.loop-i.i) = omega only (below, known.i.is) in
+              elim cases [
+                | inl earlier ↦ old.5 (sym way.grew-is ∙ still) i j a b earlier taken at_i at_j on over
+                | inr now ↦ elim way.not-then-not-taken.branch [
+                  | inl is ↦ grind_qf only (one, is.if-not-taken.is, now, same)
+                  | inr (inl off) ↦
+                      absurd (grind_qf only (off.element-windows.is, at_j, now, on, off.on_seam.ensures.value, off.if-on_seam.is))
+                  | inr (inr alone) ↦
+                      let apart = alone.touches.ensures.none alone.if-touches.is i a at_i (grind_qf only (taken, same)) in
+                      absurd (grind_qf only (alone.element-windows.is, at_j, now, over, apart))
+                ]
+              ]
+          )
+    ]
+
+pub seams-grow-returns-clause-done {𝓁} : seams-grow-returns-clause-done-goal {𝓁}
+seams-grow-returns-clause-done known still =
+    let old = known.loop-i.invariant in
+    ( grind_qf only (known.end-taken, old.4 still)
+    , λ i j a b taken at_i at_j on over.
+        let cases : (j < known.loop-i.i) ⊎ (known.loop-i.i ≤ j) = omega in
+        elim cases [
+          | inl below ↦ old.5 still i j a b below taken at_i at_j on over
+          | inr past ↦
+              let end : length known.args.windows.now ≤ j = omega only (past, known.loop-i-test.is, known.len.ensures.value) in
+              absurd (grind_qf only (at_j, get_elem?-eq-none known.args.windows.now end))
+        ]
+    )
+
+pub seams-joined-fill-preserved {𝓁} : seams-joined-fill-preserved-goal {𝓁}
+unfolding replicate
+seams-joined-fill-preserved known = grind (one_more (length known.fill.taken))
+
+pub seams-joined-more-init {𝓁} : seams-joined-more-init-goal {𝓁}
+seams-joined-more-init known =
+    let before = known.deref_mut.ensures.before in
+    let after = known.deref_mut.ensures.after in
+    let none = known.fill.invariant.0 in
+    let count : length known.fill.taken ≡ length known.args.windows.now = grind in
+    let set_is : known.borrow-deref_mut.new ≡ set known.fill.taken known.args.dragged true =
+      grind_qf only (before, after, known.end-value) in
+    ( grind (lengths, set_is, count)
+    , grind_qf only (set_is,
+        at_set_same known.fill.taken known.args.dragged true (omega only (known.requires, count)))
+    , λ i at.
+        elim (at_set known.fill.taken known.args.dragged i true {x = true} (grind_qf only (at, set_is))) [
+          | inl same ↦
+              subst (Joined known.args.windows.now known.args.seam known.args.tolerance known.args.dragged) (sym same.0) itself
+          | inr was ↦ absurd (none_taken (length known.fill.taken) i (grind_qf only (was.1, none)))
+        ]
+    )
+
+pub seams-joined-returns-clause-every {𝓁} : seams-joined-returns-clause-every-goal {𝓁}
+seams-joined-returns-clause-every known i way =
+    let done = known.grow.ensures.done known.more-test.is in
+    let was = known.more.invariant in
+    let here = known.deref_mut-2.ensures.before in
+    let there = known.deref_mut-2.ensures.after in
+    let taken = closed_has_all known.args.windows.now known.args.seam known.args.tolerance known.args.dragged
+      known.deref_mut-2.result.old done.1 (grind_qf only (was.1, here)) i way in
+    grind_qf only (taken, done.0, there)
+
+pub seams-limit-returns-clause-stuck {𝓁} : seams-limit-returns-clause-stuck-goal {𝓁}
+seams-limit-returns-clause-stuck known none =
+    elim known.if-highest-lowest.branch [
+      | inl way ↦ way.value-is
+      | inr way ↦
+          let fits : (leb known.loop-w.lowest known.loop-w.lowest && leb known.loop-w.lowest known.loop-w.highest) ≡ true =
+            grind_qf only (way.if-highest-lowest.is) in
+          absurd (grind_qf (known.loop-w.invariant known.loop-w.lowest known.ranges-loop-w.lowest,
+            none known.loop-w.lowest known.ranges-loop-w.lowest, fits))
+    ]

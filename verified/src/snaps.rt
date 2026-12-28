@@ -1,0 +1,91 @@
+//! Where an arrow key takes a window, from the borders it is tiled to now
+
+#[derive(Copy, Clone)]
+pub struct Edges {
+    pub top: bool,
+    pub bottom: bool,
+    pub left: bool,
+    pub right: bool,
+}
+
+#[derive(Copy, Clone)]
+pub enum Key {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+#[derive(Copy, Clone)]
+pub enum Step {
+    Nothing,
+    Restore,
+    Minimize,
+    Tile(Edges),
+}
+
+fn is_tiled(at: Edges) -> bool
+    ensures { result ≡ (at.left || at.right) && (at.top || at.bottom) }
+{
+    (at.left | at.right) & (at.top | at.bottom)
+}
+
+fn left(at: Edges) -> Step
+    ensures { result ≡ specs.answer (specs.table types.Left (specs.place_of at)) }
+{
+    if !is_tiled(at) {
+        Step::Tile(Edges { top: true, bottom: true, left: true, right: false })
+    } else if at.right & (at.left | !(at.top & at.bottom)) {
+        Step::Tile(Edges { top: at.top, bottom: at.bottom, left: true, right: false })
+    } else if at.right {
+        Step::Restore
+    } else {
+        Step::Nothing
+    }
+}
+
+/// The key to the right is the one to the left, seen in a mirror
+fn right(at: Edges) -> Step
+    ensures { result ≡ specs.answer (specs.table types.Right (specs.place_of at)) }
+{
+    match left(Edges { top: at.top, bottom: at.bottom, left: at.right, right: at.left }) {
+        Step::Tile(to) => Step::Tile(Edges { top: to.top, bottom: to.bottom, left: to.right, right: to.left }),
+        other => other,
+    }
+}
+
+fn up(at: Edges) -> Step
+    ensures { result ≡ specs.answer (specs.table types.Up (specs.place_of at)) }
+{
+    let across = at.left & at.right;
+    if !is_tiled(at) | (at.top & !at.bottom) {
+        Step::Tile(Edges { top: true, bottom: true, left: true, right: true })
+    } else if across {
+        if at.top { Step::Nothing } else { Step::Restore }
+    } else {
+        Step::Tile(Edges { top: true, bottom: !at.top, left: at.left, right: at.right })
+    }
+}
+
+fn down(at: Edges) -> Step
+    ensures { result ≡ specs.answer (specs.table types.Down (specs.place_of at)) }
+{
+    if !(at.top | at.bottom | at.left | at.right) {
+        Step::Minimize
+    } else if !is_tiled(at) | (at.left & at.right) | !at.top {
+        Step::Restore
+    } else {
+        Step::Tile(Edges { top: !at.bottom, bottom: true, left: at.left, right: at.right })
+    }
+}
+
+pub fn press(key: Key, at: Edges) -> Step
+    ensures { result ≡ specs.answer (specs.table key (specs.place_of at)) }
+{
+    match key {
+        Key::Left => left(at),
+        Key::Right => right(at),
+        Key::Up => up(at),
+        Key::Down => down(at),
+    }
+}

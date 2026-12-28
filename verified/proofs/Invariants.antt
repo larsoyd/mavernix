@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use
+    None, Some, cond, false, leb, length, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from Rattle.layout.crate.given use
+    fits-fit_end-given, fits-fit_start-given, seams-grow-given, seams-joined-given, seams-limit-given, seams-touches-given
+from Rattle.layout.specs use AllJoined, all_fit, first_start, last_end, left, on_seam, overlap
+from native.List use get_elem?, replicate
+
+abbrev pub seams-touches {𝓁} : seams-touches-given {𝓁, _}
+seams-touches = record {
+  loop-i = λ now. (j : ℕ) (a : _) → j < now.i → get_elem? now.windows.now j ≡ Some a
+    → get_elem? now.taken.now j ≡ Some true → overlap now.w a ≡ false;
+  loop-i-measure = λ now. length now.windows - now.i;
+}
+
+abbrev pub seams-grow {𝓁} : seams-grow-given {𝓁, _}
+seams-grow = record {
+  loop-i = λ now.
+    (length now.taken.old ≡ length now.windows.now)
+    × ((j : ℕ) → get_elem? now.args.taken.old j ≡ Some true → get_elem? now.taken.old j ≡ Some true)
+    × ((dragged : ℕ) → AllJoined now.windows.now now.seam now.tolerance dragged now.args.taken.old
+        → AllJoined now.windows.now now.seam now.tolerance dragged now.taken.old)
+    × (now.grew ≡ true → left now.taken.old < left now.args.taken.old)
+    × (now.grew ≡ false → now.taken.old ≡ now.args.taken.old)
+    × (now.grew ≡ false → (i j : ℕ) (a b : _) → j < now.i → get_elem? now.args.taken.old i ≡ Some true
+        → get_elem? now.windows.now i ≡ Some a → get_elem? now.windows.now j ≡ Some b
+        → on_seam now.seam now.tolerance b ≡ true → overlap b a ≡ true → get_elem? now.args.taken.old j ≡ Some true);
+  loop-i-measure = λ now. length now.windows - now.i;
+}
+
+abbrev pub seams-joined {𝓁} : seams-joined-given {𝓁, _}
+seams-joined = record {
+  fill = λ now.
+    (now.taken ≡ replicate (length now.taken) false) × (length now.taken + length now.fill-iterator ≡ length now.windows.now);
+  more = λ now.
+    (length now.taken ≡ length now.windows.now)
+    × (get_elem? now.taken now.dragged ≡ Some true)
+    × AllJoined now.windows.now now.seam now.tolerance now.dragged now.taken;
+  more-measure = λ now. left now.taken;
+}
+
+abbrev pub seams-limit {𝓁} : seams-limit-given {𝓁, _}
+seams-limit = record {
+  loop-w = λ now. (move : ℕ) → move < 2 ^ 32
+    → ((leb now.lowest move && leb move now.highest) && all_fit now.floor now.first now.last move now.w-iterator)
+      ≡ all_fit now.floor now.first now.last move now.windows.now;
+}
+
+abbrev pub fits-fit_end {𝓁} : fits-fit_end-given {𝓁, _}
+fits-fit_end = record {
+  loop-o = λ now.
+    (first_start now.across now.breadth (cond now.found (Some now.meet) None) now.o-iterator
+      ≡ first_start now.across now.breadth None now.others.now)
+    × (now.found ≡ false → now.meet ≡ now.end);
+}
+
+abbrev pub fits-fit_start {𝓁} : fits-fit_start-given {𝓁, _}
+fits-fit_start = record {
+  loop-o = λ now.
+    (last_end now.across now.breadth (cond now.found (Some now.meet) None) now.o-iterator
+      ≡ last_end now.across now.breadth None now.others.now)
+    × (now.found ≡ false → now.meet ≡ now.start)
+    × (now.meet < 2 ^ 29);
+}

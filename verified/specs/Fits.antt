@@ -1,0 +1,40 @@
+-- A new tile meets the nearest of the tiles that face it, unless too little room would be left
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, leb, ltb, max, min, ℕ, ◌&&◌, ◌+◌, ◌∷◌
+from Rattle.layout.types use fits-Other as Other
+
+abbrev pub meets : (across breadth : ℕ) → Other → Bool
+meets across breadth o = o.facing && (ltb across (o.across + o.breadth) && ltb o.across (across + breadth))
+
+abbrev pub sooner : ℕ → Option ℕ → Option ℕ
+sooner n None = Some n
+sooner n (Some m) = Some (min m n)
+
+abbrev pub later : ℕ → Option ℕ → Option ℕ
+later n None = Some n
+later n (Some m) = Some (max m n)
+
+-- `so_far` is what the tiles before these gave
+abbrev pub first_start : (across breadth : ℕ) (so_far : Option ℕ) → List Other → Option ℕ
+first_start across breadth so_far [] = so_far
+first_start across breadth so_far (o ∷ rest) =
+    first_start across breadth (cond (meets across breadth o) (sooner o.start so_far) so_far) rest
+
+abbrev pub last_end : (across breadth : ℕ) (so_far : Option ℕ) → List Other → Option ℕ
+last_end across breadth so_far [] = so_far
+last_end across breadth so_far (o ∷ rest) =
+    last_end across breadth (cond (meets across breadth o) (later (o.start + o.length) so_far) so_far) rest
+
+abbrev pub end_at : (start end floor : ℕ) → Option ℕ → ℕ
+end_at start end floor None = end
+end_at start end floor (Some meet) = cond (leb (start + floor) meet) meet end
+
+abbrev pub start_at : (start end floor : ℕ) → Option ℕ → ℕ
+start_at start end floor None = start
+start_at start end floor (Some meet) = cond (leb (meet + floor) end) meet start
+
+abbrev pub fit_end : List Other → (start end across breadth floor : ℕ) → ℕ
+fit_end others start end across breadth floor = end_at start end floor (first_start across breadth None others)
+
+abbrev pub fit_start : List Other → (start end across breadth floor : ℕ) → ℕ
+fit_start others start end across breadth floor = start_at start end floor (last_end across breadth None others)

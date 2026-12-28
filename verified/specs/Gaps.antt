@@ -1,0 +1,19 @@
+-- A side on the border of the work area moves in by the whole gap, any other by half of it
+from RattleGenerated.Prelude use cond, eqb, leb, ℕ, ◌+◌, ◌-◌, ◌/◌
+
+-- An odd gap stays whole between two tiles, since one takes the larger half and one the smaller
+abbrev pub larger_half : ℕ → ℕ
+larger_half gap = gap - gap / 2
+
+abbrev pub start_with_gap : (border side gap : ℕ) → ℕ
+start_with_gap border side gap = side + cond (eqb side border) gap (larger_half gap)
+
+abbrev pub end_with_gap : (border side gap : ℕ) → ℕ
+end_with_gap border side gap = side - cond (eqb side border) gap (gap / 2)
+
+-- A side within one and a half gaps of the border was put on it
+abbrev pub start_without_gap : (border side gap : ℕ) → ℕ
+start_without_gap border side gap = cond (leb (side - border) (gap + gap / 2)) border (side - larger_half gap)
+
+abbrev pub end_without_gap : (border side gap : ℕ) → ℕ
+end_without_gap border side gap = cond (leb (border - side) (gap + gap / 2)) border (side + gap / 2)

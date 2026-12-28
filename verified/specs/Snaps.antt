@@ -1,0 +1,115 @@
+-- The table of the arrow keys
+from RattleGenerated.Prelude use Bool, false, true
+from Rattle.layout.types use
+    Down, Left, Minimize, Nothing, Restore, Right, Tile, Up, snaps-Edges as Edges, snaps-Key as Key, snaps-Step as Step
+
+pub data Place : Type 0 where
+  floating : Place
+  -- tiled, but to no half, quarter or whole screen
+  other : Place
+  whole : Place
+  left_half : Place
+  right_half : Place
+  top_half : Place
+  bottom_half : Place
+  top_left : Place
+  top_right : Place
+  bottom_left : Place
+  bottom_right : Place
+
+pub data Move : Type 0 where
+  stay : Move
+  -- back to the size and place it had before it was tiled
+  back : Move
+  away : Move
+  to : Place → Move
+
+abbrev pub table : Key → Place → Move
+table Left floating = to left_half
+table Left other = to left_half
+table Left whole = to left_half
+table Left left_half = stay
+table Left right_half = back
+table Left top_half = to top_left
+table Left bottom_half = to bottom_left
+table Left top_left = stay
+table Left top_right = to top_left
+table Left bottom_left = stay
+table Left bottom_right = to bottom_left
+table Right floating = to right_half
+table Right other = to right_half
+table Right whole = to right_half
+table Right left_half = back
+table Right right_half = stay
+table Right top_half = to top_right
+table Right bottom_half = to bottom_right
+table Right top_left = to top_right
+table Right top_right = stay
+table Right bottom_left = to bottom_right
+table Right bottom_right = stay
+table Up floating = to whole
+table Up other = to whole
+table Up whole = stay
+table Up left_half = to top_left
+table Up right_half = to top_right
+table Up top_half = to whole
+table Up bottom_half = back
+table Up top_left = to whole
+table Up top_right = to whole
+table Up bottom_left = to left_half
+table Up bottom_right = to right_half
+table Down floating = away
+table Down other = back
+table Down whole = back
+table Down left_half = to bottom_left
+table Down right_half = to bottom_right
+table Down top_half = back
+table Down bottom_half = back
+table Down top_left = to left_half
+table Down top_right = to right_half
+table Down bottom_left = back
+table Down bottom_right = back
+
+-- The borders in the order top, bottom, left, right
+abbrev pub named : (top bottom left right : Bool) → Place
+named false false false false = floating
+named true true true true = whole
+named true true true false = left_half
+named true true false true = right_half
+named true false true true = top_half
+named false true true true = bottom_half
+named true false true false = top_left
+named true false false true = top_right
+named false true true false = bottom_left
+named false true false true = bottom_right
+named true true false false = other
+named true false false false = other
+named false true false false = other
+named false false true true = other
+named false false true false = other
+named false false false true = other
+
+abbrev pub place_of : Edges → Place
+place_of e = named e.top e.bottom e.left e.right
+
+abbrev edges : (top bottom left right : Bool) → Edges
+edges top bottom left right = record { top = top; bottom = bottom; left = left; right = right }
+
+abbrev pub edges_of : Place → Edges
+edges_of floating = edges false false false false
+edges_of other = edges false false false false
+edges_of whole = edges true true true true
+edges_of left_half = edges true true true false
+edges_of right_half = edges true true false true
+edges_of top_half = edges true false true true
+edges_of bottom_half = edges false true true true
+edges_of top_left = edges true false true false
+edges_of top_right = edges true false false true
+edges_of bottom_left = edges false true true false
+edges_of bottom_right = edges false true false true
+
+abbrev pub answer : Move → Step
+answer stay = Nothing
+answer back = Restore
+answer away = Minimize
+answer (to place) = Tile (edges_of place)

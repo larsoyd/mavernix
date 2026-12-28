@@ -1,0 +1,11 @@
+-- What the rules promise, one file for each of them
+pub mod Gaps
+pub mod Snaps
+pub mod Seams
+pub mod Fits
+pub from Gaps use *
+pub from Snaps use *
+pub from Seams use *
+pub from Fits use *
+pub mod Promises
+pub mod FitPromises
