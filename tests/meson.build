@@ -448,6 +448,26 @@ foreach name, test_parts : tests
         depends: test_parts.get('depends', []), timeout: test_parts.get('timeout', 30))
 endforeach
 
+# The three rules for placing tiles, against answers recorded from the proved ones in verified/.
+layout_cases_test = executable(
+    'test-layout-cases',
+    [
+        'test-layout-cases.cpp',
+        test_sources / 'compositor/shared-edges/seam-math.cpp',
+        test_sources / 'compositor/snap-keys/snap-steps.cpp',
+        test_sources / 'compositor/window-gaps/gap-math.cpp',
+        qt.compile_moc(sources: 'test-layout-cases.cpp', dependencies: qt_test),
+    ],
+    include_directories: include_directories(
+        test_sources / 'compositor/shared-edges',
+        test_sources / 'compositor/snap-keys',
+        test_sources / 'compositor/window-gaps',
+    ),
+    dependencies: qt_test,
+    cpp_args: ['-DLAYOUT_CASES="' + (meson.current_source_dir() / 'fixtures' / 'layout-cases.txt') + '"'],
+)
+test('layout-cases', layout_cases_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
 quick_style_test = executable(
     'test-quick-style',
     ['test-quick-style.cpp', qt.compile_moc(sources: 'test-quick-style.cpp', dependencies: qt_test)],
