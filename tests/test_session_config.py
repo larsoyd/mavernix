@@ -2500,13 +2500,21 @@ class TestShellBlur(SessionTestCase):
 
 
 class TestKdeColours(SessionTestCase):
+    def setUp(self):
+        super().setUp()
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_app_theme
+        finally:
+            del sys.path[:2]
+        self.make = make_app_theme
+
     def test_kvantum_color_keeps_alpha_last_as_kvantum_reads_it(self):
         # kvantum's getFromRGBA takes the last two digits of a nine character colour as its alpha
-        import make_app_theme
-        self.assertEqual(make_app_theme.kvantum_color("#323232ff"), "#323232")
-        self.assertEqual(make_app_theme.kvantum_color("#ffffff19"), "#ffffff19")
-        self.assertEqual(make_app_theme.kvantum_color("#FFFFFF19"), "#ffffff19")
-        self.assertEqual(make_app_theme.kvantum_color("#0a84ff"), "#0a84ff")
+        self.assertEqual(self.make.kvantum_color("#323232ff"), "#323232")
+        self.assertEqual(self.make.kvantum_color("#ffffff19"), "#ffffff19")
+        self.assertEqual(self.make.kvantum_color("#FFFFFF19"), "#ffffff19")
+        self.assertEqual(self.make.kvantum_color("#0a84ff"), "#0a84ff")
 
     def test_the_desktops_icon_theme_beats_the_users_kde_settings(self):
         # Without the lock, a theme chosen under Plasma in ~/.config wins here.
@@ -2520,9 +2528,8 @@ class TestKdeColours(SessionTestCase):
         self.assertNotIn("Theme[", scheme)
 
     def test_the_desktops_sounds_beat_the_users_kde_settings_by_key(self):
-        import make_app_theme
         output = self.home / "app-theme"
-        make_app_theme.write_kde_settings({"controls": {}, "sounds": {"pack": "Sea Lion"}}, output)
+        self.make.write_kde_settings({"controls": {}, "sounds": {"pack": "Sea Lion"}}, output)
         lines = (output / "xdg" / "kdeglobals").read_text().split("\n")
         self.assertEqual(lines[:3], ["[Sounds]", "Enable[$i]=true", "Theme[$i]=Sea Lion"])
 
@@ -4796,8 +4803,11 @@ class TestMojaveTheme(SessionTestCase):
         self.assertEqual(cg_img.getpixel((0, 0)), (90, 80, 70, 255))
 
     def test_backlight_and_media_keys_bind_to_shell_actions(self):
-        sys.path.insert(0, str(SESSION_SOURCE_DIR))
-        import make_wayfire_config
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_wayfire_config
+        finally:
+            del sys.path[:2]
         plain = tomllib.loads((CONFIG_DIR / "plain.toml").read_text())
         for action, key in (
             ("brightness_up", "KEY_BRIGHTNESSUP"),
@@ -7513,5 +7523,23 @@ class TestAtLoginTellsTheShell(unittest.TestCase):
         self.assertEqual(self.mark.read_text(), "4242")
 
 
+def every_test(suite):
+    for entry in suite:
+        if isinstance(entry, unittest.TestSuite):
+            yield from every_test(entry)
+        else:
+            yield entry
+
+
+def run_part(part, parts):
+    """Every parts-th test in the loader's order, so the parts together are the whole file."""
+    tests = list(every_test(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])))
+    result = unittest.TextTestRunner().run(unittest.TestSuite(tests[part - 1::parts]))
+    print(f"[session-config] part={part}/{parts} ran={result.testsRun} of={len(tests)}", file=sys.stderr)
+    sys.exit(not result.wasSuccessful())
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--part"]:
+        run_part(*map(int, sys.argv[2:]))
     unittest.main()

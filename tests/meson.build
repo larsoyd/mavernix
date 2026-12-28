@@ -707,20 +707,24 @@ test(
     depends: progress_program,
     timeout: 120,
 )
-test(
-    'session-config',
-    python,
-    args: [files('test_session_config.py')],
-    env: {
-        'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session',
-        'CONFIG_SOURCE_DIR': meson.project_source_root() / 'data' / 'config',
-        'THEMES_SOURCE_DIR': meson.project_source_root() / 'data' / 'themes',
-        'EXTENSIONS_SOURCE_DIR': meson.project_source_root() / 'data' / 'extensions',
-        'THEME_DOCS_DIR': meson.project_source_root() / 'docs' / 'themes',
-        'LOOKS_SOURCE_DIR': meson.project_source_root() / 'src' / 'apps' / 'theme-installer' / 'backend' / 'looks',
-    },
-    timeout: 120,
-)
+# One file in six processes, which together run every test in it.
+session_config_parts = 6
+foreach part : range(1, session_config_parts + 1)
+    test(
+        'session-config-@0@'.format(part),
+        python,
+        args: [files('test_session_config.py'), '--part', part.to_string(), session_config_parts.to_string()],
+        env: {
+            'SESSION_SOURCE_DIR': meson.project_source_root() / 'src' / 'session',
+            'CONFIG_SOURCE_DIR': meson.project_source_root() / 'data' / 'config',
+            'THEMES_SOURCE_DIR': meson.project_source_root() / 'data' / 'themes',
+            'EXTENSIONS_SOURCE_DIR': meson.project_source_root() / 'data' / 'extensions',
+            'THEME_DOCS_DIR': meson.project_source_root() / 'docs' / 'themes',
+            'LOOKS_SOURCE_DIR': meson.project_source_root() / 'src' / 'apps' / 'theme-installer' / 'backend' / 'looks',
+        },
+        timeout: 120,
+    )
+endforeach
 
 test(
     'app-store',
