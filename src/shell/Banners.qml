@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.Notifications
 import "ApplicationEntry.js" as ApplicationEntry
+import "DockCounts.js" as DockCounts
 import "ThemeValues.js" as ThemeValues
 
 Scope {
@@ -69,11 +70,37 @@ Scope {
         }
     }
 
+    function namesOf(notification) {
+        return [notification.desktopEntry, notification.appName].filter(name => name !== "")
+    }
+    function entryOf(notification) {
+        return namesOf(notification).map(name => DesktopEntries.heuristicLookup(name)).find(found => found) ?? null
+    }
+
+    // the notifications of each program since the user last turned to it, lists of ids by entry id
+    property var waiting: ({})
+    readonly property var activeEntry: {
+        const window = ToplevelManager.activeToplevel
+        return window === null ? null : WindowPrograms.entry(window.appId, window.title)
+    }
+    onActiveEntryChanged: {
+        if (activeEntry !== null) {
+            waiting = DockCounts.seen(waiting, activeEntry.id)
+        }
+    }
+    function noteWaiting(notification) {
+        const entry = entryOf(notification)
+        if (entry !== null && entry.id !== activeEntry?.id && !notification.transient
+                && DockCounts.getsMessages(entry.id, entry.categories, notification.hints)) {
+            waiting = DockCounts.arrived(waiting, entry.id, notification.id)
+        }
+    }
+
     // The program's window in view, or else a minimised one; a program
     // without windows is left alone.
     function bringForward(notification) {
-        const names = [notification.desktopEntry, notification.appName].filter(name => name !== "")
-        const entry = names.map(name => DesktopEntries.heuristicLookup(name)).find(found => found) ?? null
+        const names = namesOf(notification)
+        const entry = entryOf(notification)
         const windows = ToplevelManager.toplevels.values.filter(window =>
             names.includes(window.appId)
             || (entry !== null && ApplicationEntry.of(DesktopEntries, window.appId) === entry))
@@ -144,8 +171,10 @@ Scope {
             // object crashes the shell (a Qt bug).
             notification.closed.connect(() => {
                 root.kept = root.kept.filter(other => other !== notification)
+                root.waiting = DockCounts.closed(root.waiting, notification.id)
                 root.remove(notification)
             })
+            root.noteWaiting(notification)
             root.show(notification)
         }
     }

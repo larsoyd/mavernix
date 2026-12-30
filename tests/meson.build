@@ -156,6 +156,11 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native],
     },
+    'dock-badge': {
+        'sources': [test_sources / 'shell/native/dock-badge.cpp'],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'today': {
         'sources': [
             test_sources / 'shell/native/today.cpp',
@@ -541,6 +546,14 @@ dock_launching_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('dock-launching', dock_launching_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+dock_counts_test = executable(
+    'test-dock-counts',
+    ['test-dock-counts.cpp', qt.compile_moc(sources: 'test-dock-counts.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('dock-counts', dock_counts_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 pip_dock_test = executable(
     'test-pip-dock',
@@ -932,6 +945,18 @@ foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']
         command: [find_program(arch[0]), '-O2', '-Wall', '-Wextra', '-Werror', '-o', '@OUTPUT@', '@INPUT@'])
 endforeach
 private_bus = '--config-file=' + (meson.current_source_dir() / 'private-bus.conf')
+launcher_counts_test = executable(
+    'test-launcher-counts',
+    [
+        'test-launcher-counts.cpp',
+        test_sources / 'shell/native/launcher-counts.cpp',
+        qt.compile_moc(sources: 'test-launcher-counts.cpp', dependencies: qt_test),
+        qt.compile_moc(headers: test_sources / 'shell/native/launcher-counts.hpp', dependencies: qt_native),
+    ],
+    include_directories: include_directories(test_sources / 'shell/native'),
+    dependencies: [qt_test, qt_native],
+)
+test('launcher-counts', find_program('dbus-run-session'), args: [private_bus, '--', launcher_counts_test])
 test('wine-global-menu', find_program('dbus-run-session'),
     args: [private_bus, '--', python.full_path(), files('test_wine_global_menu.py'), wine_menu_bridge,
         meson.current_build_dir() / '../src/wine-menu', wine_menu_apps],

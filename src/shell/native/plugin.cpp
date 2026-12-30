@@ -16,6 +16,7 @@
 #include "clipboard-history.hpp"
 #include "desktop-aside.hpp"
 #include "desktops.hpp"
+#include "dock-badge.hpp"
 #include "dock-dig.hpp"
 #include "emoji-set.hpp"
 #include "entry-cursor.hpp"
@@ -26,6 +27,7 @@
 #include "icon-files.hpp"
 #include "icon-origins.hpp"
 #include "item-picture.hpp"
+#include "launcher-counts.hpp"
 #include "lid-watch.hpp"
 #include "main-screen.hpp"
 #include "menu-registrar.hpp"
@@ -91,6 +93,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<IconOrigins>(uri, major_version, minor_version, "IconOrigins");
     qmlRegisterType<IconFiles>(uri, major_version, minor_version, "IconFiles");
     qmlRegisterType<ItemPicture>(uri, major_version, minor_version, "ItemPicture");
+    qmlRegisterType<LauncherCounts>(uri, major_version, minor_version, "LauncherCounts");
     qmlRegisterType<LidWatch>(uri, major_version, minor_version, "LidWatch");
     qmlRegisterType<MainScreen>(uri, major_version, minor_version, "MainScreen");
     qmlRegisterType<MenuRegistrar>(uri, major_version, minor_version, "MenuRegistrar");
@@ -119,5 +122,6 @@ void ShellNativePlugin::initializeEngine(QQmlEngine* engine, const char* uri)
     engine->addImageProvider(QStringLiteral("theme-icon"), new ThemeIconProvider);
     engine->addImageProvider(QStringLiteral("fitted-icon"), new FittedIconProvider);
     engine->addImageProvider(QStringLiteral("date-page"), new DatePageProvider);
+    engine->addImageProvider(QStringLiteral("dock-badge"), new DockBadgeProvider);
     engine->addImageProvider(QStringLiteral("thumbnail"), new ThumbnailProvider);
 }

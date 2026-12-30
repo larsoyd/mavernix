@@ -17,7 +17,7 @@ Item {
                          || minimizedWindow !== null || command.length > 0
                          || shellAction !== "" || opensFolder)
     Accessible.role: Accessible.Button
-    Accessible.name: labelText
+    Accessible.name: badge === "" ? labelText : labelText + ", " + badge
     Accessible.description: entry?.id ?? effectiveAppId
     Accessible.focusable: press.enabled
     Accessible.onPressAction: if (press.enabled) activate()
@@ -274,8 +274,9 @@ Item {
         sourceSize.height: drawnSide * Screen.devicePixelRatio
     }
 
-    ShaderEffect {
-        id: icon
+    // the icon and its badge, which grow, fade and darken as one
+    Item {
+        id: face
         visible: !tile.hasStackPreview && tile.iconSource !== ""
         x: tile.margin
         y: tile.height - height
@@ -284,16 +285,27 @@ Item {
         scale: tile.iconScale
         opacity: tile.shownShare
         transform: Matrix4x4 {
-            matrix: Qt.matrix4x4(DockAxis.matrix4(DockAxis.uprightMatrix(tile.side, icon.width, icon.height)))
+            matrix: Qt.matrix4x4(DockAxis.matrix4(DockAxis.uprightMatrix(tile.side, face.width, face.height)))
         }
-        fragmentShader: "lanczos.frag.qsb"
-        property var source: fullSize
 
         // Mixing with black by (1 - pressedDarken) multiplies by pressedDarken.
         layer.enabled: press.pressed
         layer.effect: MultiEffect {
             colorization: 1 - tile.pressedDarken
             colorizationColor: "black"
+        }
+
+        ShaderEffect {
+            anchors.fill: parent
+            fragmentShader: "lanczos.frag.qsb"
+            property var source: fullSize
+        }
+
+        DockBadge {
+            anchors.fill: parent
+            label: tile.badge
+            looks: tile.badgeLooks
+            drawnSide: fullSize.drawnSide
         }
     }
 
@@ -365,6 +377,9 @@ Item {
     property bool lifted: false
     // side the picture is read at
     property real drawnIconSize: 0
+    // the number on the icon, "" for none, and the theme's looks for it
+    property string badge: ""
+    property var badgeLooks: ({})
     signal minimizedWindowWanted(var window)
     signal dragMoved(real windowX, real windowY)
     readonly property real shownShare: lifted ? 0 : appeared * (1 - gone)

@@ -112,7 +112,29 @@ most_width = 320          # optional: a longer name is cut short at its end
 half_period_ms = 350      # time up, and time down
 height = [0.2, 4.4]       # of the tile's size
 longest_ms = 120000       # give up after this
+
+[dock.badge]              # optional: the number at an icon's top right, such as unread messages
+height = 36               # sizes are for an icon 128 wide and shrink with it
+min_width = 38            # a single digit's badge
+padding = 9               # beside the digits
+right = 5                 # from the icon's right side
+top = 3                   # from its top
+ring = { color = "#ffffff", width = 2 }
+fill = { gradient = ["#e02020", "#b01010"] }   # or { color = "#c02020" }
+outline = "#b0101080"     # a line where the fill meets the ring
+shine = { radius = 60, from = 0.7, gradient = ["#ffffff80", "#ffffff20"] }   # a circle ending at the badge's middle; {} for none
+shadows = [ { color = "#00000080", blur = 3, drop = 3 } ]                    # [] for none
+font = "Helvetica Neue"
+font_size = 24
+bold = false
+text_color = "#ffffff"
+text_widening = 0.5       # makes thin white digits hold their weight; 0 for none
+text_shadow = { color = "#b0101080", blur = 1 }
 ```
+
+A badge is drawn even where a theme has no `[dock.badge]`, and a key left out keeps the usual look.
+
+The number comes from the program itself, through the Unity launcher's signal `com.canonical.Unity.LauncherEntry.Update` on the session bus. Browsers, mail and chat programs that never send one get the count in a window's title, such as `(3) Inbox`, or else the number of their notifications since you last turned to them.
 
 ## The menus on the dock's tiles
 

@@ -550,6 +550,7 @@ ShellRoot {
         sounds: sounds
         confirmDialog: confirmDialog
         entrySunk: entryCurtain.dockSunk
+        waitingNotices: banners.waiting
         // In front of overlays that reach down behind it.
         raised: appGrid.open || notificationList.showing || windowOverview.showing
     }

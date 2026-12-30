@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import Quickshell.Io
 import Shell.Native
 import "DockAxis.js" as DockAxis
+import "DockCounts.js" as DockCounts
 import "DockLayout.js" as DockLayout
 import "DesktopShortcut.js" as DesktopShortcut
 import "DockScreen.js" as DockScreen
@@ -588,6 +589,7 @@ PanelWindow {
         target: DesktopEntries
         function onApplicationsChanged() {
             dock.readInstalled()
+            dock.readCounts()
         }
     }
 
@@ -1964,6 +1966,8 @@ PanelWindow {
                 side: dock.side
                 bounce: dock.looks.launch_bounce
                 pressedDarken: dock.looks.pressed_darken
+                badge: dock.badgeOf(place, windows)
+                badgeLooks: dock.looks.badge ?? ({})
                 // A tile that joins a dock already on screen grows into place.
                 appearDuration: dock.settled ? dock.looks.tile_appear_ms : 0
                 smallestAppearScale: dock.looks.tile_appear_scale ?? 1
@@ -2071,6 +2075,37 @@ PanelWindow {
         function onValuesChanged() {
             dock.pruneLaunching()
         }
+    }
+
+    // --- The numbers on the icons -------------------------------------------------
+
+    // the notifications not yet looked at, lists of ids by entry id
+    property var waitingNotices: ({})
+    // what the programs send of themselves, { label, tells } by entry id
+    property var toldCounts: ({})
+    LauncherCounts {
+        id: counts
+        keptIn: Quickshell.env("XDG_RUNTIME_DIR") + "/mavernix-launcher-counts"
+        onChanged: dock.readCounts()
+    }
+    function readCounts() {
+        const told = {}
+        for (const program of counts.programs(counts.revision)) {
+            const entry = WindowPrograms.entry(program, "")
+            if (entry !== null) {
+                told[entry.id] = { label: counts.label(program, counts.revision), tells: counts.tellsCounts(program, counts.revision) }
+            }
+        }
+        toldCounts = told
+    }
+    function badgeOf(place, windows) {
+        if (place.entry === null || place.window !== null) {
+            return ""
+        }
+        const id = place.entry.id
+        const titles = DockCounts.getsMessages(id, place.entry.categories) ? windows.map(window => window.title) : []
+        return DockCounts.label(toldCounts[id]?.label ?? "", toldCounts[id]?.tells ?? false, titles,
+                                waitingNotices[id]?.length ?? 0)
     }
 
     // --- The menu of a place ------------------------------------------------------
