@@ -1513,31 +1513,18 @@ PanelWindow {
             property: "y"
             value: dock.sunk * dock.restingHeight
         }
-        Repeater {
-            model: placeModel
-            DockIconEffect {
-                drawnWidth: dock.largestIconSize
-                required property int index
-                required property string modelData
-                readonly property var place: dock.placeOf(modelData)
-                readonly property var tile: dock.tileOf(modelData)
-
-                visible: !place.isSeparator && dock.looks.icon_shadow !== undefined
-                iconSource: tile?.iconSource ?? ""
-                stackEntries: tile?.shownStackEntries ?? []
-                icons: themeIcons
-                previewFrame: dock.previewFrame
-                tint: dock.looks.icon_shadow?.color ?? "#00000000"
-                opacity: tile?.shownShare ?? 1
-                blurRadius: dock.looks.icon_shadow?.blur ?? 0
-
-                x: tile?.iconX ?? 0
-                iconScale: tile?.iconScale ?? 1
-                iconMiddle: glassWindow.height - dock.base - (tile?.lift ?? 0) - (tile?.iconSize ?? 0) / 2
-                width: tile?.iconSize ?? 0
-                // by this window's own height: the dock's is not there yet while both are being made
-                y: glassWindow.height - dock.base - (tile?.lift ?? 0) - (dock.looks.icon_shadow?.raise ?? 0) - height
-            }
+        // only the part behind the glass, as the blur under this surface
+        // would smear the desktop around a shadow above the shelf
+        DockIconShadows {
+            owner: dock
+            places: placeModel
+            icons: themeIcons
+            clip: true
+            width: parent.width
+            height: dock.shelfHeight
+            // by this window's own height: the dock's is not there yet while both are being made
+            y: glassWindow.height - height
+            edge: height
         }
 
         Loader {
@@ -1594,33 +1581,17 @@ PanelWindow {
 
         // --- Layers, from the lowest to the highest -----------------------------------
 
-        Repeater {
+        DockIconShadows {
+            owner: dock
             // a side dock casts only its own shadow, at the strength the user picks
-            model: dock.windowReflections || (dock.sideways && !dock.sideIconShadow) ? null : placeModel
-            DockIconEffect {
-                drawnWidth: dock.drawnIconSize
-                required property int index
-                required property string modelData
-                readonly property var place: dock.placeOf(modelData)
-                readonly property var tile: dock.tileOf(modelData)
-
-                visible: !place.isSeparator && dock.looks.icon_shadow !== undefined
-                side: dock.side
-                iconSource: tile?.iconSource ?? ""
-                stackEntries: tile?.shownStackEntries ?? []
-                icons: themeIcons
-                previewFrame: dock.previewFrame
-                tint: dock.looks.icon_shadow?.color ?? "#00000000"
-                opacity: (tile?.shownShare ?? 1) * (dock.sideways ? dock.sideIconShadowStrength : 1)
-                blurRadius: dock.looks.icon_shadow?.blur ?? 0
-
-                // strip x runs down the screen on either side
-                x: (tile?.iconX ?? 0) + (dock.sideways ? (dock.looks.icon_shadow.drop ?? 0) : 0)
-                iconScale: tile?.iconScale ?? 1
-                iconMiddle: dock.iconMiddle(tile)
-                width: tile?.iconSize ?? 0
-                y: dock.fromBottom(dock.base + (tile?.lift ?? 0) + (dock.looks.icon_shadow?.raise ?? 0), height)
-            }
+            places: dock.sideways && !dock.sideIconShadow ? null : placeModel
+            icons: themeIcons
+            strength: dock.sideways ? dock.sideIconShadowStrength : 1
+            // glass with a surface of its own has the part behind it
+            clip: dock.windowReflections
+            width: parent.width
+            height: parent.height - (dock.windowReflections ? dock.shelfHeight : 0)
+            edge: parent.height
         }
 
         Loader {
@@ -1830,8 +1801,8 @@ PanelWindow {
                 width: iconSize
                 // The documented value where a theme leaves it out.
                 heightShare: dock.looks.floor_shadow.height ?? 0.5
-                // Centred a quarter of the icon's height above its lower edge.
-                y: dock.fromBottom(dock.base + iconSize / 4 - height / 2, height)
+                // centred a quarter of the icon's height above its lower edge, in a bounce too
+                y: dock.fromBottom(dock.base + (tile?.lift ?? 0) + iconSize / 4 - height / 2, height)
             }
         }
 
