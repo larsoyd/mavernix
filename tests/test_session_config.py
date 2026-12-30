@@ -89,6 +89,16 @@ class SessionTestCase(unittest.TestCase):
         self.assertEqual(result.returncode, 0, f"{script} failed:\n{result.stderr}")
         return result.stdout
 
+    def wayfire_settings(self, choices):
+        """What the compositor is told with these user choices over the plain desktop."""
+        (self.home / ".config" / "mavernix").mkdir(parents=True, exist_ok=True)
+        (self.home / ".config" / "mavernix" / "plain.json").write_text(json.dumps(choices))
+        written = self.home / "session.ini"
+        self.run_script("make_wayfire_config.py", str(CONFIG_DIR / "plain.toml"), str(written))
+        settings = configparser.ConfigParser(interpolation=None, strict=False)
+        settings.read(written)
+        return settings
+
     def user_theme(self, name, text):
         """A theme of the user's own, with theme.toml holding `text`."""
         folder = self.home / ".local" / "share" / "mavernix" / "themes" / name
@@ -307,15 +317,6 @@ echo "$* (list written: $listed)" >> {self.asked_shell}
 
 
 class TestExtensionPlugins(SessionTestCase):
-    def wayfire_settings(self, choices):
-        (self.home / ".config" / "mavernix").mkdir(parents=True, exist_ok=True)
-        (self.home / ".config" / "mavernix" / "plain.json").write_text(json.dumps(choices))
-        written = self.home / "session.ini"
-        self.run_script("make_wayfire_config.py", str(CONFIG_DIR / "plain.toml"), str(written))
-        settings = configparser.ConfigParser(interpolation=None, strict=False)
-        settings.read(written)
-        return settings
-
     def test_off_loads_no_plugin(self):
         settings = self.wayfire_settings({})
         self.assertNotIn("focus-follows-mouse", settings["core"]["plugins"].split())
@@ -2251,15 +2252,6 @@ class TestWindowGaps(SessionTestCase):
         self.system = self.home / "data-dir"
         self.environment["XDG_DATA_DIRS"] = str(self.system)
 
-    def wayfire_settings(self, choices):
-        (self.home / ".config" / "mavernix").mkdir(parents=True, exist_ok=True)
-        (self.home / ".config" / "mavernix" / "plain.json").write_text(json.dumps(choices))
-        written = self.home / "session.ini"
-        self.run_script("make_wayfire_config.py", str(CONFIG_DIR / "plain.toml"), str(written))
-        settings = configparser.ConfigParser(interpolation=None, strict=False)
-        settings.read(written)
-        return settings
-
     def refused(self, window):
         (self.home / ".config" / "mavernix").mkdir(parents=True, exist_ok=True)
         (self.home / ".config" / "mavernix" / "plain.json").write_text(json.dumps({"window": window}))
@@ -2420,8 +2412,8 @@ class TestShellBlur(SessionTestCase):
     def test_blur_is_opt_in_and_targets_only_selected_shell_surfaces(self):
         self.assertEqual(self.generator.blur_section({}, {}), ([], []))
         for enabled, expected in (({"panel": True}, ['desktop-panel']),
-                                  ({"dock": True}, ['mavernix-dock']),
-                                  ({"panel": True, "dock": True}, ['desktop-panel', 'mavernix-dock'])):
+                                  ({"dock": True}, ['mavernix-dock-shelf']),
+                                  ({"panel": True, "dock": True}, ['desktop-panel', 'mavernix-dock-shelf'])):
             with self.subTest(enabled=enabled):
                 section, plugins = self.generator.blur_section(
                     {"blur": {**enabled, **self.WANTED}, **self.SWITCHED_ON}, {})
@@ -2442,7 +2434,33 @@ class TestShellBlur(SessionTestCase):
     def test_opaque_menu_bar_does_not_disable_dock_blur(self):
         matcher = self.matcher({"blur": {"panel": True, "dock": True, **self.WANTED},
                                 "panel": {"translucent_menu_bar": False}})
-        self.assertEqual(matcher, 'blur_by_default = app_id is "mavernix-dock"')
+        self.assertEqual(matcher, 'blur_by_default = app_id is "mavernix-dock-shelf"')
+
+    def test_only_the_docks_glass_is_blurred_with_and_without_reflections(self):
+        # a blur over the whole dock smears the desktop around the icons' shadows
+        for reflections in (False, True):
+            with self.subTest(reflections=reflections):
+                matcher = self.matcher({"dock": {"window_reflections": reflections},
+                                        "blur": {"dock": True, "dock_shelf": True}})
+                self.assertEqual(matcher, 'blur_by_default = app_id is "mavernix-dock-shelf"')
+
+    def test_glass_with_its_own_surface_gets_what_keeps_the_icons_above_it(self):
+        blurred = {"dock": True, "dock_shelf": True}
+        for name, choices, apart in (("neither", {}, False),
+                                     ("reflecting", {"dock": {"window_reflections": True}}, True),
+                                     ("blurred", {"blur": blurred}, True),
+                                     ("both", {"dock": {"window_reflections": True}, "blur": blurred}, True),
+                                     ("a look without dock blur", {"blur": {**blurred, "dock": False}}, False),
+                                     ("not switched on", {"blur": {"dock": True}}, False)):
+            with self.subTest(name=name):
+                settings = self.wayfire_settings({**choices, "desktops": {"still": ["dock"]}})
+                self.assertEqual("dock-window-reflections" in settings["core"]["plugins"].split(), apart)
+                self.assertEqual("mavernix-dock-shelf" in settings["still-surfaces"]["names"].split(), apart)
+                self.assertIn("mavernix-dock", settings["still-surfaces"]["names"].split())
+
+    def test_a_themes_own_dock_blur_counts_too(self):
+        self.assertTrue(self.generator.dock_glass_apart({"blur": {"dock_shelf": True}}, {"blur": {"dock": True}}))
+        self.assertFalse(self.generator.dock_glass_apart({"blur": {"dock_shelf": True}}, {}))
 
     def test_menu_bar_blur_is_independent_and_optional(self):
         for translucent, blurred, expected in ((True, False, False), (True, True, True),

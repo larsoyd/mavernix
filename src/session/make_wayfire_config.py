@@ -80,10 +80,16 @@ OVERLAY_BLUR_SURFACES = (
 )
 
 
+def dock_glass_apart(config, theme):
+    """Whether the shell draws the dock's glass on a surface of its own, the same rule as in Dock.qml."""
+    looks = {**theme.get("blur", {}), **config.get("blur", {})}
+    blurred = looks.get("dock", False) and looks.get("dock_shelf", False)
+    return bool(blurred or config.get("dock", {}).get("window_reflections"))
+
+
 def blur_section(config, theme):
     """Opt-in background blur for named shell surfaces, never normal windows."""
     looks = {**theme.get("blur", {}), **config.get("blur", {})}
-    dock_surface = "mavernix-dock-shelf" if config.get("dock", {}).get("window_reflections") else "mavernix-dock"
     # blur.panel and blur.dock say a surface can blur; the checkboxes in the
     # Dock & Menu Bar pane (blur.menu_bar, blur.dock_shelf, off at first)
     # switch it on.
@@ -91,7 +97,7 @@ def blur_section(config, theme):
     wanted = {"panel": looks.get("menu_bar", False)
               and config.get("panel", {}).get("translucent_menu_bar", False),
               "dock": looks.get("dock_shelf", False)}
-    surfaces = [name for key, name in (("panel", "desktop-panel"), ("dock", dock_surface))
+    surfaces = [name for key, name in (("panel", "desktop-panel"), ("dock", "mavernix-dock-shelf"))
                 if looks.get(key, False) and wanted[key]]
     if looks.get("overlays", False):
         surfaces.extend(OVERLAY_BLUR_SURFACES)
@@ -1386,7 +1392,7 @@ def desktop_sections(config, theme, key_lines):
             if part not in STILL_PARTS:
                 fail(f'[desktops] {key} names "{part}"; known: {", ".join(STILL_PARTS)}')
     surface_names = dict(STILL_PARTS)
-    if config.get("dock", {}).get("window_reflections"):
+    if dock_glass_apart(config, theme):
         surface_names["dock"] += " mavernix-dock-shelf"
     if still or as_two:
         sections.append([
@@ -1590,8 +1596,9 @@ def main():
         if section != "core":
             sections.append([f"[{section}]"] + lines)
 
-    if config.get("dock", {}).get("window_reflections"):
-        spread = config["dock"].get("window_reflection_blur", 9.0)
+    # also keeps the icons above glass that has a surface of its own
+    if dock_glass_apart(config, theme):
+        spread = config.get("dock", {}).get("window_reflection_blur", 9.0)
         if isinstance(spread, bool) or not isinstance(spread, (int, float)) or not 0 <= spread <= 12:
             fail("dock.window_reflection_blur must be between 0 and 12")
         plugins.append("dock-window-reflections")

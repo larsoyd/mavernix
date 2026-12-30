@@ -456,8 +456,10 @@ blur only shows while it is translucent, and the choice is kept for later.
 The Dock's blur doesn't depend on the menu bar's translucency.
 `blur.panel` and `blur.dock` only say that a surface can blur; on their own
 they blur nothing, so older imports that set them stay unblurred.
+
 It uses Wayfire's `blur` plugin with an explicit matcher for `desktop-panel`
-and/or `mavernix-dock`; ordinary windows are excluded.
+and/or `mavernix-dock-shelf`, the Dock's glass without its icons; ordinary
+windows are excluded.
 
 ```toml
 [blur]

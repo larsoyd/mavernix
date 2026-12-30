@@ -31,7 +31,7 @@ PanelWindow {
     property var shell: null
     // While raised the dock is above everything, the application grid included.
     property bool raised: false
-    // With window reflections the glass is a surface of its own in the
+    // Glass that blurs or reflects is a surface of its own in the
     // overlay layer, and the icons must stay above it there.
     //
     // In the top layer the compositor puts a fullscreen window above the
@@ -41,7 +41,7 @@ PanelWindow {
     // (0.11) then fits maximized windows to the larger space and, doing
     // so, takes them out of full screen. A browser's video left full
     // screen as soon as it got there.
-    readonly property bool inOverlay: raised || revealed || (windowReflections && !fullscreenApplication)
+    readonly property bool inOverlay: raised || revealed || (glassApart && !fullscreenApplication)
     WlrLayershell.layer: inOverlay ? WlrLayer.Overlay : WlrLayer.Top
     // Lets the compositor tell this surface from the shell's others.
     WlrLayershell.namespace: "mavernix-dock"
@@ -101,7 +101,7 @@ PanelWindow {
         }
         switchStep = "picture"
         switchBegan = Date.now()
-        const glass = windowReflections && glassWindow.visible ? glassWindow.contentItem : null
+        const glass = glassComes ? glassWindow.contentItem : null
         leaving.implicitHeight = dock.height
         if (!leaving.take(glass, dock.contentItem, from.devicePixelRatio)) {
             arriveAtOnce()
@@ -141,7 +141,7 @@ PanelWindow {
     // frames the dock's windows have handed over on the new screen
     property int dockFrames: 0
     property int glassFrames: 0
-    readonly property bool glassComes: windowReflections && glassWindow.visible
+    readonly property bool glassComes: glassApart && glassWindow.visible
     Connections {
         target: dock.switchStep === "window" ? dock.contentItem.Window.window : null
         function onFrameSwapped() {
@@ -337,10 +337,15 @@ PanelWindow {
 
     // Publish shelf geometry as its size, screen or visibility changes.
     readonly property bool windowReflections: !sideways && (choices.value("dock", "window_reflections") ?? false)
+    readonly property bool blurredGlass: (choices.value("blur", "dock_shelf") ?? false)
+        && (choices.value("blur", "dock") ?? settings.theme.blur?.dock ?? false)
+    // what the compositor does to the glass reaches all on its surface, so only the glass is on it
+    // the session's settings blur that surface by the same rule
+    readonly property bool glassApart: windowReflections || blurredGlass
     readonly property string reflectedShelf: JSON.stringify({
         output: dock.screen?.name ?? "",
         x: Math.round(dock.shelfEdges.left),
-        y: Math.round((dock.screen?.height ?? 0) - dock.shelfHeight + dock.sunk * dock.restingHeight),
+        y: Math.round((dock.screen?.height ?? 0) - dock.barBelow - dock.shelfHeight + dock.sunk * dock.restingHeight),
         width: dock.visible && dock.shelfIsSlab ? Math.round(dock.shelfEdges.right - dock.shelfEdges.left) : 0,
         height: dock.visible && dock.sunk < 1 ? Math.round(dock.shelfHeight) : 0,
         opacity: dock.choices.value("dock", "window_reflection_opacity") ?? 0.35,
@@ -458,9 +463,13 @@ PanelWindow {
         followDrag(screenX - origin.x, screenY - origin.y)
     }
 
+    // the room a menu bar at the bottom takes, which the dock's window ends above
+    readonly property real barBelow: (settings.config.panel?.position ?? "top") === "bottom"
+        && (shell?.panelScreens ?? []).some(barScreen => barScreen.name === dock.screen?.name)
+        ? (settings.theme.panel?.height ?? 0) : 0
     // the window's corner on its screen, it hangs along the dock's edge
     function windowOrigin() {
-        return DockAxis.windowOrigin(side, screen?.width ?? 0, screen?.height ?? 0, width, height)
+        return DockAxis.windowOrigin(side, screen?.width ?? 0, (screen?.height ?? 0) - barBelow, width, height)
     }
     function toScreen(windowX, windowY) {
         const origin = windowOrigin()
@@ -1495,48 +1504,71 @@ PanelWindow {
         return fromBottom(base + (tile?.lift ?? 0) + (tile?.iconSize ?? 0) / 2, 0)
     }
 
-    // the glass has its own surface so native reflections go above it
-    // and the icon, shadow and icon reflection layers above both
+    // the glass on its own surface, with blur and native reflections there
+    // and the icon, shadow and icon reflection layers above it
     PanelWindow {
         id: glassWindow
         screen: dock.screen
-        anchors { left: true; right: true; bottom: true }
-        implicitHeight: dock.looks.icon_shadow !== undefined ? dock.implicitHeight : dock.shelfHeight
+        anchors {
+            left: dock.edges.left
+            right: dock.edges.right
+            top: dock.edges.top
+            bottom: dock.edges.bottom
+        }
+        implicitHeight: dock.implicitHeight
+        implicitWidth: dock.implicitWidth
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "mavernix-dock-shelf"
         WlrLayershell.layer: WlrLayer.Overlay
         color: "transparent"
         mask: Region {}
         // with the dock, under a fullscreen window unless the dock is raised above it
-        visible: dock.visible && dock.windowReflections && dock.inOverlay && glassKeepShown.canShow
+        visible: dock.visible && dock.glassApart && dock.inOverlay && glassKeepShown.canShow
         KeepShown { id: glassKeepShown; target: glassWindow }
         Binding {
             target: glassWindow.contentItem
             property: "y"
-            value: dock.sunk * dock.restingHeight
+            value: dock.contentItem.y
         }
-        // only the part behind the glass, as the blur under this surface
-        // would smear the desktop around a shadow above the shelf
-        DockIconShadows {
-            owner: dock
-            places: placeModel
-            icons: themeIcons
-            clip: true
-            width: parent.width
-            height: dock.shelfHeight
-            // by this window's own height: the dock's is not there yet while both are being made
-            y: glassWindow.height - height
-            edge: height
+        Binding {
+            target: glassWindow.contentItem
+            property: "x"
+            value: dock.contentItem.x
         }
 
-        Loader {
-            x: dock.shelfEdges.left
-            width: dock.shelfEdges.right - dock.shelfEdges.left
-            height: dock.shelfHeight
-            y: glassWindow.height - height
-            opacity: shelf.opacity
-            active: dock.windowReflections
-            sourceComponent: dock.shelfIsSlab ? slabShelf : boxShelf
+        // turned onto the dock's side as the dock's own strip is
+        Item {
+            width: dock.alongLength
+            height: dock.thickness
+            // this window goes behind the menu bar, the dock's own ends at it
+            // on the bottom by its own height: the dock's is not there yet while both are being made
+            y: glassWindow.height - dock.barBelow - (dock.sideways ? dock.height : height)
+            transform: Matrix4x4 {
+                matrix: Qt.matrix4x4(DockAxis.matrix4(DockAxis.stripMatrix(dock.side, dock.thickness)))
+            }
+
+            // only the part behind the glass, as the blur under this surface
+            // would smear the desktop around a shadow above the shelf
+            DockIconShadows {
+                owner: dock
+                places: dock.sideways ? null : placeModel
+                icons: themeIcons
+                clip: true
+                width: parent.width
+                height: dock.shelfHeight
+                y: parent.height - height
+                edge: height
+            }
+
+            Loader {
+                x: dock.shelfEdges.left
+                width: dock.shelfEdges.right - dock.shelfEdges.left
+                height: dock.shelfHeight
+                y: parent.height - height
+                opacity: shelf.opacity
+                active: dock.glassApart
+                sourceComponent: shelf.sourceComponent
+            }
         }
     }
 
@@ -1589,23 +1621,21 @@ PanelWindow {
             places: dock.sideways && !dock.sideIconShadow ? null : placeModel
             icons: themeIcons
             strength: dock.sideways ? dock.sideIconShadowStrength : 1
-            // glass with a surface of its own has the part behind it
-            clip: dock.windowReflections
+            // a bottom dock's glass with a surface of its own has the part behind it there
+            readonly property bool split: dock.glassApart && !dock.sideways
+            clip: split
             width: parent.width
-            height: parent.height - (dock.windowReflections ? dock.shelfHeight : 0)
+            height: parent.height - (split ? dock.shelfHeight : 0)
             edge: parent.height
         }
 
         Loader {
             id: shelf
-            visible: !dock.windowReflections
+            visible: !dock.glassApart
             // a side dock's icon shadows lie on its glass, a bottom dock's show through it
             z: dock.sideways ? -1 : 0
             // The shelf's finish is independent of the menu bar's translucency.
-            opacity: (dock.choices.value("blur", "dock_shelf") ?? false)
-                     && (dock.choices.value("blur", "dock")
-                      ?? dock.settings.theme.blur?.dock ?? false)
-                     ? Math.max(0, Math.min(1, dock.choices.value("blur", "dock_opacity")
+            opacity: dock.blurredGlass ? Math.max(0, Math.min(1, dock.choices.value("blur", "dock_opacity")
                         ?? dock.settings.theme.blur?.dock_opacity ?? 1)) : 1
             x: dock.shelfEdges.left
             width: dock.shelfEdges.right - dock.shelfEdges.left

@@ -342,16 +342,6 @@ class output_t : public wf::per_output_plugin_instance_t
             return;
         auto node = std::make_shared<node_t>(state);
         manager->add_transformer(node, wf::TRANSFORMER_BLUR + 1);
-        // Both surfaces share the overlay layer; the icons must remain above the shelf.
-        for (auto other : wf::get_core().get_all_views())
-        {
-            if (other->get_app_id() == "mavernix-dock" && other->is_mapped() && other->get_output() == output)
-            {
-                auto root = other->get_root_node();
-                if (root->parent() == view->get_root_node()->parent())
-                    wf::scene::raise_to_front(root);
-            }
-        }
         dock_node = node;
     }
     void init() override { output->render->add_effect(&prepare, wf::OUTPUT_EFFECT_DAMAGE); }
@@ -364,24 +354,39 @@ class output_t : public wf::per_output_plugin_instance_t
         state->pictures.clear();
     }
 };
+// both surfaces share the overlay layer and the icons must remain above the shelf
+static void raise_icons_over(wayfire_view shelf)
+{
+    if (shelf->get_app_id() != "mavernix-dock-shelf")
+        return;
+    for (auto other : wf::get_core().get_all_views())
+    {
+        auto root = other->get_root_node();
+        if (other->get_app_id() == "mavernix-dock" && other->is_mapped() &&
+            other->get_output() == shelf->get_output() && root->parent() == shelf->get_root_node()->parent())
+            wf::scene::raise_to_front(root);
+    }
+}
 class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mixin_t<output_t>
 {
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
-    wf::signal::connection_t<wf::view_mapped_signal> mapped = [this](auto* event) {
+    wf::signal::connection_t<wf::view_mapped_signal> mapped = [this](auto* event) { meet(event->view); };
+    void meet(wayfire_view view)
+    {
+        raise_icons_over(view);
         for (auto& [output, inst] : output_instance)
-            inst->attach(event->view);
-    };
+            inst->attach(view);
+    }
 
   public:
     void init() override
     {
-        if (!wf::get_core().is_gles2())
-            return;
-        init_output_tracking();
+        // the reflections need OpenGL, the order of the surfaces does not
+        if (wf::get_core().is_gles2())
+            init_output_tracking();
         wf::get_core().connect(&mapped);
         for (auto view : wf::get_core().get_all_views())
-            for (auto& [output, inst] : output_instance)
-                inst->attach(view);
+            meet(view);
         methods->register_method("dock-window-reflections/configure", [this](const wf::json_t& data) {
             std::string name = wf::ipc::json_get_string(data, "output");
             for (auto& [output, inst] : output_instance)
