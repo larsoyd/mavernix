@@ -13,6 +13,7 @@ PanelWindow {
 
     // pointX/pointY: where the icon's middle is on the screen.
     property string iconSource: ""
+    property string badge: ""
     property real iconSize: 0
     property real pointX: 0
     property real pointY: 0
@@ -53,6 +54,13 @@ PanelWindow {
         height: drag.iconSize
         source: drag.iconSource
         sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+
+        DockBadge {
+            anchors.fill: parent
+            label: drag.badge
+            looks: drag.looks.badge ?? ({})
+            drawnSide: drag.iconSize
+        }
     }
 
     // A strip of frames, one below the other (or side by side, as Mojave

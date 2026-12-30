@@ -132,7 +132,7 @@ text_widening = 0.5       # makes thin white digits hold their weight; 0 for non
 text_shadow = { color = "#b0101080", blur = 1 }
 ```
 
-A badge is drawn even where a theme has no `[dock.badge]`, and a key left out keeps the usual look.
+A badge is drawn even where a theme has no `[dock.badge]`, and a key left out keeps the usual look. The same badge stands on the icon while it is dragged and on the program in the application grid, where a folder shows the sum of its programs' numbers.
 
 The number comes from the program itself, through the Unity launcher's signal `com.canonical.Unity.LauncherEntry.Update` on the session bus. Browsers, mail and chat programs that never send one get the count in a window's title, such as `(3) Inbox`, or else the number of their notifications since you last turned to them.
 

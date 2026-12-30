@@ -376,7 +376,7 @@ PanelWindow {
     // --- Dragging a tile ---------------------------------------------------------
     // Tiles can be dragged along the dock or out of it.
 
-    // What is being dragged: { listedAs, iconSource, fromOutside }, or null.
+    // what is being dragged: { listedAs, iconSource, program, fromOutside }, or null
     property var dragged: null
     // Where it would land, counted among all kept tiles along the dock.
     property int dragLanding: 0
@@ -430,7 +430,7 @@ PanelWindow {
     function dragTo(index, windowX, windowY) {
         if (dragged === null) {
             dragged = { listedAs: places[index].listedAs, iconSource: tiles.itemAt(index).iconSource,
-                        fromOutside: false }
+                        program: places[index].entry?.id, fromOutside: false }
         }
         followDrag(windowX, windowY)
     }
@@ -457,7 +457,7 @@ PanelWindow {
     // Something dragged in from elsewhere, such as a program from the application grid.
     function dragFromOutside(listedAs, iconSource, screenX, screenY) {
         if (dragged === null) {
-            dragged = { listedAs: asShellTile(listedAs), iconSource: iconSource, fromOutside: true }
+            dragged = { listedAs: asShellTile(listedAs), iconSource: iconSource, program: listedAs, fromOutside: true }
         }
         const origin = windowOrigin()
         followDrag(screenX - origin.x, screenY - origin.y)
@@ -583,6 +583,7 @@ PanelWindow {
         looks: dock.looks
         themeDirectory: dock.themeDirectory
         iconSource: dock.dragged?.iconSource ?? ""
+        badge: dock.badges[dock.dragged?.program] ?? ""
         iconSize: dock.tileSize - 2 * dock.tileMargin
         pointX: dock.dragScreenX
         pointY: dock.dragScreenY
@@ -1996,7 +1997,7 @@ PanelWindow {
                 side: dock.side
                 bounce: dock.looks.launch_bounce
                 pressedDarken: dock.looks.pressed_darken
-                badge: dock.badgeOf(place, windows)
+                badge: place.entry === null || place.window !== null ? "" : (dock.badges[place.entry.id] ?? "")
                 badgeLooks: dock.looks.badge ?? ({})
                 // A tile that joins a dock already on screen grows into place.
                 appearDuration: dock.settled ? dock.looks.tile_appear_ms : 0
@@ -2128,14 +2129,16 @@ PanelWindow {
         }
         toldCounts = told
     }
-    function badgeOf(place, windows) {
-        if (place.entry === null || place.window !== null) {
-            return ""
+    // what programs' badges say, in the dock and the app grid, by entry id
+    readonly property var badges: {
+        const titles = {}
+        for (const window of ToplevelManager.toplevels.values) {
+            const entry = WindowPrograms.entry(window.appId, window.title)
+            if (entry !== null && DockCounts.getsMessages(entry.id, entry.categories)) {
+                titles[entry.id] = (titles[entry.id] ?? []).concat([window.title])
+            }
         }
-        const id = place.entry.id
-        const titles = DockCounts.getsMessages(id, place.entry.categories) ? windows.map(window => window.title) : []
-        return DockCounts.label(toldCounts[id]?.label ?? "", toldCounts[id]?.tells ?? false, titles,
-                                waitingNotices[id]?.length ?? 0)
+        return DockCounts.labels(toldCounts, titles, waitingNotices)
     }
 
     // --- The menu of a place ------------------------------------------------------

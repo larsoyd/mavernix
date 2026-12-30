@@ -94,6 +94,39 @@ class TestDockCounts : public QObject
         QCOMPARE(label("", false, {}, 0), QString());
     }
 
+    void every_program_with_something_to_say_has_a_label()
+    {
+        const auto told = [](const char* label) { return QVariantMap{{"label", QString(label)}, {"tells", true}}; };
+        const QVariantMap labels = call("labels",
+            {QVariantMap{{"chat", told("3")}, {"mail", told("")}},
+                QVariantMap{{"web", QStringList{"(4) Inbox"}}, {"page", QStringList{"(6) Chat"}},
+                    {"mail", QStringList{"(9) Mail"}}, {"quiet", QStringList{"News"}}},
+                QVariantMap{{"web", QVariantList{7}}, {"other", QVariantList{1, 2}}, {"mail", QVariantList{5}}}})
+                                       .toMap();
+        QCOMPARE(labels, (QVariantMap{{"chat", "3"}, {"web", "4"}, {"page", "6"}, {"other", "2"}}));
+    }
+
+    void a_folder_adds_up_its_programs_data()
+    {
+        QTest::addColumn<QStringList>("labels");
+        QTest::addColumn<QString>("sum");
+        QTest::newRow("two counts") << QStringList{"5", "128"} << "133";
+        QTest::newRow("one of three") << QStringList{"", "7", ""} << "7";
+        QTest::newRow("none") << QStringList{"", ""} << "";
+        QTest::newRow("empty") << QStringList{} << "";
+        QTest::newRow("zeros") << QStringList{"0", "0"} << "";
+        QTest::newRow("words do not count") << QStringList{QStringLiteral("•"), "new", "3"} << "3";
+        QTest::newRow("only words") << QStringList{QStringLiteral("•")} << "";
+        QTest::newRow("a page that stops counting") << QStringList{"99+", "5"} << "104+";
+        QTest::newRow("part numbers") << QStringList{"3 new", "1.5", "-2", "4"} << "4";
+    }
+    void a_folder_adds_up_its_programs()
+    {
+        QFETCH(QStringList, labels);
+        QFETCH(QString, sum);
+        QCOMPARE(call("sum", {labels}).toString(), sum);
+    }
+
     void only_programs_that_get_messages_wait_to_be_read_data()
     {
         QTest::addColumn<QStringList>("categories");

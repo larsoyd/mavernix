@@ -55,7 +55,7 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 - The dock separator's menu and Apple menu > Dock have Mavericks' entries: hiding, magnification, the position and Dock Preferences. Minimizing into the program's icon is set in Settings, Dock.
 - Digging at the bottom edge of any screen brings the dock to that screen, sliding it out of the old one as on OS X 10.9. This also works over full screen windows.
 - An unkept program's tile grows in, bounces once, and shrinks away when the program quits. A closed minimised window's tile shrinks away too.
-- Dock icons carry Mavericks' red badge with the number of unread messages, for programs that send one, such as Discord and Thunderbird. Browsers, mail and chat programs that send none, Chrome among them, show the count in a page's title or their notifications since you last turned to them.
+- Dock icons carry Mavericks' red badge with the number of unread messages, for programs that send one, such as Discord and Thunderbird. Browsers, mail and chat programs that send none, Chrome among them, show the count in a page's title or their notifications since you last turned to them. The badge stays on an icon you drag and also shows in the app grid, where a folder adds up its programs.
 - A program that ends before it shows a window stops bouncing at once, instead of bouncing until the theme's time limit.
 - Dock icons are scaled down with Lanczos, and a program's own icon is fitted to the theme's proportions.
 - Steam games, Lutris games and Minecraft show their own names and icons.

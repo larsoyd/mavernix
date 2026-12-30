@@ -2,6 +2,7 @@
 // programs in a little three by three grid, and the folder's name
 
 import QtQuick
+import "DockCounts.js" as DockCounts
 import "ThemeValues.js" as ThemeValues
 
 Item {
@@ -67,6 +68,17 @@ Item {
                 }
             }
         }
+    }
+
+    // stands out over the tile's corner, further than a program's
+    AppGridBadge {
+        x: art.x + Math.round(tile.iconSize * 0.123)
+        y: -Math.round(tile.iconSize * 0.1)
+        width: tile.iconSize
+        height: tile.iconSize
+        opacity: art.opacity
+        appGrid: tile.appGrid
+        label: DockCounts.sum(tile.folder.entries.map(entry => tile.appGrid.badges[entry.id] ?? ""))
     }
 
     AppGridLabel {

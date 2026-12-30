@@ -35,6 +35,25 @@ function label(told, tells, titles, waiting) {
     return largest !== "" ? largest : waiting > 0 ? String(waiting) : ""
 }
 
+// label() of every program that has one, all by the program's entry id
+function labels(told, titles, waiting) {
+    const found = {}
+    for (const id of new Set(Object.keys(told).concat(Object.keys(titles), Object.keys(waiting)))) {
+        const text = label(told[id]?.label ?? "", told[id]?.tells ?? false, titles[id] ?? [], waiting[id]?.length ?? 0)
+        if (text !== "") {
+            found[id] = text
+        }
+    }
+    return found
+}
+
+// what a folder says of its programs, words like "new" do not add up
+function sum(labels) {
+    const counts = labels.filter(label => /^\d+\+?$/.test(label))
+    const total = counts.reduce((sum, count) => sum + parseInt(count), 0)
+    return total === 0 ? "" : total + (counts.some(count => count.endsWith("+")) ? "+" : "")
+}
+
 // the notifications waiting, as lists of their ids by the program's entry id
 // each of these gives a new object, or the same one where nothing changes
 

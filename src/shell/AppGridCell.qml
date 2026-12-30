@@ -16,32 +16,45 @@ Item {
     readonly property real iconSize: appGrid.fit.iconSize
     // from the icon's top to its name's baseline
     readonly property real labelBaseline: iconSize + appGrid.labelGap
+    readonly property string badge: appGrid.badges[entry?.id] ?? ""
 
     width: appGrid.fit.columnPitch
     height: appGrid.fit.rowPitch
 
-    Image {
-        id: icon
+    // the icon and its badge, which fade as one
+    Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: cell.iconSize
         height: cell.iconSize
-        sourceSize: Qt.size(width, height)
-        // off the main thread as there is one per program, but not quickshell's stand-ins
-        asynchronous: !source.toString().startsWith("image://icon/")
-        source: cell.entry !== null ? cell.appGrid.iconFor(cell.entry) : ""
         opacity: press.dragging ? 0.3 : (press.pressed ? 0.6 : 1)
+        layer.enabled: opacity < 1 && cell.badge !== ""
 
-        readonly property bool waiting: cell.counted && status === Image.Loading
-        onWaitingChanged: cell.appGrid.iconsWaiting += waiting ? 1 : -1
-        Component.onCompleted: {
-            if (waiting) {
-                cell.appGrid.iconsWaiting += 1
+        Image {
+            id: icon
+            anchors.fill: parent
+            sourceSize: Qt.size(width, height)
+            // off the main thread as there is one per program, but not quickshell's stand-ins
+            asynchronous: !source.toString().startsWith("image://icon/")
+            source: cell.entry !== null ? cell.appGrid.iconFor(cell.entry) : ""
+
+            readonly property bool waiting: cell.counted && status === Image.Loading
+            onWaitingChanged: cell.appGrid.iconsWaiting += waiting ? 1 : -1
+            Component.onCompleted: {
+                if (waiting) {
+                    cell.appGrid.iconsWaiting += 1
+                }
+            }
+            Component.onDestruction: {
+                if (waiting) {
+                    cell.appGrid.iconsWaiting -= 1
+                }
             }
         }
-        Component.onDestruction: {
-            if (waiting) {
-                cell.appGrid.iconsWaiting -= 1
-            }
+
+        AppGridBadge {
+            anchors.fill: parent
+            appGrid: cell.appGrid
+            label: cell.badge
         }
     }
 

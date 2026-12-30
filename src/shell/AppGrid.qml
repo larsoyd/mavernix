@@ -59,6 +59,9 @@ PanelWindow {
 
     // The shell's dock, for "Keep in Dock" in a program's menu; may be null.
     property var dock: null
+    // its icons' badges stand on the grid's too
+    readonly property var badges: dock?.badges ?? ({})
+    readonly property var badgeLooks: dock?.looks.badge ?? ({})
 
     // An application's icon is being dragged (the dock listens, to take it
     // in). `dragGivenUp` means the grid was closed under the drag.
@@ -554,14 +557,23 @@ PanelWindow {
                                     y: grid.fit.firstIconTop + row * height + grid.rowMove(page.index, row)
                                     // Launchpad fades the rest to grey as well as down
                                     readonly property bool faded: grid.openFolder !== null && !isOpen
-                                    opacity: faded ? 1 - (1 - grid.fadedOpacity) * grid.folderOpening : 1
-                                    layer.enabled: faded
-                                    layer.effect: MultiEffect {
-                                        saturation: -grid.folderOpening
-                                    }
 
-                                    Loader {
-                                        sourceComponent: slot.isFolder ? folderTile : programCell
+                                    Item {
+                                        // the layer reaches up over a folder's badge
+                                        readonly property int above: Math.ceil(grid.fit.iconSize / 8)
+                                        y: -above
+                                        width: slot.width
+                                        height: slot.height + above
+                                        opacity: slot.faded ? 1 - (1 - grid.fadedOpacity) * grid.folderOpening : 1
+                                        layer.enabled: slot.faded
+                                        layer.effect: MultiEffect {
+                                            saturation: -grid.folderOpening
+                                        }
+
+                                        Loader {
+                                            y: parent.above
+                                            sourceComponent: slot.isFolder ? folderTile : programCell
+                                        }
                                     }
                                     Component {
                                         id: programCell
