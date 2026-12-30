@@ -1171,6 +1171,12 @@ def write_kvantum_theme(theme, theme_directory, output_directory):
 
     add_kvantum_mavericks_parts(picture, settings, controls, theme_directory)
 
+    # stock themes tint these labels under the pointer
+    for name in ("CheckBox", "RadioButton", "GroupBox", "ToolboxTab"):
+        for tail in ("color", "inactive.color"):
+            if settings.has_option(name, f"text.normal.{tail}"):
+                settings[name][f"text.focus.{tail}"] = settings[name][f"text.normal.{tail}"]
+
     if smooth_labels(controls):
         # said in every section, as one that inherits would take a base theme's own value first
         greyed = settings["GeneralColors"].get("disabled.text.color")

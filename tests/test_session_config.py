@@ -2836,6 +2836,21 @@ label = { normal = ["#2e2e2e", "#4d4d4d"], normal_inactive = ["#2e2e2e94", "#4d4
         normal = {key: value for key, value in wanted.items() if key.startswith("text.normal.")}
         self.assertEqual({key: parser["Toolbar"].get(key) for key in normal}, normal)
 
+    def test_the_pointer_over_a_control_leaves_its_label_alone(self):
+        theme = self.themed_with_tool_buttons()
+        toml = theme / "theme.toml"
+        text = toml.read_text()
+        self.assertIn('kvantum_base = "KvFlatLight"', text)
+        for base in ("KvFlatLight", "KvMojaveLight", "KvMojave"):
+            toml.write_text(text.replace('kvantum_base = "KvFlatLight"', f'kvantum_base = "{base}"'))
+            parser = self.kvantum_sections(self.kvantum_output(theme)[1])
+            for section in ("CheckBox", "RadioButton", "GroupBox", "ToolboxTab"):
+                with self.subTest(base=base, section=section):
+                    colors = parser[section]
+                    self.assertIsNotNone(colors.get("text.normal.color"))
+                    self.assertEqual(colors.get("text.focus.color"), colors["text.normal.color"])
+                    self.assertEqual(colors.get("text.focus.inactive.color"), colors.get("text.normal.inactive.color"))
+
     def themed_with_smooth_labels(self, tab_keys=""):
         theme = self.themed_with_tool_buttons()
         toml = theme / "theme.toml"
