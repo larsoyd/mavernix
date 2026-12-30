@@ -100,6 +100,25 @@ class TestDesktopPane : public QObject
         QCOMPARE(box(pane, QStringLiteral("Deselect icons after opening"))->isChecked(), true);
     }
 
+    // a config from before the choice leaves it out, and the shell hides the icons then
+    void hidingWithWindowsIsOnUntilUnticked()
+    {
+        const QString words = QStringLiteral("Hide icons while a window is open");
+        start({{QStringLiteral("show"), true}});
+        Choices unset;
+        DesktopPane unsetPane(unset);
+        QCOMPARE(box(unsetPane, words)->isChecked(), true);
+        box(unsetPane, words)->setChecked(false);
+        QCOMPARE(chosen(unset, "hide_with_windows"), QVariant(false));
+
+        start({{QStringLiteral("show"), true}, {QStringLiteral("hide_with_windows"), false}});
+        Choices off;
+        DesktopPane offPane(off);
+        QCOMPARE(box(offPane, words)->isChecked(), false);
+        box(offPane, words)->setChecked(true);
+        QCOMPARE(chosen(off, "hide_with_windows"), QVariant(true));
+    }
+
     void theyWaitForTheFilesToBeShown()
     {
         start({{QStringLiteral("show"), false}});
@@ -108,7 +127,9 @@ class TestDesktopPane : public QObject
         QCheckBox* files = box(pane, QStringLiteral("Show the files of the Desktop folder"));
         QCOMPARE(box(pane, QStringLiteral("Snap icons to grid"))->isEnabled(), false);
         QCOMPARE(box(pane, QStringLiteral("Deselect icons after opening"))->isEnabled(), false);
+        QCOMPARE(box(pane, QStringLiteral("Hide icons while a window is open"))->isEnabled(), false);
         files->setChecked(true);
+        QCOMPARE(box(pane, QStringLiteral("Hide icons while a window is open"))->isEnabled(), true);
         QCOMPARE(box(pane, QStringLiteral("Snap icons to grid"))->isEnabled(), true);
         QCOMPARE(box(pane, QStringLiteral("Deselect icons after opening"))->isEnabled(), true);
     }
@@ -126,6 +147,7 @@ class TestDesktopPane : public QObject
             QVERIFY2(reset.contains(QStringLiteral("desktop_files.") + QLatin1String(key)), qPrintable(reset.join(' ')));
         }
         QVERIFY2(reset.contains(QStringLiteral("desktop_files.deselect_after_opening")), qPrintable(reset.join(' ')));
+        QVERIFY2(reset.contains(QStringLiteral("desktop_files.hide_with_windows")), qPrintable(reset.join(' ')));
         QVERIFY2(reset.contains(QStringLiteral("panel.line_strength")), qPrintable(reset.join(' ')));
     }
 

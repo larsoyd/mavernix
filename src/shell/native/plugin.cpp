@@ -29,6 +29,7 @@
 #include "lid-watch.hpp"
 #include "main-screen.hpp"
 #include "menu-registrar.hpp"
+#include "open-windows.hpp"
 #include "overview-gesture.hpp"
 #include "pointer-place.hpp"
 #include "recent-items.hpp"
@@ -93,6 +94,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<LidWatch>(uri, major_version, minor_version, "LidWatch");
     qmlRegisterType<MainScreen>(uri, major_version, minor_version, "MainScreen");
     qmlRegisterType<MenuRegistrar>(uri, major_version, minor_version, "MenuRegistrar");
+    qmlRegisterType<OpenWindows>(uri, major_version, minor_version, "OpenWindows");
     qmlRegisterType<OverviewGesture>(uri, major_version, minor_version, "OverviewGesture");
     qmlRegisterType<PointerPlace>(uri, major_version, minor_version, "PointerPlace");
     qmlRegisterType<RecentItems>(uri, major_version, minor_version, "RecentItems");

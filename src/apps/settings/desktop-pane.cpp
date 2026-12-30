@@ -76,6 +76,15 @@ DesktopPane::DesktopPane(Choices& choices, QWidget* parent) : QWidget(parent)
     connect(files, &QCheckBox::toggled, this,
         [&choices](bool on) { choices.set(QStringLiteral("desktop_files"), QStringLiteral("show"), on); });
     form->addCheck(files);
+    // on until unticked, as the shell takes a config without the choice
+    const QVariant hides = choices.value(QStringLiteral("desktop_files"), QStringLiteral("hide_with_windows"));
+    auto* hide = new QCheckBox(
+        words.value(QStringLiteral("desktop_hide_with_windows"), QStringLiteral("Hide icons while a window is open"))
+            .toString());
+    hide->setChecked(!hides.isValid() || hides.toBool());
+    connect(hide, &QCheckBox::toggled, this, [&choices](bool on) {
+        choices.set(QStringLiteral("desktop_files"), QStringLiteral("hide_with_windows"), on);
+    });
     // the grid is one of the view options' arrangements, the old switch counts until one is chosen
     const QVariant arrangement = choices.value(QStringLiteral("desktop_files"), QStringLiteral("arrange_by"));
     auto* snap = new QCheckBox(
@@ -94,7 +103,7 @@ DesktopPane::DesktopPane(Choices& choices, QWidget* parent) : QWidget(parent)
     connect(deselect, &QCheckBox::toggled, this, [&choices](bool on) {
         choices.set(QStringLiteral("desktop_files"), QStringLiteral("deselect_after_opening"), on);
     });
-    for (QCheckBox* box : {snap, deselect})
+    for (QCheckBox* box : {hide, snap, deselect})
     {
         box->setEnabled(files->isChecked());
         connect(files, &QCheckBox::toggled, box, &QWidget::setEnabled);

@@ -602,6 +602,8 @@ home_folder = "Home"
 [desktop_files]
 # Files of a folder shown as icons on the desktop.
 show = true
+# They fade away while a window is open on their screen.
+hide_with_windows = true
 folder = "~/Desktop"
 # Finder's view options for the desktop, as its View Options panel sets them.
 # Icon size 16 to 128 in steps of 4, grid spacing 1 to 100, text size 10 to 16.
@@ -960,6 +962,7 @@ menu_bar_line = "Menu bar line:"
 menu_bar_line_low = "None"
 menu_bar_line_high = "Mavericks"
 desktop_show_files = "Show the files of the Desktop folder"
+desktop_hide_with_windows = "Hide icons while a window is open"
 desktop_snap_to_grid = "Snap icons to grid"
 desktop_deselect_after_opening = "Deselect icons after opening"
 desktop_picture_choose = "Choose a picture…"

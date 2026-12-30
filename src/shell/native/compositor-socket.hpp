@@ -30,6 +30,9 @@ class CompositorSocket : public QObject
     // An answer that is a list arrives as an object with the field "list".
     void request(const QString& method, const QJsonObject& data, AnswerHandler onAnswer);
 
+    // holds the caller until everything asked for is answered, at most this long
+    void waitForAnswers(int mostMs);
+
   signals:
     void connected();
     // The compositor has gone away (or was never reached); open() tries again.

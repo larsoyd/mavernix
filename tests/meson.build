@@ -126,6 +126,16 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native],
     },
+    'open-windows': {
+        'sources': [
+            test_sources / 'shell/native/open-windows.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/open-windows.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'entry-cursor': {
         'sources': [
             test_sources / 'shell/native/entry-cursor.cpp',
@@ -593,6 +603,14 @@ desktop_icon_motion_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('desktop-icon-motion', desktop_icon_motion_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+desktop_icons_aside_test = executable(
+    'test-desktop-icons-aside',
+    ['test-desktop-icons-aside.cpp', qt.compile_moc(sources: 'test-desktop-icons-aside.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml', 'Quick'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('desktop-icons-aside', desktop_icons_aside_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 desktop_keys_test = executable(
     'test-desktop-keys',

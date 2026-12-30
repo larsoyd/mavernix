@@ -1,5 +1,6 @@
 #include "compositor-socket.hpp"
 
+#include <QDeadlineTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QtEndian>
@@ -71,6 +72,15 @@ void CompositorSocket::request(const QString& method, const QJsonObject& data, A
     socket.write(length);
     socket.write(body);
     waitingForAnswer.enqueue(std::move(onAnswer));
+}
+
+void CompositorSocket::waitForAnswers(int mostMs)
+{
+    QDeadlineTimer deadline(mostMs);
+    while (!waitingForAnswer.isEmpty() && !deadline.hasExpired())
+    {
+        socket.waitForReadyRead(int(deadline.remainingTime()));
+    }
 }
 
 void CompositorSocket::readAvailableMessages()

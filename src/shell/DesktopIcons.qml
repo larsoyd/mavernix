@@ -45,6 +45,24 @@ Item {
     readonly property bool shown: looks !== null && (userChoices.value("desktop_files", "show") ?? false)
     visible: shown
 
+    // icons out of sight keep their places and their pick, but take no press, drop or key
+    OpenWindows {
+        id: openWindows
+    }
+    DesktopIconsAside {
+        id: aside
+        wanted: icons.chosen("hide_with_windows") ?? true
+        known: openWindows.known
+        windowOpen: openWindows.screens.includes(icons.screen.name)
+        inUse: icons.carrying || icons.dragOver || icons.banding || icons.renamingIndex >= 0
+               || icons.menuKind === "file" || viewOptions.visible
+        duration: icons.looks?.hide_ms ?? 350
+        onAwayChanged: console.info(`[desktop] icons away=${away} windows_on=${openWindows.screens} in_use=${inUse}`)
+    }
+    opacity: aside.strength
+    // faded as one picture, or what lies under an icon's parts would show through them
+    layer.enabled: aside.strength > 0 && aside.strength < 1
+
     readonly property string folder: DesktopShortcut.folder(Quickshell, settings)
     // finder's view options, kept in the user's choices
     function chosen(key) {
@@ -342,6 +360,7 @@ Item {
         return themeIcons.path(name, "")
     }
     DesktopViewOptions {
+        id: viewOptions
         desktop: icons
     }
 
@@ -571,7 +590,7 @@ Item {
             }
             icons.bandFrom = Qt.point(mouse.x, mouse.y)
             icons.bandTo = icons.bandFrom
-            icons.banding = true
+            icons.banding = !aside.away
         }
         onPositionChanged: mouse => {
             if (icons.banding) {
@@ -583,9 +602,27 @@ Item {
     }
 
     property string carriedPath: ""
+    property bool carrying: false
+
+    // files held over the desktop bring the icons back, a moment longer so a drop is seen to land
+    property bool dragOver: false
+    function dragIsOver(over) {
+        if (over) {
+            dragGone.stop()
+            dragOver = true
+        } else {
+            dragGone.restart()
+        }
+    }
+    Timer {
+        id: dragGone
+        interval: 1000
+        onTriggered: icons.dragOver = false
+    }
 
     DropArea {
         anchors.fill: parent
+        onContainsDragChanged: icons.dragIsOver(containsDrag)
         onEntered: drag => {
             if (!DroppedFiles.canDrop(drag)) {
                 drag.accepted = false
@@ -613,14 +650,22 @@ Item {
     }
 
     focus: true
-    Keys.onDeletePressed: trashPicked()
-    Keys.onEscapePressed: pickNone()
-    Keys.onSpacePressed: previewPicked()
-    Keys.onReturnPressed: startRenaming()
     Keys.onPressed: event => {
         const arrows = { [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Up]: "up", [Qt.Key_Down]: "down" }
         const control = (event.modifiers & Qt.ControlModifier) !== 0
-        if (arrows[event.key] !== undefined) {
+        const forViewOptions = (event.modifiers & Qt.MetaModifier) !== 0 && event.key === Qt.Key_J
+        if (aside.away && !forViewOptions) {
+            return
+        }
+        if (event.key === Qt.Key_Delete) {
+            trashPicked()
+        } else if (event.key === Qt.Key_Escape) {
+            pickNone()
+        } else if (event.key === Qt.Key_Space) {
+            previewPicked()
+        } else if (event.key === Qt.Key_Return) {
+            startRenaming()
+        } else if (arrows[event.key] !== undefined) {
             movePick(arrows[event.key], (event.modifiers & Qt.ShiftModifier) !== 0)
         } else if (control && event.key === Qt.Key_A) {
             pickedPaths = entries.map(entry => entry.path)
@@ -630,7 +675,7 @@ Item {
             duplicatePicked()
         } else if (control && event.key === Qt.Key_Backspace) {
             trashPicked()
-        } else if ((event.modifiers & Qt.MetaModifier) !== 0 && event.key === Qt.Key_J) {
+        } else if (forViewOptions) {
             toggleViewOptions()
         } else if (!control && (event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) === 0
                    && event.text.trim() !== "") {
@@ -876,6 +921,7 @@ Item {
             evenly: icons.glidesEvenly
             width: icons.iconSize
             height: icons.iconSize
+            enabled: !aside.away
 
             Fill {
                 readonly property real reach: icons.looks?.picked_reach ?? 4
@@ -925,6 +971,13 @@ Item {
                 Drag.onActiveChanged: {
                     if (Drag.active) {
                         icons.carriedPath = fileItem.modelData.path
+                        icons.carrying = true
+                    }
+                }
+                // a changed folder makes its icons anew, and the end of this drag then goes unheard
+                Component.onDestruction: {
+                    if (icons.carriedPath === fileItem.modelData.path) {
+                        icons.carrying = false
                     }
                 }
                 Drag.dragType: Drag.Automatic
@@ -945,6 +998,7 @@ Item {
                     x = 0
                     y = 0
                     icons.carriedPath = ""
+                    icons.carrying = false
                     if (dropAction === Qt.IgnoreAction) {
                         icons.slideBack()
                     }
@@ -982,7 +1036,13 @@ Item {
                 id: fileDrop
                 enabled: fileItem.modelData.isLauncher || fileItem.modelData.isFolder
                 anchors.fill: parent
+                Component.onDestruction: {
+                    if (containsDrag) {
+                        icons.dragIsOver(false)
+                    }
+                }
                 onContainsDragChanged: {
+                    icons.dragIsOver(containsDrag)
                     springBlink.stop()
                     fileItem.blinks = 0
                     if (containsDrag && fileItem.springs) {

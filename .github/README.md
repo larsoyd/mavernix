@@ -70,6 +70,7 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 
 ### Desktop
 
+- Desktop icons fade away while a window is open on their display and fade back in once the last one is closed or minimized. Files dragged over the desktop bring them back to be dropped on. A tick box in the Desktop pane turns this off.
 - Desktop icons glide to their places after a drop onto the grid, Clean Up or a new sort order, as Finder's do.
 - Holding Super alone while dropping desktop icons turns Snap to Grid the other way for that drop, as Command does in Finder.
 - Moving desktop files to the trash plays the theme's trash sound once they are there.
