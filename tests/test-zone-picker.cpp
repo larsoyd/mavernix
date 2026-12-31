@@ -269,6 +269,19 @@ class TestZonePicker : public QObject
         QCOMPARE(tiled_edges(layouts[3][2]), EDGE_BOTTOM | EDGE_LEFT);
         QCOMPARE(tiled_edges(parse_layouts("Island,25,25,50,50")[0][0]), uint32_t(0));
     }
+
+    void sides_no_seam_was_dragged_from_stay_the_zones()
+    {
+        // a middle third of 1280 by 720 in a room half that size, whose shares round the other way
+        const box_t zone = {427, 0, 426, 720};
+        const box_t halved = {213, 0, 214, 360};
+        QCOMPARE(kept_sides(zone, zone, halved, {214, 0, 213, 360}), halved);
+        // the left side dragged 40 to the right, then the lower one 100 up
+        QCOMPARE(kept_sides({467, 0, 386, 720}, zone, halved, {234, 0, 193, 360}), (box_t{234, 0, 193, 360}));
+        QCOMPARE(kept_sides({427, 0, 426, 620}, zone, halved, {214, 0, 213, 310}), (box_t{213, 0, 214, 310}));
+        // every side dragged
+        QCOMPARE(kept_sides({400, 10, 500, 600}, zone, halved, {200, 5, 250, 300}), (box_t{200, 5, 250, 300}));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestZonePicker)

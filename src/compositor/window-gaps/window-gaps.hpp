@@ -24,6 +24,7 @@ struct window_gaps_t : public wf::custom_data_t
 // on a tile that keeps its place in the room when the room changes
 struct placed_tile_t : public wf::custom_data_t
 {
+    // none on a zone, which the zone picker keeps in its room itself
     int slot = 0;
     // the screen's size when the window was last put there, its place is in those terms
     wf::dimensions_t screen;

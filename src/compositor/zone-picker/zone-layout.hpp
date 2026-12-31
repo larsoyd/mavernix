@@ -104,5 +104,9 @@ pick_t zone_at(const plate_t& plate, const std::vector<layout_t>& layouts, int p
 // neighbouring zones meet on the same pixel
 box_t target_box(const box_t& workarea, const zone_t& zone);
 
+// a tile in a new room: sides no seam was dragged from stay the zone's, to the pixel
+// the others are where their share of the room puts them
+box_t kept_sides(const box_t& tile, const box_t& zone_was, const box_t& zone_now, const box_t& shared);
+
 uint32_t tiled_edges(const zone_t& zone);
 } // namespace zone_picker

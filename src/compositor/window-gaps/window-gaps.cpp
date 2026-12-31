@@ -329,7 +329,7 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
 
     wf::signal::connection_t<wf::view_tiled_signal> on_tiled = [](wf::view_tiled_signal* event) {
         auto placed = event->view->get_data<wf::placed_tile_t>();
-        if (placed && (event->new_edges != wf::grid::get_tiled_edges_for_slot(placed->slot)))
+        if (placed && placed->slot && (event->new_edges != wf::grid::get_tiled_edges_for_slot(placed->slot)))
         {
             event->view->erase_data<wf::placed_tile_t>();
         }
@@ -353,7 +353,7 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         for (auto& view : event->output->wset()->get_views(wf::WSET_MAPPED_ONLY))
         {
             auto placed = view->get_data<wf::placed_tile_t>();
-            if (placed && !view->pending_fullscreen())
+            if (placed && placed->slot && !view->pending_fullscreen())
             {
                 follow_room(view, workspace_shift(view, placed->screen), together, wf::room_motion());
             }

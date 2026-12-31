@@ -22,6 +22,8 @@
 #include <wayfire/signal-definitions.hpp>
 #include <wayfire/toplevel-view.hpp>
 #include <wayfire/toplevel.hpp>
+#include <wayfire/txn/transaction-manager.hpp>
+#include <wayfire/txn/transaction.hpp>
 #include <wayfire/util.hpp>
 #include <wayfire/util/log.hpp>
 #include <wayfire/view-transform.hpp>
@@ -244,13 +246,26 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         return to_box(output->workarea->get_workarea());
     }
 
-    // the zone less the room the window keeps around itself
+    static window_gaps::box_t shared(const box_t& box) { return {box.x, box.y, box.width, box.height}; }
+    static box_t own(const window_gaps::box_t& box) { return {box.x, box.y, box.width, box.height}; }
+
+    // the place less the room the window keeps around itself
+    static box_t with_gap(wayfire_toplevel_view view, const box_t& room, const box_t& plain)
+    {
+        return own(window_gaps::gapped(shared(plain), shared(room), view ? wf::gap_of(view) : 0));
+    }
+
+    static box_t in_new_room(const box_t& tile, const box_t& was, const box_t& now, const zone_t& zone)
+    {
+        return kept_sides(tile, target_box(was, zone), target_box(now, zone),
+            own(window_gaps::in_new_room(shared(tile), shared(was), shared(now))));
+    }
+
     static box_t zone_box(wayfire_toplevel_view view, const box_t& room, const zone_t& zone)
     {
         const box_t plain = target_box(room, zone);
-        const auto box = window_gaps::gapped({plain.x, plain.y, plain.width, plain.height},
-            {room.x, room.y, room.width, room.height}, view ? wf::gap_of(view) : 0);
-        return (box.width > 0 && box.height > 0) ? box_t{box.x, box.y, box.width, box.height} : plain;
+        const box_t box = with_gap(view, room, plain);
+        return (box.width > 0 && box.height > 0) ? box : plain;
     }
 
     void hide_preview()
@@ -403,15 +418,78 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         wf::output_t* output = view->get_output();
         const auto screen = output->get_relative_geometry();
         const uint32_t edges = tiled_edges(zone);
-        wf::geometry_t box = from_box(zone_box(view, room_on(output), zone));
+        const box_t room = room_on(output);
+        wf::geometry_t box = from_box(zone_box(view, room, zone));
         box.x += workspaces_away.x * screen.width;
         box.y += workspaces_away.y * screen.height;
         if (auto kept = view->get_data<tiled_zone_t>())
         {
             kept->screen = wf::dimensions(screen);
+            keep_place(view, target_box(room, zone), room);
         }
 
         placing(view, edges)->adjust_target_geometry(box, edges);
+    }
+
+    // a seam dragged at the window moves the place kept here
+    static void keep_place(wayfire_toplevel_view view, const box_t& box, const box_t& room)
+    {
+        auto placed = view->get_data_safe<wf::placed_tile_t>();
+        placed->screen = wf::dimensions(view->get_output()->get_relative_geometry());
+        placed->box = from_box(box);
+        placed->room = from_box(room);
+    }
+
+    // the place goes with the zone, unless a grid slot has taken it over
+    static void forget(wf::object_base_t& view)
+    {
+        view.erase_data<tiled_zone_t>();
+        auto placed = view.get_data<wf::placed_tile_t>();
+        if (placed && !placed->slot)
+        {
+            view.erase_data<wf::placed_tile_t>();
+        }
+    }
+
+    // a tile on a zone keeps its share of the room, dragged seams included
+    // false in a room that is gone, the tile then waits for it to come back
+    static bool follow_room(wayfire_toplevel_view view, wf::point_t workspaces_away, wf::txn::transaction_uptr& together)
+    {
+        wf::output_t* output = view->get_output();
+        const box_t room = room_on(output);
+        if (room.width <= 0 || room.height <= 0)
+        {
+            return false;
+        }
+
+        auto kept = view->get_data<tiled_zone_t>();
+        auto placed = view->get_data<wf::placed_tile_t>();
+        const box_t place =
+            placed ? in_new_room(to_box(placed->box), to_box(placed->room), room, kept->zone) : box_t{};
+        wf::geometry_t box = from_box(with_gap(view, room, place));
+        // the framework cannot draw what is left of a thin tile between wide gaps
+        if (box.width <= 0 || box.height <= 0)
+        {
+            put(view, kept->zone, workspaces_away);
+            return true;
+        }
+
+        const auto screen = output->get_relative_geometry();
+        kept->screen = wf::dimensions(screen);
+        keep_place(view, place, room);
+        box.x += workspaces_away.x * screen.width;
+        box.y += workspaces_away.y * screen.height;
+        const uint32_t edges = tiled_edges(kept->zone);
+        placing(view, edges)->adjust_target_geometry(box, edges, together);
+        return true;
+    }
+
+    static void schedule(wf::txn::transaction_uptr& changes)
+    {
+        if (!changes->get_objects().empty())
+        {
+            wf::get_core().tx_manager->schedule_transaction(std::move(changes));
+        }
     }
 
     void tile(wayfire_toplevel_view view, const zone_t& zone)
@@ -486,23 +564,26 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         auto kept = event->view->get_data<tiled_zone_t>();
         if (kept && (event->new_edges != tiled_edges(kept->zone)))
         {
-            event->view->erase_data<tiled_zone_t>();
+            forget(*event->view);
         }
     };
 
     wf::signal::connection_t<wf::view_fullscreen_request_signal> on_fullscreen_request =
         [](wf::view_fullscreen_request_signal* event) {
-        auto kept = event->view->get_data<tiled_zone_t>();
-        if (kept && !event->state)
+        if (event->view->has_data<tiled_zone_t>() && !event->state)
         {
-            event->carried_out = true;
-            put(event->view, kept->zone,
-                event->workspace - event->view->get_output()->wset()->get_current_workspace());
+            const wf::point_t away =
+                event->workspace - event->view->get_output()->wset()->get_current_workspace();
+            auto alone = wf::txn::transaction_t::create();
+            event->carried_out = follow_room(event->view, away, alone);
+            schedule(alone);
         }
     };
 
     wf::signal::connection_t<wf::workarea_changed_signal> on_workarea_changed =
         [](wf::workarea_changed_signal* event) {
+        // tiles that share a seam set off in the same frame
+        auto together = wf::txn::transaction_t::create();
         for (auto& view : event->output->wset()->get_views(wf::WSET_MAPPED_ONLY))
         {
             auto kept = view->get_data<tiled_zone_t>();
@@ -514,9 +595,11 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
                         view, wf::grid::grid_animation_t::CROSSFADE, wf::room_motion()));
                 }
 
-                put(view, kept->zone, workspace_shift(view, kept->screen));
+                follow_room(view, workspace_shift(view, kept->screen), together);
             }
         }
+
+        schedule(together);
     };
 
     wf::ipc::method_callback_full on_watch = [this](const wf::json_t&, wf::ipc::client_interface_t* client) {
@@ -557,7 +640,7 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         repo->unregister_method(WATCH_METHOD);
         for (auto& view : wf::get_core().get_all_views())
         {
-            view->erase_data<tiled_zone_t>();
+            forget(*view);
         }
     }
 

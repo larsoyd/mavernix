@@ -222,6 +222,17 @@ box_t target_box(const box_t& workarea, const zone_t& zone)
     return {workarea.x + left, workarea.y + top, right - left, bottom - top};
 }
 
+box_t kept_sides(const box_t& tile, const box_t& zone_was, const box_t& zone_now, const box_t& shared)
+{
+    const int left = tile.x == zone_was.x ? zone_now.x : shared.x;
+    const int top = tile.y == zone_was.y ? zone_now.y : shared.y;
+    const int right = tile.x + tile.width == zone_was.x + zone_was.width ? zone_now.x + zone_now.width
+                                                                         : shared.x + shared.width;
+    const int bottom = tile.y + tile.height == zone_was.y + zone_was.height ? zone_now.y + zone_now.height
+                                                                            : shared.y + shared.height;
+    return {left, top, right - left, bottom - top};
+}
+
 uint32_t tiled_edges(const zone_t& zone)
 {
     uint32_t edges = 0;
