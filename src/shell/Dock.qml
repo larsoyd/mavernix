@@ -13,6 +13,7 @@ import "DockLayout.js" as DockLayout
 import "DesktopShortcut.js" as DesktopShortcut
 import "DockScreen.js" as DockScreen
 import "DroppedFiles.js" as DroppedFiles
+import "ScreenPlace.js" as ScreenPlace
 import "StackSize.js" as StackSize
 import "StartProgram.js" as StartProgram
 import "ThemeValues.js" as ThemeValues
@@ -518,12 +519,14 @@ PanelWindow {
     }
 
     // Something dragged in from elsewhere, such as a program from the application grid.
-    function dragFromOutside(listedAs, iconSource, screenX, screenY) {
+    // screenX and screenY are places on the screen it was picked up on
+    function dragFromOutside(listedAs, iconSource, from, screenX, screenY) {
         if (dragged === null) {
-            dragged = { listedAs: asShellTile(listedAs), iconSource: iconSource, program: listedAs, fromOutside: true }
+            dragged = { listedAs: asShellTile(listedAs), iconSource: iconSource, program: listedAs, fromOutside: true,
+                        from: from }
         }
         const origin = windowOrigin()
-        followDrag(screenX - origin.x, screenY - origin.y)
+        followDrag(from.x - screen.x + screenX - origin.x, from.y - screen.y + screenY - origin.y)
     }
 
     // the room a menu bar at the bottom takes, which the dock's window ends above
@@ -559,7 +562,9 @@ PanelWindow {
         const alongX = point.x
 
         const dockTop = thickness - restingHeight
+        // the foot of another screen is not the dock
         draggedOut = point.y < dockTop - outDistanceInTiles * tileSize
+            || (dragged.fromOutside && !ScreenPlace.holds(screen, screen.x + onScreen.x, screen.y + onScreen.y))
 
         // Count the other kept tiles whose middle is left of the pointer, as
         // they are shown: pushed apart by magnification. (Their resting
@@ -650,6 +655,23 @@ PanelWindow {
         iconSize: dock.tileSize - 2 * dock.tileMargin
         pointX: dock.dragScreenX
         pointY: dock.dragScreenY
+    }
+
+    // an icon picked up on another screen is seen on its way to the dock
+    readonly property bool dragCrosses: dragged?.from !== undefined && dragged.from !== screen
+    Variants {
+        model: dock.dragCrosses ? Quickshell.screens.filter(one => one !== dock.screen) : []
+        DockDrag {
+            required property var modelData
+            screen: modelData
+            looks: dock.looks
+            themeDirectory: dock.themeDirectory
+            iconSource: dock.dragged?.iconSource ?? ""
+            badge: dock.badges[dock.dragged?.program] ?? ""
+            iconSize: dragOverlay.iconSize
+            pointX: dock.screen.x + dock.dragScreenX - modelData.x
+            pointY: dock.screen.y + dock.dragScreenY - modelData.y
+        }
     }
 
     // a rescan swaps an overridden entry's object out row by row, following
@@ -2040,7 +2062,7 @@ PanelWindow {
                 name: place.isTrash ? (dock.config.trash_label ?? "") : (custom?.name ?? "")
                 command: place.isTrash ? (dock.config.trash_command ?? []) : (custom?.command ?? [])
                 shellAction: custom?.shell ?? ""
-                onShellActionWanted: action => dock.shell?.run(action)
+                onShellActionWanted: action => dock.shell?.run(action, dock.screen)
                 onMenuWanted: dock.openMenu(index)
                 // Not a program in front already; nor the tile of a minimised
                 // window, which shows that window, not the program.
@@ -2088,7 +2110,7 @@ PanelWindow {
                 // shown as a grid or fan gets its window made.
                 function getReady() {
                     if (shellAction !== "") {
-                        dock.shell?.prepare(shellAction)
+                        dock.shell?.prepare(shellAction, dock.screen)
                     }
                     if (opensFolder && folders.viewOf(custom) !== "list") {
                         folderOverlay.warmUp()

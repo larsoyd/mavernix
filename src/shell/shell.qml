@@ -13,6 +13,7 @@ import Quickshell.Wayland
 import Shell.Native
 import "DesktopShortcut.js" as DesktopShortcut
 import "DockScreen.js" as DockScreen
+import "ScreenPlace.js" as ScreenPlace
 
 ShellRoot {
     id: shell
@@ -358,21 +359,33 @@ ShellRoot {
             choices: userChoices
             entryProgress: entryCurtain.panelProgress
             // out of sight while a full-screen overlay covers the screen
-            concealed: modelData === panelParts.shell.mainScreen && (appGrid.open || windowOverview.showing)
+            concealed: (appGrid.open && modelData === appGrid.screen)
+                || (windowOverview.showing && modelData === panelParts.shell.mainScreen)
         }
     }
 
+    // the app grid comes up on the screen it is asked for on, the main one if that is gone
+    property string gridScreen: ""
     AppGrid {
-        screen: shell.mainScreen
+        screen: Quickshell.screens.find(screen => screen.name === shell.gridScreen) ?? shell.mainScreen
         id: appGrid
         settings: shell.settings
         choices: userChoices
         desktopFill: shell.desktopFill
         onDragMoved: (entry, iconSource, screenX, screenY) =>
-            dock.dragFromOutside(entry.id, iconSource, screenX, screenY)
+            dock.dragFromOutside(entry.id, iconSource, appGrid.screen, screenX, screenY)
         onDragEnded: dock.endDrag()
         onDragGivenUp: dock.giveUpDrag()
         dock: dock
+    }
+    function showAppGrid(screen) {
+        gridScreen = screen?.name ?? ""
+        appGrid.show()
+    }
+    PointerPlace {
+        id: gridPlace
+        onFound: (x, y) => shell.showAppGrid(ScreenPlace.under(Quickshell.screens, x, y))
+        onUnknown: shell.showAppGrid(null)
     }
 
     LockScreen {
@@ -411,15 +424,25 @@ ShellRoot {
 
     // The pointer is on its way to asking for `action`: what takes a moment
     // to build is built now.
-    function prepare(action) {
+    function prepare(action, screen) {
         if (action === "app_grid") {
+            if (!appGrid.showing) {
+                gridScreen = screen.name
+            }
             appGrid.warmUp()
         }
     }
 
-    function run(action) {
+    // screen is where it was asked for, the pointer's when left out
+    function run(action, screen) {
         if (action === "app_grid") {
-            appGrid.toggle()
+            if (appGrid.open) {
+                appGrid.close()
+            } else if (screen) {
+                showAppGrid(screen)
+            } else {
+                gridPlace.ask()
+            }
         } else if (action === "volume_up") {
             outputVolume.changeBy(volumeStep)
         } else if (action === "volume_down") {
@@ -563,6 +586,6 @@ ShellRoot {
         entrySunk: entryCurtain.dockSunk
         waitingNotices: banners.waiting
         // In front of overlays that reach down behind it.
-        raised: appGrid.open || notificationList.showing || windowOverview.showing
+        raised: (appGrid.open && appGrid.screen === dock.screen) || notificationList.showing || windowOverview.showing
     }
 }

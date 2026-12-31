@@ -9,7 +9,7 @@ The keys aren't the same on every desktop, so the table below has one column for
 | What | Where |
 |---|---|
 | Your programs | The dock at the bottom. Click a program to start it, or to bring it up if it's already open. Right-click it for "Keep in Dock" and "Quit". |
-| All programs | The app grid. Open it from its tile in the dock, with its key, or with a four-finger pinch. |
+| All programs | The app grid. Open it from its tile in the dock, with its key, or with a four-finger pinch. With several screens it opens on the one you're on. |
 | All open windows side by side | The window overview. Use its key, or swipe up with three fingers. |
 | Find a program or file by name | Search. Click the magnifying glass in the panel, or press Super+Space. |
 | Notifications you missed | The icon at the right end of the panel. |

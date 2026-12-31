@@ -5,6 +5,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import Shell.Native
+import "ScreenPlace.js" as ScreenPlace
 import "ThemeValues.js" as ThemeValues
 
 PanelWindow {
@@ -79,17 +80,15 @@ PanelWindow {
     }
 
     function showAt(x, y) {
-        const screens = Quickshell.screens
-        const under = x < 0 ? undefined
-            : screens.find(one => x >= one.x && x < one.x + one.width && y >= one.y && y < one.y + one.height)
+        const under = ScreenPlace.under(Quickshell.screens, x, y)
         const target = under ?? mainScreen
         if (target === null) {
             console.warn("[emoji] open refused reason=no_screen")
             return
         }
         screen = target
-        pointerX = under !== undefined ? x - under.x : -1
-        pointerY = under !== undefined ? y - under.y : -1
+        pointerX = under !== null ? x - under.x : -1
+        pointerY = under !== null ? y - under.y : -1
         opening()
         open = true
     }
@@ -154,7 +153,7 @@ PanelWindow {
     PointerPlace {
         id: pointerPlace
         onFound: (x, y) => picker.showAt(x, y)
-        onUnknown: picker.showAt(-1, -1)
+        onUnknown: picker.showAt(NaN, NaN)
     }
 
     IconSource {

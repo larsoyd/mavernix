@@ -72,15 +72,11 @@ PanelWindow {
     readonly property int draggedPage:
         draggedEntry !== null ? Math.floor(items.indexOf(draggedEntry) / perPage) : -1
 
-    function toggle() {
-        if (open) {
-            close()
-        } else {
-            searchField.text = ""
-            jumpToPage(0)
-            shutFolder()
-            open = true
-        }
+    function show() {
+        searchField.text = ""
+        jumpToPage(0)
+        shutFolder()
+        open = true
     }
 
     function close() {

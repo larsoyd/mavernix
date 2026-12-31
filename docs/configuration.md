@@ -98,6 +98,8 @@ There is one dock, on one screen at a time, as on OS X Mavericks. It starts on t
 
 A pointer that only brushes the edge, rests on it or slides along it does nothing. A held mouse button stops the push, and so do an open stack or dock menu and the application grid. A bottom edge with another screen under it does not count. Plugging in, unplugging or rearranging screens puts the dock back where it starts. `[dock] follows_dig = false` keeps it there for good.
 
+The app grid opens on the dock's screen when its tile is clicked, and on the screen with the pointer when its key, a pinch or a menu asks for it.
+
 `[dock] position` puts the dock at the `"bottom"`, `"left"` or `"right"` of the screen. Settings, the dock's separator menu (Position on Screen) and, in Sea Lion, Apple menu > Dock change it while the desktop runs.
 
 A dock on the left or right stays on the main screen. With `[dock] side_screen = "outermost"` (Settings, Dock) it goes to the outermost screen past the main one on that side, as on Mavericks. Either way only a bottom dock follows a push to another screen. On an edge that another screen touches, the pointer runs on into that screen, so a push there cannot bring a hidden dock up. Over a full screen window, a push against its own edge brings it up. Desktop files, notification banners and the notification list keep clear of a dock on the right, the application grid lays itself out beside a side dock, and minimised windows pour into it sideways.

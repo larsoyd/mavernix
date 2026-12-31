@@ -63,6 +63,7 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 - A Windows program opened straight from its .exe under Wine shows that file's own icon in the dock, the same one the Finder shows for it.
 - Files dropped on the dock's trash play the trash sound once they are in the trash, as the Mac dock does.
 - The app grid sizes its icons and spacing to the screen, as Launchpad does.
+- The app grid opens on the screen you ask for it on: the dock's when you click its tile, the pointer's when you use its key or a pinch. A program can be dragged from it to a dock on another screen.
 - The app grid can gather programs into a folder per category, opening as Launchpad's folders do. Turn it on in Settings, Dock, or from the grid's tile in the dock.
 - The app grid, the dock and Dolphin can make a desktop shortcut for any program or file.
 - A calendar page icon shows today's month and day, written as Mavericks' Calendar writes them on its dock tile, and turns over at midnight, in the dock, the app grid and everywhere else the icon shows.

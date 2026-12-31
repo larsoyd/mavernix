@@ -673,6 +673,14 @@ dock_screen_test = executable(
 )
 test('dock-screen', dock_screen_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
+screen_place_test = executable(
+    'test-screen-place',
+    ['test-screen-place.cpp', qt.compile_moc(sources: 'test-screen-place.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('screen-place', screen_place_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
 folder_grid_scroll_test = executable(
     'test-folder-grid-scroll',
     ['test-folder-grid-scroll.cpp', qt.compile_moc(sources: 'test-folder-grid-scroll.cpp', dependencies: qt_test)],
