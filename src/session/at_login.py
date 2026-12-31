@@ -224,6 +224,15 @@ def start_wine_menu():
     start([str(bridge)])
 
 
+def start_steam_unread():
+    """Shows on Steam's dock icon how many chats have unread messages."""
+    helper = LIBRARY_DIR / "steam-unread" / "mavernix-steam-unread"
+    if not os.access(helper, os.X_OK):
+        say(f"not counting Steam's unread chats: {helper} is missing")
+        return
+    start([str(helper)])
+
+
 def start_icon_cache_keeper():
     """Keeps the cache of the icons programs install for the user valid while the session runs."""
     start([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keep_icon_cache.py")])
@@ -462,6 +471,7 @@ def main():
     start_icon_cache_keeper()
     start_wine_entries_keeper()
     start_wine_menu()
+    start_steam_unread()
     set_up_steam_buttons(config, sys.argv[1])
     start_listed_programs(config)
     if config.get("session", {}).get("users_autostart", True):

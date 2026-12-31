@@ -965,6 +965,13 @@ launcher_counts_test = executable(
     dependencies: [qt_test, qt_native],
 )
 test('launcher-counts', find_program('dbus-run-session'), args: [private_bus, '--', launcher_counts_test])
+fake_steam_client = shared_library('fake-steam-client', 'fake-steam-client.cpp')
+foreach part : range(4)
+    test('steam-unread-@0@'.format(part + 1), find_program('dbus-run-session'),
+        args: [private_bus, '--', python.full_path(), files('test_steam_unread.py'), steam_unread,
+            fake_steam_client, part.to_string(), '4'],
+        timeout: 90)
+endforeach
 test('wine-global-menu', find_program('dbus-run-session'),
     args: [private_bus, '--', python.full_path(), files('test_wine_global_menu.py'), wine_menu_bridge,
         meson.current_build_dir() / '../src/wine-menu', wine_menu_apps],
