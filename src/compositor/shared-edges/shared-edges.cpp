@@ -351,15 +351,18 @@ class shared_edges_t : public wf::plugin_interface_t,
         }
     };
 
-    void tiled_windows(wayfire_toplevel_view view, std::vector<wayfire_toplevel_view>& candidates,
+    // false when the window itself is not among them, on its way to another desktop or without any room
+    bool tiled_windows(wayfire_toplevel_view view, std::vector<wayfire_toplevel_view>& candidates,
         std::vector<shared_edges::window_t>& windows, std::size_t& dragged)
     {
         const uint32_t which = wf::WSET_MAPPED_ONLY | wf::WSET_EXCLUDE_MINIMIZED | wf::WSET_CURRENT_WORKSPACE;
+        bool found = false;
         for (auto& other : view->get_output()->wset()->get_views(which))
         {
             if (other == view)
             {
                 dragged = candidates.size();
+                found = true;
             }
             else if (!is_tiled_and_resizable(other))
             {
@@ -369,6 +372,8 @@ class shared_edges_t : public wf::plugin_interface_t,
             candidates.push_back(other);
             windows.push_back(describe(other));
         }
+
+        return found;
     }
 
     bool take_over(wayfire_toplevel_view view, uint32_t edges, uint32_t button = BTN_LEFT)
@@ -382,7 +387,10 @@ class shared_edges_t : public wf::plugin_interface_t,
         std::vector<wayfire_toplevel_view> candidates;
         std::vector<shared_edges::window_t> windows;
         std::size_t dragged = 0;
-        tiled_windows(view, candidates, windows, dragged);
+        if (!tiled_windows(view, candidates, windows, dragged))
+        {
+            return false;
+        }
 
         std::vector<shared_edges::seam_t> found;
         for (const auto& dragged_side : shared_edges::dragged_sides(edges, view->pending_tiled_edges()))
@@ -512,7 +520,11 @@ class shared_edges_t : public wf::plugin_interface_t,
         std::vector<wayfire_toplevel_view> candidates;
         std::vector<shared_edges::window_t> windows;
         std::size_t dragged = 0;
-        tiled_windows(view, candidates, windows, dragged);
+        if (!tiled_windows(view, candidates, windows, dragged))
+        {
+            return {};
+        }
+
         uint32_t edges = 0;
         for (const auto& [edge, distance] : distances)
         {
