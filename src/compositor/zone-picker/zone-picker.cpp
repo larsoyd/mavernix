@@ -508,6 +508,12 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
             auto kept = view->get_data<tiled_zone_t>();
             if (kept && !view->pending_fullscreen())
             {
+                if (!view->has_data<wf::grid::grid_animation_t>())
+                {
+                    view->store_data(std::make_unique<wf::grid::grid_animation_t>(
+                        view, wf::grid::grid_animation_t::CROSSFADE, wf::room_motion()));
+                }
+
                 put(view, kept->zone, workspace_shift(view, kept->screen));
             }
         }

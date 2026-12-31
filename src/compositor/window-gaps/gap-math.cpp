@@ -32,6 +32,17 @@ int trailing_half(int gap)
 {
     return gap / 2;
 }
+
+int share_kept(int at, int was, int now)
+{
+    // two halves of an odd room end one pixel short of its border
+    if (at == was - 1)
+    {
+        return now;
+    }
+
+    return (at == was / 2) ? now / 2 : (at * now + was / 2) / was;
+}
 } // namespace
 
 box_t gapped(const box_t& plain, const box_t& area, int gap)
@@ -58,5 +69,22 @@ box_t plain(const box_t& gapped, const box_t& area, int gap)
     to.right = (room.right - from.right <= reach) ? room.right : from.right + trailing_half(gap);
     to.bottom = (room.bottom - from.bottom <= reach) ? room.bottom : from.bottom + trailing_half(gap);
     return box_of(to);
+}
+
+box_t in_new_room(const box_t& plain, const box_t& was, const box_t& now)
+{
+    // a room that was nothing had no shares
+    if (was.width <= 0 || was.height <= 0)
+    {
+        return {};
+    }
+
+    const sides_t from = sides_of(plain);
+    return box_of({
+        now.x + share_kept(from.left - was.x, was.width, now.width),
+        now.y + share_kept(from.top - was.y, was.height, now.height),
+        now.x + share_kept(from.right - was.x, was.width, now.width),
+        now.y + share_kept(from.bottom - was.y, was.height, now.height),
+    });
 }
 } // namespace window_gaps

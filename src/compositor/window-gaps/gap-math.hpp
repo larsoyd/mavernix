@@ -22,4 +22,8 @@ box_t gapped(const box_t& plain, const box_t& area, int gap);
 
 // the box a gapped tile came from
 box_t plain(const box_t& gapped, const box_t& area, int gap);
+
+// where a tile lies once its room has changed: a side on the border or the middle line stays on it,
+// any other side keeps its share of the room
+box_t in_new_room(const box_t& plain, const box_t& was, const box_t& now);
 } // namespace window_gaps

@@ -20,6 +20,8 @@
 #include <wayfire/signal-definitions.hpp>
 #include <wayfire/toplevel-view.hpp>
 #include <wayfire/toplevel.hpp>
+#include <wayfire/txn/transaction-manager.hpp>
+#include <wayfire/txn/transaction.hpp>
 #include <wayfire/util/log.hpp>
 #include <wayfire/view-helpers.hpp>
 #include <wayfire/window-manager.hpp>
@@ -46,14 +48,6 @@ wf::geometry_t from_box(const box_t& box)
 {
     return wf::geometry_t{double(box.x), double(box.y), double(box.width), double(box.height)};
 }
-
-// the grid slot a window was put in, kept so it holds its share when the room or the gap changes
-struct placed_slot_t : public wf::custom_data_t
-{
-    int slot = 0;
-    // the screen's size when the window was last put there, its place is in those terms
-    wf::dimensions_t screen;
-};
 
 class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mixin_t<>
 {
@@ -134,12 +128,14 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
     }
 
     // grid reuses the animation it finds on a window and makes its own the same way
-    static nonstd::observer_ptr<wf::grid::grid_animation_t> animation(wayfire_toplevel_view view)
+    static nonstd::observer_ptr<wf::grid::grid_animation_t> animation(wayfire_toplevel_view view,
+        wf::option_sptr_t<wf::animation_description_t> own_duration = nullptr)
     {
         if (!view->has_data<wf::grid::grid_animation_t>())
         {
             wf::option_wrapper_t<std::string> kind{"grid/type"};
-            wf::option_wrapper_t<wf::animation_description_t> duration{"grid/duration"};
+            wf::option_wrapper_t<wf::animation_description_t> usual{"grid/duration"};
+            auto duration = own_duration ? own_duration : wf::option_sptr_t<wf::animation_description_t>(usual);
             auto type = wf::grid::grid_animation_t::NONE;
             if (kind.value() == "crossfade")
             {
@@ -177,15 +173,59 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
     {
         wf::output_t* output = view->get_output();
         const auto screen = output->get_relative_geometry();
-        auto placed = view->get_data_safe<placed_slot_t>();
+        auto placed = view->get_data_safe<wf::placed_tile_t>();
         placed->slot = slot;
         placed->screen = wf::dimensions(screen);
+        placed->box = from_box(to_box(wf::grid::get_slot_dimensions(output, slot)));
+        placed->room = output->workarea->get_workarea();
 
         wf::geometry_t box = from_box(slot_box(output, slot, wf::gap_of(view)));
         box.x += workspaces_away.x * screen.width;
         box.y += workspaces_away.y * screen.height;
         LOGI("[window-gaps] put view=", view->get_id(), " slot=", slot, " gap=", wf::gap_of(view), " box=", box);
         animation(view)->adjust_target_geometry(box, wf::grid::get_tiled_edges_for_slot(slot));
+    }
+
+    // a tile keeps its place in the room, dragged seams included
+    // false in a room that is gone, the tile then waits for it to come back
+    static bool follow_room(wayfire_toplevel_view view, wf::point_t workspaces_away,
+        wf::txn::transaction_uptr& together, wf::option_sptr_t<wf::animation_description_t> duration = nullptr)
+    {
+        wf::output_t* output = view->get_output();
+        const auto screen = output->get_relative_geometry();
+        const box_t room = to_box(output->workarea->get_workarea());
+        if (room.width <= 0 || room.height <= 0)
+        {
+            return false;
+        }
+
+        auto placed = view->get_data<wf::placed_tile_t>();
+        const box_t place = in_new_room(to_box(placed->box), to_box(placed->room), room);
+        wf::geometry_t box = from_box(gapped(place, room, wf::gap_of(view)));
+        // the framework cannot draw what is left of a thin tile between wide gaps
+        if (box.width <= 0 || box.height <= 0)
+        {
+            put(view, placed->slot, workspaces_away);
+            return true;
+        }
+
+        placed->screen = wf::dimensions(screen);
+        placed->box = from_box(place);
+        placed->room = from_box(room);
+        box.x += workspaces_away.x * screen.width;
+        box.y += workspaces_away.y * screen.height;
+        LOGI("[window-gaps] follow view=", view->get_id(), " slot=", placed->slot, " box=", box);
+        animation(view, duration)->adjust_target_geometry(
+            box, wf::grid::get_tiled_edges_for_slot(placed->slot), together);
+        return true;
+    }
+
+    static void schedule(wf::txn::transaction_uptr& changes)
+    {
+        if (!changes->get_objects().empty())
+        {
+            wf::get_core().tx_manager->schedule_transaction(std::move(changes));
+        }
     }
 
     // a tile placed by anyone takes its new room, from the plain box under the old one
@@ -198,12 +238,6 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
 
         wf::output_t* output = view->get_output();
         const auto screen = output->get_relative_geometry();
-        if (auto placed = view->get_data<placed_slot_t>())
-        {
-            put(view, placed->slot, workspace_shift(view, placed->screen));
-            return;
-        }
-
         const wf::point_t away = workspace_shift(view, wf::dimensions(screen));
         const box_t area = to_box(output->workarea->get_workarea());
         wf::geometry_t now = view->get_pending_geometry();
@@ -294,32 +328,38 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
     };
 
     wf::signal::connection_t<wf::view_tiled_signal> on_tiled = [](wf::view_tiled_signal* event) {
-        auto placed = event->view->get_data<placed_slot_t>();
+        auto placed = event->view->get_data<wf::placed_tile_t>();
         if (placed && (event->new_edges != wf::grid::get_tiled_edges_for_slot(placed->slot)))
         {
-            event->view->erase_data<placed_slot_t>();
+            event->view->erase_data<wf::placed_tile_t>();
         }
     };
 
     wf::signal::connection_t<wf::view_fullscreen_request_signal> on_fullscreen_request =
         [](wf::view_fullscreen_request_signal* event) {
-        auto placed = event->view->get_data<placed_slot_t>();
-        if (placed && !event->state && !event->carried_out && may_place(event->view))
+        auto view = event->view;
+        if (view->has_data<wf::placed_tile_t>() && !event->state && !event->carried_out && may_place(view))
         {
-            event->carried_out = true;
-            put(event->view, placed->slot, event->workspace - event->view->get_output()->wset()->get_current_workspace());
+            const wf::point_t away = event->workspace - view->get_output()->wset()->get_current_workspace();
+            auto alone = wf::txn::transaction_t::create();
+            event->carried_out = follow_room(view, away, alone);
+            schedule(alone);
         }
     };
 
     wf::signal::connection_t<wf::workarea_changed_signal> on_workarea_changed = [](wf::workarea_changed_signal* event) {
+        // tiles that share a seam set off in the same frame
+        auto together = wf::txn::transaction_t::create();
         for (auto& view : event->output->wset()->get_views(wf::WSET_MAPPED_ONLY))
         {
-            auto placed = view->get_data<placed_slot_t>();
+            auto placed = view->get_data<wf::placed_tile_t>();
             if (placed && !view->pending_fullscreen())
             {
-                put(view, placed->slot, workspace_shift(view, placed->screen));
+                follow_room(view, workspace_shift(view, placed->screen), together, wf::room_motion());
             }
         }
+
+        schedule(together);
     };
 
     static wayfire_toplevel_view find_dragged()
@@ -436,7 +476,7 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         for (auto& view : wf::get_core().get_all_views())
         {
             view->erase_data<wf::gapped_view_t>();
-            view->erase_data<placed_slot_t>();
+            view->erase_data<wf::placed_tile_t>();
         }
 
         wf::get_core().erase_data<wf::window_gaps_t>();

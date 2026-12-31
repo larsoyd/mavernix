@@ -308,6 +308,11 @@ class shared_edges_t : public wf::plugin_interface_t,
         if (const auto box = fitted_slot(on, wf::grid::get_slot_from_tiled_edges(event->edges), wf::gap_of(view)))
         {
             event->carried_out = true;
+            auto placed = view->get_data_safe<wf::placed_tile_t>();
+            placed->slot = int(wf::grid::get_slot_from_tiled_edges(event->edges));
+            placed->screen = wf::dimensions(on->get_relative_geometry());
+            placed->box = from_box(without_gap(to_box(*box), on, wf::gap_of(view)));
+            placed->room = on->workarea->get_workarea();
             skip_crossfade(view);
             view->get_data<wf::grid::grid_animation_t>()->adjust_target_geometry(*box, event->edges);
         }
@@ -544,6 +549,22 @@ class shared_edges_t : public wf::plugin_interface_t,
         if (!dragging())
         {
             return;
+        }
+
+        // the places these tiles keep move with their seams
+        for (std::size_t index = 0; index < members.size(); index++)
+        {
+            if (auto placed = members[index]->get_data<wf::placed_tile_t>())
+            {
+                shared_edges::window_t moved = starting[index];
+                moved.box = to_box(placed->box);
+                for (std::size_t which = 0; which < seams.size(); which++)
+                {
+                    moved.box = shared_edges::moved_box(moved, seams[which], index, last_moves_px[which]);
+                }
+
+                placed->box = from_box(moved.box);
+            }
         }
 
         on_view_disappeared.disconnect();

@@ -31,7 +31,7 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 
 - Focus follows mouse, shipped as an extension that loads a compositor plugin, even into a session that is already running.
 - When a window is dragged toward the top, a plate of layouts appears with halves, thirds and quarters. Its look comes from the theme, its layouts from the config, and it has an on/off switch in Settings.
-- Tiled windows share their edges. Holding the resize binding moves a shared edge, and a new tile takes the room its neighbours leave. Seams and resize margins show the split pointer.
+- Tiled windows share their edges. Holding the resize binding moves a shared edge, and a new tile takes the room its neighbours leave. A split you dragged stays where you put it when the dock comes or goes and after full screen. Seams and resize margins show the split pointer.
 - An extension hides title bars on maximized windows, including plain GTK ones.
 - Tiled windows can have margins, as on macOS 15: switched on in Settings > Windows, halves, quarters, layouts and maximized windows keep a gap from each other and from the screen's edges, with their rounded corners and shadow, and a slider sets its width. Games from Steam, umu or Lutris, programs in the Games category (stores and launchers aside) and programs chosen there still fill their part of the screen. The title bar extension keeps the bars of such maximized windows unless told otherwise.
 - Windows that draw their own frame get the theme's rounded corners and shadow while they float.

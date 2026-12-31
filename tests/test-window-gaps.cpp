@@ -107,6 +107,84 @@ class TestWindowGaps : public QObject
         const box_t right = plain(gapped(share(0.5, 0, 0.5, 1), AREA, 12), AREA, 12);
         QCOMPARE(left.x + left.width, right.x);
     }
+
+    void a_split_dragged_by_hand_keeps_its_place_as_the_dock_goes()
+    {
+        const box_t with_dock = {0, 22, 3440, 1339};
+        const box_t without = {0, 22, 3440, 1418};
+        QCOMPARE(in_new_room({1218, 22, 2222, 1339}, with_dock, without), (box_t{1218, 22, 2222, 1418}));
+        QCOMPARE(in_new_room({0, 22, 1218, 669}, with_dock, without), (box_t{0, 22, 1218, 709}));
+        QCOMPARE(in_new_room({0, 691, 1218, 670}, with_dock, without), (box_t{0, 731, 1218, 709}));
+    }
+
+    void a_half_stays_a_half()
+    {
+        // an odd room, whose halves leave its last row and column free
+        const box_t was = {0, 22, 1001, 501};
+        const box_t now = {0, 22, 1001, 601};
+        QCOMPARE(in_new_room({0, 22, 500, 250}, was, now), (box_t{0, 22, 500, 300}));
+        QCOMPARE(in_new_room({500, 272, 500, 250}, was, now), (box_t{500, 322, 501, 301}));
+    }
+
+    void a_side_between_keeps_its_share_of_the_room()
+    {
+        const box_t now = {0, 0, 2000, 500};
+        QCOMPARE(in_new_room({1920 + 300, 22, 700, 518}, AREA, now), (box_t{600, 0, 1400, 500}));
+        // no share is left of a room that was nothing
+        QCOMPARE(in_new_room({0, 0, 700, 540}, {0, 0, 1920, 0}, now), box_t{});
+        QCOMPARE(in_new_room({0, 0, 700, 540}, {0, 0, 0, 1080}, now), box_t{});
+    }
+
+    void tiles_that_meet_still_meet_and_none_leaves_the_room()
+    {
+        int seams = 0;
+        for (int was_height : {500, 501, 669, 1339})
+        {
+            for (int now_height : {400, 501, 709, 1418, 1419})
+            {
+                const box_t was = {0, 22, 1000, was_height};
+                const box_t now = {0, 30, 1000, now_height};
+                int last = now.y;
+                for (int at = 1; at < was_height; at++)
+                {
+                    const box_t upper = in_new_room({0, 22, 1000, at}, was, now);
+                    const box_t lower = in_new_room({0, 22 + at, 1000, was_height - at}, was, now);
+                    QCOMPARE(upper.y, now.y);
+                    QCOMPARE(upper.y + upper.height, lower.y);
+                    QCOMPARE(lower.y + lower.height, now.y + now.height);
+                    QVERIFY(lower.y >= last && lower.height >= 0);
+                    last = lower.y;
+                    seams++;
+                }
+            }
+        }
+        QCOMPARE(seams, 15025);
+    }
+
+    void the_dock_may_come_and_go_and_every_tile_is_back_on_its_pixel()
+    {
+        int seams = 0;
+        for (int with_dock = 1330; with_dock <= 1345; with_dock++)
+        {
+            for (int more = 0; more <= 90; more++)
+            {
+                const box_t small = {0, 22, 1000, with_dock};
+                const box_t large = {0, 22, 1000, with_dock + more};
+                for (int at = 2; at < with_dock - 1; at += 1 + more % 3)
+                {
+                    const box_t tile = {0, 22 + at, 1000, with_dock - at};
+                    const box_t back = in_new_room(in_new_room(tile, small, large), large, small);
+                    if (!(back == tile))
+                    {
+                        QFAIL(qPrintable(QStringLiteral("room=%1 more=%2 at=%3 back=%4")
+                                .arg(with_dock).arg(more).arg(at).arg(back.y - 22)));
+                    }
+                    seams++;
+                }
+            }
+        }
+        QVERIFY(seams > 1000000);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestWindowGaps)
