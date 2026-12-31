@@ -371,6 +371,14 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
 {
     wf::shared_data::ref_ptr_t<wf::ipc::method_repository_t> methods;
     wf::signal::connection_t<wf::view_mapped_signal> mapped = [this](auto* event) { meet(event->view); };
+    // a shelf handed to another screen mirrors the windows there
+    wf::signal::connection_t<wf::view_set_output_signal> carried = [this](wf::view_set_output_signal* event) {
+        if (event->view->is_mapped() && event->view->get_app_id() == "mavernix-dock-shelf")
+        {
+            event->view->get_transformed_node()->rem_transformer<node_t>();
+            meet(event->view);
+        }
+    };
     void meet(wayfire_view view)
     {
         raise_icons_over(view);
@@ -385,6 +393,7 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
         if (wf::get_core().is_gles2())
             init_output_tracking();
         wf::get_core().connect(&mapped);
+        wf::get_core().connect(&carried);
         for (auto view : wf::get_core().get_all_views())
             meet(view);
         methods->register_method("dock-window-reflections/configure", [this](const wf::json_t& data) {
@@ -451,6 +460,7 @@ class plugin_t : public wf::plugin_interface_t, public wf::per_output_tracker_mi
     }
     void fini() override
     {
+        carried.disconnect();
         mapped.disconnect();
         methods->unregister_method("dock-window-reflections/configure");
         methods->unregister_method("dock-window-reflections/stats");

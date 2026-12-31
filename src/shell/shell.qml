@@ -69,7 +69,17 @@ ShellRoot {
     readonly property var dockScreen: Quickshell.screens.find(screen => screen.name === dugScreen)
         ?? Quickshell.screens.find(screen => screen.name === dockHome) ?? mainScreen
 
+    Variants {
+        model: Quickshell.screens
+        DockRoom {
+            required property var modelData
+            screen: modelData
+            room: dock.roomOn(modelData)
+        }
+    }
+
     DockDig {
+        id: dockDig
         output: dock.screen?.name ?? ""
         edge: dock.side
         onDug: (output, kind) => {
@@ -543,6 +553,7 @@ ShellRoot {
 
     Dock {
         id: dock
+        dig: dockDig
         wantedScreen: shell.dockScreen
         settings: shell.settings
         shell: shell

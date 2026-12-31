@@ -46,8 +46,11 @@ PanelWindow {
     // Lets the compositor tell this surface from the shell's others.
     WlrLayershell.namespace: "mavernix-dock"
 
-    readonly property bool fullscreenApplication: ToplevelManager.toplevels.values.some(window =>
-        window.fullscreen && window.activated && window.screens.some(screen => screen.name === dock.screen?.name))
+    function fullscreenOn(there) {
+        return ToplevelManager.toplevels.values.some(window =>
+            window.fullscreen && window.activated && window.screens.some(screen => screen.name === there?.name))
+    }
+    readonly property bool fullscreenApplication: fullscreenOn(dock.screen)
     visible: keepShown.canShow
     KeepShown {
         id: keepShown
@@ -66,9 +69,11 @@ PanelWindow {
     readonly property var switchMotion: (settings.theme.animation ?? ({})).dock_switch ?? ({})
     readonly property int switchMs: switchMotion.duration_ms ?? DockScreen.slideMs(restingHeight)
     readonly property int switchCurve: ThemeValues.easing(switchMotion.curve ?? "ease-in-out-sine")
-    // picture, window, rise: the picture covers it, its windows are made anew, then both move
-    // nothing moves while windows are made, which holds back every frame of the shell
+    // picture, carry, window, rise: a picture covers the dock, the compositor hands the dock to the
+    // new screen unseen, it draws itself there below the edge, then both move on one clock
     property string switchStep: ""
+    // a compositor that cannot hand it over has its windows made anew, which holds back every frame
+    property var dig: null
     readonly property bool changingScreen: switchStep !== ""
     // 1 while the dock waits below its new screen's edge, 0 once it is up
     property real switchSunk: 0
@@ -85,7 +90,7 @@ PanelWindow {
         const to = wantedScreen
         if ((from?.name ?? "") === (to?.name ?? "")) {
             // back where it still stands
-            if (switchStep === "picture") {
+            if (switchStep === "picture" || switchStep === "carry") {
                 arriveAtOnce()
             }
             return
@@ -129,13 +134,25 @@ PanelWindow {
         }
         leavingDeadline.stop()
         pictureMs = Date.now() - switchBegan
+        switchSunk = 1
+        arrivalDeadline.restart()
+        if (dig?.carries ?? false) {
+            // under a full screen window it would be out of sight there and never hear of its new screen
+            revealed = fullscreenOn(wantedScreen)
+            switchStep = "carry"
+            dig.carry(wantedScreen.name)
+        } else {
+            arrive()
+        }
+    }
+
+    function arrive() {
+        framesNeeded = allThere ? 1 : 2
         switchStep = "window"
         dockFrames = 0
         glassFrames = 0
-        switchSunk = 1
         shownScreen = wantedScreen
         arriveShown()
-        arrivalDeadline.restart()
     }
 
     // frames the dock's windows have handed over on the new screen
@@ -156,12 +173,30 @@ PanelWindow {
             dock.comeUpWhenDrawn(glassWindow.contentItem)
         }
     }
+    // a window made anew needs a second frame, its first can come while the other is still being made
+    property int framesNeeded: 2
     function comeUpWhenDrawn(drawn) {
-        // a second frame from each: the first can come while the other window is still being made
-        if (dockFrames >= 2 && (!glassComes || glassFrames >= 2)) {
+        if (dockFrames >= framesNeeded && (!glassComes || glassFrames >= framesNeeded)) {
             comeUp()
         } else {
             drawn.Window.window?.update()
+        }
+    }
+
+    // the toolkit tells on each window that the compositor has moved it
+    readonly property bool allThere: screen?.name === wantedScreen?.name
+        && (!glassComes || glassWindow.screen?.name === wantedScreen?.name)
+    onAllThereChanged: {
+        if (allThere && switchStep === "carry") {
+            arrive()
+        }
+    }
+    Connections {
+        target: dock.dig
+        function onCarryRefused() {
+            if (dock.switchStep === "carry") {
+                dock.arrive()
+            }
         }
     }
 
@@ -171,6 +206,7 @@ PanelWindow {
         }
         arrivalDeadline.stop()
         windowMs = Date.now() - switchBegan
+        dig?.unveil()
         switchStep = "rise"
         rise.restart()
     }
@@ -178,6 +214,11 @@ PanelWindow {
     function arriveAtOnce() {
         leavingDeadline.stop()
         arrivalDeadline.stop()
+        // called off on the way, and the toolkit may not have heard yet where it was carried
+        if (switchStep === "carry" && wantedScreen !== null) {
+            dig.carry(wantedScreen.name)
+        }
+        dig?.unveil()
         rise.stop()
         settle()
         shownScreen = wantedScreen
@@ -280,9 +321,13 @@ PanelWindow {
         id: arrivalDeadline
         interval: 600
         onTriggered: {
-            console.warn("[dock] screen_switch window=late ms=" + interval + " dock_frames=" + dock.dockFrames
-                         + " glass_frames=" + dock.glassFrames)
-            dock.comeUp()
+            console.warn("[dock] screen_switch " + dock.switchStep + "=late ms=" + interval
+                         + " dock_frames=" + dock.dockFrames + " glass_frames=" + dock.glassFrames)
+            if (dock.switchStep === "window") {
+                dock.comeUp()
+            } else {
+                dock.arriveAtOnce()
+            }
         }
     }
 
@@ -308,6 +353,24 @@ PanelWindow {
                          + " window_ms=" + dock.windowMs + " done_ms=" + (Date.now() - dock.switchBegan))
             dock.settle()
         }
+    }
+
+    // windows make room on the new screen, and take it on the old, once the dock has moved
+    property string roomScreen: ""
+    readonly property real room: sideways || hidesItself || !visible ? 0
+        : (draggedIconSize > 0 ? heldRestingHeight : restingHeight)
+    function roomOn(there) {
+        return there.name === roomScreen ? room : 0
+    }
+    function moveRoom() {
+        if (!changingScreen) {
+            roomScreen = screen?.name ?? ""
+        }
+    }
+    onChangingScreenChanged: moveRoom()
+    onScreenChanged: {
+        moveRoom()
+        Qt.callLater(dock.tellWindowPlaces)
     }
 
     // the minimise effect aims at this surface, which is new on a new screen
@@ -1165,9 +1228,10 @@ PanelWindow {
             if (rectangle.width <= 0 || rectangle.height <= 0) {
                 continue
             }
-            const place = { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height }
+            const place = { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height,
+                            screen: screen?.name ?? "" }
             const last = toldPlaces.get(window)
-            if (last === undefined || last.x !== place.x || last.y !== place.y
+            if (last === undefined || last.x !== place.x || last.y !== place.y || last.screen !== place.screen
                     || last.width !== place.width || last.height !== place.height) {
                 window.setRectangle(dock, rectangle)
             }
@@ -1281,7 +1345,7 @@ PanelWindow {
 
     // ...nor while resized by hand: sizes and places change together at every
     // step, and sliding places would lag behind the sizes.
-    readonly property bool slides: settled && draggedIconSize === 0 && slotsRest
+    readonly property bool slides: settled && draggedIconSize === 0 && slotsRest && !changingScreen // or the row drifts in
 
     // ...nor while a slot narrows or widens: its neighbours keep to its edge
     // rest comes back a moment later, once the row is whole again
@@ -1388,8 +1452,10 @@ PanelWindow {
     // hand they keep the height from its start.
     readonly property real restingHeight: base + tileSize + looks.headroom
     property real heldRestingHeight: 0
-    // none while it waits sunk on a new screen, so windows there make room as it rises, not before
-    exclusiveZone: hidesItself || switchStep === "window" ? 0 : (draggedIconSize > 0 ? heldRestingHeight : restingHeight)
+    // a side dock never slides to another screen and keeps its own room
+    // a bottom dock's is in DockRoom, which it must not stand above, only above a menu bar there
+    exclusiveZone: !sideways ? -1 : hidesItself ? 0 : (draggedIconSize > 0 ? heldRestingHeight : restingHeight)
+    margins.bottom: sideways ? 0 : barBelow
 
     // --- Hiding ----------------------------------------------------------------------
     // With [dock] autohide the dock sinks below the screen's edge until the pointer
@@ -1472,8 +1538,8 @@ PanelWindow {
     readonly property real pointerX:
         DockAxis.toStrip(side, thickness, pointer.point.scenePosition.x - contentItem.x,
                          pointer.point.scenePosition.y - contentItem.y).x
-    // not pointed at on its way to another screen, or it comes up swollen under the pointer
-    readonly property bool pointerInside: pointer.hovered && !changingScreen
+    // it swells as it rises, one motion as on OS X 10.9, but not before or it comes up swollen
+    readonly property bool pointerInside: pointer.hovered && (!changingScreen || switchStep === "rise")
 
     // What a tile opens is got ready only once the pointer rests on it, not
     // as the pointer passes over it: getting the application grid or a
@@ -1509,7 +1575,8 @@ PanelWindow {
     // and the icon, shadow and icon reflection layers above it
     PanelWindow {
         id: glassWindow
-        screen: dock.screen
+        // not the dock's own screen, which changes first when both are handed over
+        screen: dock.shownScreen
         anchors {
             left: dock.edges.left
             right: dock.edges.right

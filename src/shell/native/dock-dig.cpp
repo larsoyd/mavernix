@@ -1,6 +1,7 @@
 #include "dock-dig.hpp"
 
 #include <QDebug>
+#include <QJsonArray>
 #include <QJsonObject>
 
 DockDig::DockDig(QObject* parent) : QObject(parent)
@@ -13,6 +14,11 @@ DockDig::DockDig(QObject* parent) : QObject(parent)
                                      << answer.value("error").toString()
                                      << "(is the compositor's \"dock-dig\" plugin loaded?)";
             }
+        });
+        // a session keeps the plugin it began with, however new the shell is
+        compositor.request("list-methods", {}, [this](const QJsonObject& answer) {
+            canCarry = answer.value("methods").toArray().contains(QStringLiteral("dock-dig/carry"));
+            emit carriesChanged();
         });
         send();
     });
@@ -45,6 +51,25 @@ void DockDig::setEdge(const QString& name)
     edgeName = name;
     emit edgeChanged();
     send();
+}
+
+void DockDig::carry(const QString& output)
+{
+    compositor.request("dock-dig/carry", {{"output", output}}, [this](const QJsonObject& answer) {
+        if (answer.contains("error"))
+        {
+            qWarning().noquote() << "Shell.Native: the dock was not carried:" << answer.value("error").toString();
+            emit carryRefused();
+        }
+    });
+}
+
+void DockDig::unveil()
+{
+    if (canCarry)
+    {
+        compositor.request("dock-dig/unveil", {}, [](const QJsonObject&) {});
+    }
 }
 
 void DockDig::send()

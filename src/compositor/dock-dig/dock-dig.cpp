@@ -14,10 +14,13 @@
 #include <wayfire/plugins/common/shared-core-data.hpp>
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
 #include <wayfire/plugins/ipc/ipc-method-repository.hpp>
+#include <wayfire/scene-operations.hpp>
 #include <wayfire/signal-definitions.hpp>
 #include <wayfire/toplevel-view.hpp>
 #include <wayfire/util.hpp>
 #include <wayfire/util/log.hpp>
+#include <wayfire/view-helpers.hpp>
+#include <wayfire/view-transform.hpp>
 #include <wayfire/view.hpp>
 #include <wayfire/workspace-set.hpp>
 
@@ -28,6 +31,10 @@ namespace dock_dig
 {
 const std::string WATCH_METHOD = "dock-dig/watch";
 const std::string CONFIGURE_METHOD = "dock-dig/configure";
+const std::string CARRY_METHOD = "dock-dig/carry";
+const std::string UNVEIL_METHOD = "dock-dig/unveil";
+const std::string VEIL = "mavernix-dock-veil";
+constexpr uint32_t LONGEST_VEIL_MS = 1000;
 const std::string EVENT = "dock-dig";
 
 class plugin_t : public wf::plugin_interface_t
@@ -58,6 +65,9 @@ class plugin_t : public wf::plugin_interface_t
     edge_t pushed_edge;
     wf::wl_timer<false> timer;
     int buttons_down = 0;
+    // parts of the dock carried to another screen and not shown there yet
+    std::vector<wayfire_view> veiled;
+    wf::wl_timer<false> veil_over;
 
     // whether a full screen window lies on top of the screen
     static bool covered(wf::output_t* output)
@@ -238,6 +248,76 @@ class plugin_t : public wf::plugin_interface_t
         return wf::ipc::json_ok();
     };
 
+    void unveil()
+    {
+        veil_over.disconnect();
+        for (auto view : veiled)
+        {
+            view->get_transformed_node()->rem_transformer(VEIL);
+        }
+        veiled.clear();
+    }
+
+    wf::ipc::method_callback on_unveil = [this](const wf::json_t&) {
+        unveil();
+        return wf::ipc::json_ok();
+    };
+
+    // hands the dock's surfaces to another screen as they are, a new window costs the shell a dozen frames
+    // they stay unseen until the dock has drawn itself there and says so
+    wf::ipc::method_callback on_carry = [this](const wf::json_t& data) {
+        if (!data.has_member("output") || !data["output"].is_string())
+        {
+            return wf::ipc::json_error("output must be a screen's name");
+        }
+        const std::string name = data["output"].as_string();
+        const auto outputs = wf::get_core().output_layout->get_outputs();
+        const auto there = std::find_if(outputs.begin(), outputs.end(),
+            [&](wf::output_t* output) { return output->to_string() == name; });
+        if (there == outputs.end())
+        {
+            return wf::ipc::json_error("no screen is named " + name);
+        }
+        unveil();
+        // the glass goes first, so the icons end up above it
+        for (const std::string part : {"mavernix-dock-shelf", "mavernix-dock"})
+        {
+            for (auto view : wf::get_core().get_all_views())
+            {
+                const auto layer = wf::get_view_layer(view);
+                if (!layer || !view->is_mapped() || view->role != wf::VIEW_ROLE_DESKTOP_ENVIRONMENT ||
+                    view->get_app_id() != part || view->get_output() == *there)
+                {
+                    continue;
+                }
+                auto veil = std::make_shared<wf::scene::view_2d_transformer_t>(view);
+                veil->alpha = 0;
+                view->get_transformed_node()->add_transformer(veil, wf::TRANSFORMER_2D, VEIL);
+                veiled.push_back(view);
+                view->set_output(*there);
+                wf::scene::readd_front((*there)->node_for_layer(*layer), view->get_root_node());
+            }
+        }
+        if (veiled.empty())
+        {
+            return wf::ipc::json_error("no part of the dock is on another screen");
+        }
+        // a shell that never says so must not leave the dock unseen
+        veil_over.set_timeout(LONGEST_VEIL_MS, [this] { unveil(); });
+        // has every screen lay its panels out, the core offers no narrower way
+        wf::output_layout_configuration_changed_signal changed;
+        wf::get_core().output_layout->emit(&changed);
+        LOGI("[dock-dig] carried parts=", veiled.size(), " output=", name);
+        return wf::ipc::json_ok();
+    };
+
+    wf::signal::connection_t<wf::view_unmapped_signal> on_unmapped = [this](wf::view_unmapped_signal* event) {
+        if (std::find(veiled.begin(), veiled.end(), event->view) != veiled.end())
+        {
+            unveil();
+        }
+    };
+
     wf::signal::connection_t<wf::ipc::client_disconnected_signal> on_client_disconnected =
         [this](wf::ipc::client_disconnected_signal* event) {
         watchers.erase(std::remove(watchers.begin(), watchers.end(), event->client), watchers.end());
@@ -248,7 +328,10 @@ class plugin_t : public wf::plugin_interface_t
     {
         repo->register_method(WATCH_METHOD, on_watch);
         repo->register_method(CONFIGURE_METHOD, on_configure);
+        repo->register_method(CARRY_METHOD, on_carry);
+        repo->register_method(UNVEIL_METHOD, on_unveil);
         repo->connect(&on_client_disconnected);
+        wf::get_core().connect(&on_unmapped);
         wf::get_core().connect(&on_motion);
         wf::get_core().connect(&on_button);
     }
@@ -258,6 +341,10 @@ class plugin_t : public wf::plugin_interface_t
         on_button.disconnect();
         on_motion.disconnect();
         on_client_disconnected.disconnect();
+        unveil();
+        on_unmapped.disconnect();
+        repo->unregister_method(UNVEIL_METHOD);
+        repo->unregister_method(CARRY_METHOD);
         repo->unregister_method(CONFIGURE_METHOD);
         repo->unregister_method(WATCH_METHOD);
         watchers.clear();
