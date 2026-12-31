@@ -411,8 +411,9 @@ def session(host, swell, plugin):
             mark = len(log)
             lines = send(f"save Save Project\t{files}\t\t{PROJECTS}", seconds)
             check(result(lines) == "kind=save ok=1 value=/swell/save", f"{reason}: no fallback: {lines}")
-            check(seen(f"[reaper-files] fallback function=BrowseForSaveFile reason={reason}", mark),
-                  f"{reason}: wrong reason: {log[mark:]}")
+            # the reason comes over another pipe than the answer and may be read after it
+            wait(lambda: seen(f"[reaper-files] fallback function=BrowseForSaveFile reason={reason}", mark),
+                 f"the fallback to say {reason}")
             handed = [line for line in lines if line.startswith("[host] swell")]
             check(handed == ["[host] swell template id=5", "[host] swell browse kind=save caption=Save Project"],
                   f"{reason}: swell did not get the template: {lines}")
