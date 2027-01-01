@@ -61,6 +61,8 @@ SearchField::SearchField(const Choices& choices, QWidget* parent)
 
     setFixedSize(FIELD_SIZE + QSize(2 * RING_ROOM, 2 * RING_ROOM));
     setFrame(false);
+    // despite its name this keeps the style's focus ring off everywhere, the field draws its own
+    setAttribute(Qt::WA_MacShowFocusRect, false);
     setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; }"));
     // text from just past the magnifier to half the field's height before its right end
     const int end = FIELD_SIZE.height() / 2;

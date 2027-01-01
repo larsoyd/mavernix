@@ -19,6 +19,8 @@
 
 // While a volume slider is dragged, how often the volume follows it.
 static const int volume_step_ms = 100;
+// where the controls of a tab begin
+static const int tab_axis_px = 190;
 
 QStringList SoundPane::packs()
 {
@@ -134,9 +136,8 @@ SoundPane::SoundPane(Choices& choices, QWidget* parent) : QWidget(parent)
     // (a computer without a microphone) has its row greyed.
     const auto device_chooser = [this](SoundDevices::Kind kind) {
         auto* chooser = new QComboBox;
-        // a long device name is cut short in the box, the list shows it whole
-        chooser->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        chooser->setMinimumContentsLength(28);
+        // as wide as its names, one longer than the tab is cut short and the list shows it whole
+        chooser->setMaximumWidth(intro_width_px - tab_axis_px - 2 * divider_inset_px);
         for (const SoundDevices::Device& device : SoundDevices::all(kind))
         {
             chooser->addItem(device.description, device.name);
@@ -177,7 +178,6 @@ SoundPane::SoundPane(Choices& choices, QWidget* parent) : QWidget(parent)
     };
 
     // a tab for each subject and the volume below them, as on the original
-    const int tab_axis_px = 190;
     auto* effects = new QWidget;
     auto* effects_form = new PaneForm(effects, tab_axis_px);
     effects_form->addRow(word("sound_alert", "Alert sound:"), alert);
@@ -201,6 +201,8 @@ SoundPane::SoundPane(Choices& choices, QWidget* parent) : QWidget(parent)
     for (PaneForm* form : {effects_form, output_form, input_form})
     {
         form->setContentsMargins(0, tab_margin_px, 0, tab_margin_px);
+        // the tabs are as high as the tallest, a shorter one keeps its rows at the top
+        form->setRowStretch(form->rowCount(), 1);
     }
 
     auto* tabs = new QTabWidget;

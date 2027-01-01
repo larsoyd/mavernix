@@ -102,6 +102,16 @@ class TestSearchField : public QObject
         QVERIFY(glass);
     }
 
+    // the style puts a square ring round any field that has not said it draws its own
+    void theStyleIsToldToLeaveTheRingToTheField()
+    {
+        start();
+        Choices choices;
+        SearchField search(choices);
+        QVERIFY(QLineEdit().testAttribute(Qt::WA_MacShowFocusRect));
+        QVERIFY(!search.testAttribute(Qt::WA_MacShowFocusRect));
+    }
+
     void focusDrawsTheBlueRingOnlyInTheActiveWindow()
     {
         start();

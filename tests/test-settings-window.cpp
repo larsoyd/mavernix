@@ -1,14 +1,20 @@
 #include <QtTest>
 
 #include <QAbstractButton>
+#include <QComboBox>
+#include <QJsonArray>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSlider>
+#include <QTabWidget>
 #include <QTemporaryDir>
 
 #include "choices.hpp"
 #include "clipboard-pane.hpp"
 #include "datetime-pane.hpp"
+#include "pane-parts.hpp"
 #include "settings-window.hpp"
+#include "sound-pane.hpp"
 #include "windows-pane.hpp"
 
 class TestSettingsWindow : public QObject
@@ -121,6 +127,69 @@ class TestSettingsWindow : public QObject
         QCOMPARE(made<WindowsPane>(window), 1);
         QCOMPARE(made<ClipboardPane>(window), 1);
         QCOMPARE(made<DateTimePane>(window), 1);
+    }
+
+    void a_sound_device_shows_its_whole_name_where_the_pane_has_room_data()
+    {
+        QTest::addColumn<QString>("device");
+        QTest::addColumn<bool>("fits");
+        QTest::newRow("short") << QStringLiteral("Speakers") << true;
+        QTest::newRow("headset") << QStringLiteral("USB Wireless Gaming Headset Analog Stereo") << true;
+        QTest::newRow("longer than the pane") << QStringLiteral("High Definition Audio Controller ").repeated(4) << false;
+    }
+
+    void a_sound_device_shows_its_whole_name_where_the_pane_has_room()
+    {
+        QFETCH(QString, device);
+        QFETCH(bool, fits);
+        const QJsonObject names{{QStringLiteral("media.class"), QStringLiteral("Audio/Sink")},
+            {QStringLiteral("node.name"), QStringLiteral("sink")}, {QStringLiteral("node.description"), device}};
+        const QJsonObject node{{QStringLiteral("type"), QStringLiteral("PipeWire:Interface:Node")},
+            {QStringLiteral("info"), QJsonObject{{QStringLiteral("props"), names}}}};
+        QFile listing(folder.filePath(QStringLiteral("pw-dump")));
+        QVERIFY(listing.open(QIODevice::WriteOnly));
+        listing.write("#!/bin/sh\ncat <<'END'\n" + QJsonDocument(QJsonArray{node}).toJson() + "END\n");
+        listing.close();
+        QVERIFY(listing.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&path]() { qputenv("PATH", path); });
+        qputenv("PATH", folder.path().toUtf8() + ':' + path);
+
+        Choices choices;
+        SoundPane pane(choices);
+        pane.setFixedWidth(intro_width_px);
+        auto* tabs = pane.findChild<QTabWidget*>();
+        QVERIFY(tabs != nullptr);
+        tabs->setCurrentIndex(1);
+        pane.show();
+        const QWidget* page = tabs->currentWidget();
+        const auto* chooser = page->findChild<QComboBox*>();
+        QVERIFY(chooser != nullptr);
+        QCOMPARE(chooser->currentText(), device);
+
+        QComboBox unbound;
+        unbound.addItem(device);
+        const int whole = unbound.sizeHint().width();
+        QCOMPARE(chooser->width() >= whole, fits);
+        QVERIFY2(chooser->geometry().right() < page->width() - divider_inset_px,
+            qPrintable(QStringLiteral("right=%1 page=%2").arg(chooser->geometry().right()).arg(page->width())));
+    }
+
+    // the tabs share the height of the tallest, the room left over goes below the rows
+    void the_rows_of_a_short_sound_tab_stay_together()
+    {
+        Choices choices;
+        SoundPane pane(choices);
+        auto* tabs = pane.findChild<QTabWidget*>();
+        QVERIFY(tabs != nullptr);
+        tabs->setCurrentIndex(2);
+        pane.show();
+        const QWidget* page = tabs->currentWidget();
+        const auto* chooser = page->findChild<QComboBox*>();
+        const auto* slider = page->findChild<QSlider*>();
+        QVERIFY(chooser != nullptr && slider != nullptr);
+        const int gap = slider->mapTo(page, QPoint(0, 0)).y() - chooser->geometry().bottom() - 1;
+        QCOMPARE(gap, row_gap_px);
     }
 };
 
