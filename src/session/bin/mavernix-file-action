@@ -4,6 +4,8 @@
 #
 #   mavernix-file-action new-folder FOLDER NAME    a folder NAME in FOLDER ("NAME 2" if taken)
 #   mavernix-file-action move-into FOLDER FILE...  move the files into FOLDER ("letter 2.txt" if taken)
+#   mavernix-file-action drop-into FOLDER auto|move|copy|link FILE...
+#                                                  the files into FOLDER, auto moves on one disk and copies from another
 #   mavernix-file-action duplicate FILE...         a copy beside each file ("letter copy.txt")
 #   mavernix-file-action shortcut FOLDER ID [NAME [ICON]]
 #                                                  a launcher in FOLDER for the program with desktop entry ID,
@@ -36,6 +38,37 @@ split_name() {
         base=$stem
         extension=.${name##*.}
     fi
+}
+
+# FILE into FOLDER, auto moves it on the same disk and copies it from another
+drop_one() {
+    folder=$1 how=$2 file=$3
+    if [ ! -e "$file" ] && [ ! -L "$file" ]; then
+        echo "mavernix-file-action: no such file $file" >&2
+        return 1
+    fi
+    if [ "$how" = auto ]; then
+        how=copy
+        [ "$(stat -c %d "$file")" = "$(stat -Lc %d "$folder")" ] && how=move
+    fi
+    if [ "$how" != link ] && [ -d "$file" ] && [ ! -L "$file" ]; then
+        case "$(realpath "$folder")/" in
+        "$(realpath "$file")"/*)
+            echo "mavernix-file-action: $file cannot go into itself" >&2
+            return 1
+            ;;
+        esac
+    fi
+    if [ "$how" = move ] && [ "$(dirname "$file")" -ef "$folder" ]; then
+        return 0
+    fi
+    split_name "$file"
+    target=$(free_path "$folder" "$base" "$extension")
+    case "$how" in
+    move) gio move "$file" "$target" ;;
+    copy) cp -a "$file" "$target" ;;
+    link) ln -s "$(realpath -s "$file")" "$target" ;;
+    esac
 }
 
 nested_entry() {
@@ -144,6 +177,18 @@ move-into)
         gio move "$file" "$(free_path "$folder" "$base" "$extension")"
     done
     ;;
+drop-into)
+    usage="usage: mavernix-file-action drop-into FOLDER auto|move|copy|link FILE..."
+    [ $# -ge 3 ] || { echo "$usage" >&2; exit 2; }
+    folder=$1 wanted=$2
+    shift 2
+    case "$wanted" in auto | move | copy | link) ;; *) echo "$usage" >&2; exit 2 ;; esac
+    failed=0
+    for file in "$@"; do
+        drop_one "$folder" "$wanted" "$file" || failed=1
+    done
+    exit $failed
+    ;;
 duplicate)
     [ $# -ge 1 ] || { echo "usage: mavernix-file-action duplicate FILE..." >&2; exit 2; }
     for file in "$@"; do
@@ -194,7 +239,7 @@ rename)
     fi
     ;;
 *)
-    echo "usage: mavernix-file-action new-folder|move-into|duplicate|shortcut|send-to-desktop|rename ..." >&2
+    echo "usage: mavernix-file-action new-folder|move-into|drop-into|duplicate|shortcut|send-to-desktop|rename ..." >&2
     exit 2
     ;;
 esac

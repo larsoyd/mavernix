@@ -108,6 +108,90 @@ class DesktopShortcut(unittest.TestCase):
         self.assertFalse(self.desktop.exists() and any(self.desktop.iterdir()))
 
 
+class DropInto(unittest.TestCase):
+    def setUp(self):
+        self.scratch = tempfile.TemporaryDirectory()
+        self.root = Path(self.scratch.name)
+        self.box = self.root / "box"
+        self.box.mkdir()
+        self.letter = self.root / "letter.txt"
+        self.letter.write_text("new")
+
+    def tearDown(self):
+        self.scratch.cleanup()
+
+    def drop(self, how, *files, **more):
+        environment = {"PATH": os.environ["PATH"], "HOME": str(self.root), **more}
+        return subprocess.run([str(ACTION), "drop-into", str(self.box), how, *map(str, files)], env=environment,
+                              cwd=self.root, capture_output=True, text=True, timeout=20)
+
+    def test_a_link_to_a_name_without_its_folder_still_leads_there(self):
+        self.assertEqual(self.drop("link", "letter.txt").returncode, 0)
+        self.assertEqual((self.box / "letter.txt").read_text(), "new")
+
+    def test_left_alone_it_moves_on_one_disk(self):
+        self.assertEqual(self.drop("auto", self.letter).returncode, 0)
+        self.assertFalse(self.letter.exists())
+        self.assertEqual((self.box / "letter.txt").read_text(), "new")
+
+    def test_left_alone_it_copies_from_another_disk(self):
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as elsewhere:
+            far = Path(elsewhere) / "far.txt"
+            far.write_text("far")
+            self.assertNotEqual(far.stat().st_dev, self.box.stat().st_dev)
+            self.assertEqual(self.drop("auto", far).returncode, 0)
+            self.assertTrue(far.exists())
+            self.assertEqual(self.drop("move", far).returncode, 0)
+            self.assertFalse(far.exists())
+        self.assertEqual(sorted(file.name for file in self.box.iterdir()), ["far 2.txt", "far.txt"])
+
+    def test_a_copy_leaves_the_file_and_takes_folders_whole(self):
+        folder = self.root / "Trip"
+        (folder / "inner").mkdir(parents=True)
+        (folder / "inner" / "a b").write_text("x")
+        self.assertEqual(self.drop("copy", self.letter, folder).returncode, 0)
+        self.assertTrue(self.letter.exists() and folder.exists())
+        self.assertEqual((self.box / "Trip" / "inner" / "a b").read_text(), "x")
+
+    def test_a_link_points_at_the_file(self):
+        self.assertEqual(self.drop("link", self.letter).returncode, 0)
+        self.assertEqual(os.readlink(self.box / "letter.txt"), str(self.letter))
+        self.assertTrue(self.letter.exists())
+
+    def test_what_is_there_is_never_replaced(self):
+        for how in ("copy", "link", "move"):
+            (self.box / "letter.txt").write_text("old")
+            self.assertEqual(self.drop(how, self.letter).returncode, 0)
+            self.assertEqual((self.box / "letter.txt").read_text(), "old")
+        self.assertEqual(sorted(file.name for file in self.box.iterdir()),
+                         ["letter 2.txt", "letter 3.txt", "letter 4.txt", "letter.txt"])
+
+    def test_a_file_already_there_stays(self):
+        inside = self.box / "in.txt"
+        inside.write_text("x")
+        for how in ("auto", "move"):
+            self.assertEqual(self.drop(how, inside).returncode, 0)
+        self.assertEqual([file.name for file in self.box.iterdir()], ["in.txt"])
+
+    def test_a_folder_never_goes_into_itself(self):
+        for how in ("auto", "move", "copy"):
+            result = self.drop(how, self.box, self.root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("into itself", result.stderr)
+        self.assertEqual(list(self.box.iterdir()), [])
+
+    def test_the_others_still_go_when_one_cannot(self):
+        result = self.drop("move", self.root / "gone.txt", self.letter)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("gone.txt", result.stderr)
+        self.assertEqual([file.name for file in self.box.iterdir()], ["letter.txt"])
+
+    def test_another_word_is_refused(self):
+        self.assertEqual(self.drop("burn", self.letter).returncode, 2)
+        self.assertEqual(self.drop("move").returncode, 2)
+        self.assertTrue(self.letter.exists())
+
+
 class SendToDesktop(unittest.TestCase):
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory()
