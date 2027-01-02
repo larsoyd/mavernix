@@ -6,6 +6,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <QWidget>
 
@@ -32,7 +33,8 @@ class Overview : public QWidget
     QSize sizeHint() const override;
 
     // dims the window but for the panes that hold the text, the first one brightest
-    void mark(const QString& text);
+    // holding names more of them, best first
+    void mark(const QString& text, const QStringList& holding = {});
     // the groups in stripes, or all panes by name in one
     void setAlphabetical(bool alphabetical);
     // Empty if none does.

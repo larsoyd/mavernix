@@ -354,6 +354,7 @@ tests = {
     'dock-pane': {
         'sources': [
             test_sources / 'apps/settings/dock-pane.cpp',
+            test_sources / 'apps/settings/choices-follower.cpp',
             test_sources / 'apps/settings/pane-resets.cpp',
             test_sources / 'apps/settings/pane-parts.cpp',
             test_sources / 'apps/settings/choices.cpp',
@@ -434,6 +435,12 @@ tests = {
         'sources': [test_sources / 'apps/settings/pane-parts.cpp'],
         'include': test_sources / 'apps/settings',
         'dependencies': [qt_widgets],
+    },
+    'settings-search': {
+        'sources': [],
+        'include': test_sources / 'apps/settings',
+        'dependencies': [settings_parts_dep],
+        'env': {'QT_QPA_PLATFORMTHEME': '', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent'},
     },
     'settings-window': {
         'sources': [],

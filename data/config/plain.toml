@@ -532,6 +532,24 @@ trash_drop_command = ["gio", "trash"]
 drop_into_command = ["mavernix-file-action", "drop-into"]
 # The space bar opens a folder at once while something is held over it.
 space_springs = true
+# Where along its edge the dock stands: "start", "middle" or "end".
+pinning = "middle"
+# A light under each open program.
+indicators = true
+# Icons bounce while their program starts; without it the light pulses.
+launch_animation = true
+# "genie", "scale" or "suck", in place of the theme's [animation.minimize]:
+# minimize_effect = "suck"
+# Before a dock that hides itself comes up, and how many times the theme's own
+# time its slide takes, in place of the theme's [animation.dock_hide]:
+# autohide_delay_ms = 0
+# autohide_time = 0.5
+# A press held this long on an icon opens its menu.
+menu_hold_ms = 500
+# Keep the divider from resizing it, its icons as they are, and its side.
+lock_size = false
+lock_contents = false
+lock_position = false
 
 # Initial view of a folder dropped onto the dock: "fan", "grid" or "list".
 new_folder_view = "list"
@@ -760,7 +778,7 @@ enabled = []
 name = "Settings"
 # The panes, grouped as on the first page.
 groups = [
-    ["general", "desktop", "dock", "clipboard", "desktops", "windows"],
+    ["general", "desktop", "dock", "clipboard", "desktops", "windows", "notifications"],
     ["display", "energy", "keyboard", "mouse", "trackpad", "sound"],
     ["network", "bluetooth"],
     ["datetime", "calendar", "login", "startup", "defaults", "icons"],
@@ -889,7 +907,6 @@ menu_bar_show = "Show in the menu bar:"
 menu_bar_24_hours = "Use a 24-hour clock"
 menu_bar_seconds = "Display the time with seconds"
 menu_bar_blur = "Blur menu bar"
-blur_amount = "Blur:"
 blur_light = "Light"
 blur_strong = "Strong"
 banner_time = "Notification banners stay:"
@@ -926,7 +943,7 @@ dock_size = "Icon size:"
 dock_size_small = "Small"
 dock_size_large = "Large"
 dock_magnification = "Enlarge under the pointer:"
-dock_autohide = "Hide the dock until the pointer is at the screen's edge"
+dock_autohide = "Automatically hide and show the dock"
 dock_position = "Position on screen:"
 dock_position_left = "Left"
 dock_position_bottom = "Bottom"
@@ -942,6 +959,45 @@ dock_reflection_strong = "Strong"
 dock_blur = "Blur behind the Dock"
 dock_magnification_min = "A little"
 dock_magnification_max = "A lot"
+dock_tab = "Dock"
+dock_tab_icons = "Icons"
+dock_tab_look = "Look"
+dock_options = "Options…"
+dock_minimize_effect = "Minimize windows using:"
+dock_effect_genie = "Genie effect"
+dock_effect_scale = "Scale effect"
+dock_effect_suck = "Suck effect"
+dock_launch_animation = "Animate opening applications"
+dock_indicators = "Show indicator lights for open applications"
+dock_position_options = "Position Options"
+dock_pinning = "Along the edge:"
+dock_pinning_start = "Start"
+dock_pinning_middle = "Middle"
+dock_pinning_end = "End"
+dock_on_a_side = "On the left or right:"
+dock_side_shadow = "Side icon shadow:"
+dock_hiding_options = "Hiding Options"
+dock_hide_wait = "Wait before showing:"
+dock_hide_wait_none = "None"
+dock_hide_wait_long = "Long"
+dock_hide_slide = "Slide:"
+dock_hide_slide_slow = "Slow"
+dock_hide_slide_fast = "Fast"
+dock_clicking = "Clicking:"
+dock_hold = "Hold for the menu:"
+dock_hold_short = "Short"
+dock_hold_long = "Long"
+dock_dragging = "While dragging files:"
+dock_space_springs = "Space opens the icon under the pointer"
+dock_lock = "Lock:"
+dock_lock_size = "Size"
+dock_lock_contents = "Contents"
+dock_lock_position = "Position"
+dock_locked = "Locked under Icons"
+dock_glass = "Glass:"
+dock_blur_amount = "Blur, menu bar too:"
+notifications_title = "Notifications"
+notifications_in_menu_bar = "Show notifications in menu bar"
 windows_double_click = "A double click on a title bar:"
 windows_double_click_none = "does nothing"
 windows_double_click_minimize = "minimises the window"

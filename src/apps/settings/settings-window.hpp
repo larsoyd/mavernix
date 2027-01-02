@@ -12,8 +12,11 @@
 #include <QStringList>
 #include <QVariantMap>
 
+#include "settings-index.hpp"
+
 class Choices;
 class Overview;
+class SearchResults;
 class QAction;
 class QLineEdit;
 class QPixmap;
@@ -30,6 +33,13 @@ class SettingsWindow : public QMainWindow
 
     // Does nothing for a name the window has no pane for.
     void showPane(const QString& name);
+    // the pane with the row that reads so lit, in its tab or sheet
+    void showSetting(const QString& pane, const QString& row);
+    QStringList paneNames() const;
+    // null before it is made
+    QWidget* paneNamed(const QString& name) const;
+    // the label, button or tab of a made pane that reads so, its lines as one, else null
+    QWidget* rowOf(const QString& pane, const QString& row) const;
     // panes are made when first shown, the checks below look only at those made
     void makeEveryPane();
     // a line for each pane whose controls need more room than the fixed window gives
@@ -45,10 +55,12 @@ class SettingsWindow : public QMainWindow
   protected:
     // A pane that grows or shrinks while shown (a row appearing later) refits the window.
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
   private:
     // The window takes the shown page's height.
     void fitHeight();
+    void keepOwnHeight();
     // With [animation.settings_page] "resize", a change of page grows or
     // shrinks the window to the new page, as a Mac's System Preferences
     // does, while the page left behind fades out over it.
@@ -66,6 +78,7 @@ class SettingsWindow : public QMainWindow
     // back), then makes the panes anew, so they show the desktop's values.
     void restoreDefaults(const QString& name);
     void resetAll();
+    void searchFor(const QString& text);
     void remakePane(const QString& name);
     bool askFirst(const QString& question, const QString& note, const QString& button);
     QString word(const char* key, const char* fallback) const;
@@ -79,6 +92,8 @@ class SettingsWindow : public QMainWindow
     QPointer<QWidget> transition;
     QStackedWidget* pages = nullptr;
     QMap<QString, int> pane_pages;
+    // as the config groups them
+    QStringList pane_order;
     QMap<QString, QString> pane_titles;
     // panes made so far, each remade after a reset
     QMap<QString, QPointer<QWidget>> pane_widgets;
@@ -96,6 +111,9 @@ class SettingsWindow : public QMainWindow
     QAction* back_action = nullptr;
     QAction* forward_action = nullptr;
     QLineEdit* search = nullptr;
+    SearchResults* results = nullptr;
+    // what is listed under the search field, a find without a row is a pane
+    QList<FoundSetting> found;
     QStringList history;
     int history_place = -1;
 };

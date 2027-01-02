@@ -4,6 +4,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLineEdit>
@@ -27,6 +28,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <algorithm>
 #include <cstdio>
@@ -43,6 +45,9 @@
 #include "dock-pane.hpp"
 #include "input-sources-pane.hpp"
 #include "keyboard-pane.hpp"
+#include "notifications-pane.hpp"
+#include "row-light.hpp"
+#include "search-results.hpp"
 #include "sound-pane.hpp"
 #include "startup-pane.hpp"
 #include "display-pane.hpp"
@@ -80,6 +85,7 @@ static const KnownPane known_panes[] = {
         "wallpaper background picture image name icons files translucent menu bar line border edge"},
     {"dock", "preferences-dock", "Dock", "taskbar launcher magnification hide autohide size"},
     {"clipboard", "mavernix-clipboard", "Clipboard", "copy paste history pictures pin super v"},
+    {"notifications", "preferences-desktop-notification", "Notifications", "banners messages alerts notices"},
     {"sound", "preferences-desktop-sound", "Sound",
         "volume audio speaker headphones microphone input output alert beep"},
     {"trackpad", "input-touchpad", "Touchpad", "touchpad tap click scroll natural gestures"},
@@ -242,6 +248,7 @@ SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
                 page_rows->addWidget(restore, 0, Qt::AlignRight);
             }
             pane_pages.insert(name, pages->addWidget(page));
+            pane_order.append(name);
             page->installEventFilter(this);
             // A title may be broken in two lines for the overview.
             pane_titles.insert(name, QString(title).replace(QLatin1Char('\n'), QLatin1Char(' ')));
@@ -256,19 +263,19 @@ SettingsWindow::SettingsWindow(Choices& choices) : choices(choices)
     overview =
         new Overview(groups, choices.themeTable(QStringLiteral("settings")).value(QStringLiteral("overview")).toMap());
     connect(overview, &Overview::chosen, this, &SettingsWindow::showPane);
-    connect(search, &QLineEdit::textChanged, this, [this](const QString& text) {
-        if (!text.isEmpty() && pages->currentIndex() != 0)
+    results = new SearchResults(search);
+    const auto open = [this](const QString& pane, const QString& row) {
+        search->clear();
+        showSetting(pane, row);
+    };
+    connect(results, &SearchResults::picked, this, open);
+    connect(search, &QLineEdit::textChanged, this, &SettingsWindow::searchFor);
+    connect(search, &QLineEdit::returnPressed, this, [this, open]() {
+        // the field hears the key before the list, which opens its own pick
+        if (!found.isEmpty() && !results->hasPick())
         {
-            showOverview();
-        }
-        overview->mark(text);
-    });
-    connect(search, &QLineEdit::returnPressed, this, [this]() {
-        const QString found = search->text().isEmpty() ? QString() : overview->firstWith(search->text());
-        if (!found.isEmpty())
-        {
-            search->clear();
-            showPane(found);
+            const FoundSetting first = found.first();
+            open(first.pane, first.row);
         }
     });
     // The overview takes the focus itself, so no pane button stands marked
@@ -340,6 +347,16 @@ QStringList SettingsWindow::tooWide()
     for (auto at = pane_pages.cbegin(); at != pane_pages.cend(); ++at)
     {
         QWidget* page = pages->widget(at.value());
+        for (const QDialog* sheet : page->findChildren<QDialog*>())
+        {
+            if (sheet->sizeHint().width() > minimumWidth())
+            {
+                found << QStringLiteral("pane=%1 sheet=\"%2\" need=%3 room=%4")
+                             .arg(at.key(), sheet->windowTitle())
+                             .arg(sheet->sizeHint().width())
+                             .arg(minimumWidth());
+            }
+        }
         const int need = page->minimumSizeHint().width();
         if (need <= minimumWidth())
         {
@@ -351,7 +368,8 @@ QStringList SettingsWindow::tooWide()
         // its whole text would run past the window, or it was given less than its text
         const auto cut = [this](const QWidget* widget) {
             const int whole = widget->sizeHint().width();
-            return widget->width() < whole || widget->mapTo(this, QPoint(whole, 0)).x() > width();
+            return widget->window() == this &&
+                   (widget->width() < whole || widget->mapTo(this, QPoint(whole, 0)).x() > width());
         };
         QStringList clipped;
         for (const QAbstractButton* button : page->findChildren<QAbstractButton*>())
@@ -408,6 +426,63 @@ QStringList SettingsWindow::layoutIssues()
         return text.contains(QLatin1String(" & ")) || text.contains(QLatin1String("  "));
     };
 
+    // the rows of a page or sheet that are on screen now
+    const auto check_rows = [&found](QWidget* page, const QString& pane) {
+        for (QGridLayout* grid : page->findChildren<QGridLayout*>())
+        {
+            auto* form = dynamic_cast<PaneForm*>(grid);
+            if (form == nullptr)
+            {
+                continue;
+            }
+            for (const auto& pair : form->labeledRows())
+            {
+                auto* label = qobject_cast<QLabel*>(pair.first);
+                QWidget* control = pair.second;
+                if (label == nullptr || control == nullptr || !label->isVisible() || !control->isVisible())
+                {
+                    continue;
+                }
+                if (label->text().isEmpty() || label->text().contains(QLatin1Char('\n')))
+                {
+                    continue;
+                }
+                const int label_cy = center_y_in(label, page);
+                QWidget* target = first_line_widget(control);
+                if (auto* hbox = qobject_cast<QHBoxLayout*>(target->layout()); hbox != nullptr)
+                {
+                    for (int i = 0; i < hbox->count(); i++)
+                    {
+                        QWidget* child = hbox->itemAt(i)->widget();
+                        if (child == nullptr || !child->isVisible())
+                        {
+                            continue;
+                        }
+                        const int child_cy = center_y_in(child, page);
+                        const int delta = child_cy - label_cy;
+                        if (qAbs(delta) > 2)
+                        {
+                            found << QStringLiteral("pane=%1 kind=misaligned label=\"%2\" delta=%3")
+                                         .arg(pane, label->text())
+                                         .arg(delta);
+                            break;
+                        }
+                    }
+                }
+                else if (qobject_cast<QGridLayout*>(target->layout()) == nullptr)
+                {
+                    const int delta = center_y_in(target, page) - label_cy;
+                    if (qAbs(delta) > 2)
+                    {
+                        found << QStringLiteral("pane=%1 kind=misaligned label=\"%2\" delta=%3")
+                                     .arg(pane, label->text())
+                                     .arg(delta);
+                    }
+                }
+            }
+        }
+    };
+
     for (auto at = pane_pages.cbegin(); at != pane_pages.cend(); ++at)
     {
         QWidget* page = pages->widget(at.value());
@@ -448,58 +523,23 @@ QStringList SettingsWindow::layoutIssues()
             }
         }
 
-        for (QGridLayout* grid : page->findChildren<QGridLayout*>())
+        check_rows(page, at.key());
+        for (QTabWidget* tabs : page->findChildren<QTabWidget*>())
         {
-            auto* form = dynamic_cast<PaneForm*>(grid);
-            if (form == nullptr)
+            for (int tab = 1; tab < tabs->count(); tab++)
             {
-                continue;
+                tabs->setCurrentIndex(tab);
+                QApplication::processEvents();
+                check_rows(tabs->widget(tab), at.key());
             }
-            for (const auto& pair : form->labeledRows())
-            {
-                auto* label = qobject_cast<QLabel*>(pair.first);
-                QWidget* control = pair.second;
-                if (label == nullptr || control == nullptr || !label->isVisible() || !control->isVisible())
-                {
-                    continue;
-                }
-                if (label->text().isEmpty() || label->text().contains(QLatin1Char('\n')))
-                {
-                    continue;
-                }
-                const int label_cy = center_y_in(label, page);
-                QWidget* target = first_line_widget(control);
-                if (auto* hbox = qobject_cast<QHBoxLayout*>(target->layout()); hbox != nullptr)
-                {
-                    for (int i = 0; i < hbox->count(); i++)
-                    {
-                        QWidget* child = hbox->itemAt(i)->widget();
-                        if (child == nullptr || !child->isVisible())
-                        {
-                            continue;
-                        }
-                        const int child_cy = center_y_in(child, page);
-                        const int delta = child_cy - label_cy;
-                        if (qAbs(delta) > 2)
-                        {
-                            found << QStringLiteral("pane=%1 kind=misaligned label=\"%2\" delta=%3")
-                                         .arg(at.key(), label->text())
-                                         .arg(delta);
-                            break;
-                        }
-                    }
-                }
-                else if (qobject_cast<QGridLayout*>(target->layout()) == nullptr)
-                {
-                    const int delta = center_y_in(target, page) - label_cy;
-                    if (qAbs(delta) > 2)
-                    {
-                        found << QStringLiteral("pane=%1 kind=misaligned label=\"%2\" delta=%3")
-                                     .arg(at.key(), label->text())
-                                     .arg(delta);
-                    }
-                }
-            }
+            tabs->setCurrentIndex(0);
+        }
+        for (QDialog* sheet : page->findChildren<QDialog*>())
+        {
+            sheet->show();
+            QApplication::processEvents();
+            check_rows(sheet, at.key());
+            sheet->hide();
         }
     }
     return found;
@@ -663,6 +703,10 @@ QWidget* SettingsWindow::makePane(const QString& name)
     {
         return new ClipboardPane(choices);
     }
+    if (name == QLatin1String("notifications"))
+    {
+        return new NotificationsPane(choices);
+    }
     if (name == QLatin1String("icons"))
     {
         return new IconsPane(choices);
@@ -752,6 +796,7 @@ QWidget* SettingsWindow::makeKeyboardPane()
     };
 
     auto* tabs = new QTabWidget;
+    tabs->setObjectName(QStringLiteral("keyboard_tabs"));
     tabs->addTab(new KeyboardPane(choices), word("keyboard_tab_shortcuts", "Shortcuts"));
     tabs->addTab(new InputSourcesPane(choices), word("keyboard_tab_input_sources", "Input Sources"));
     return tabs;
@@ -770,6 +815,161 @@ void SettingsWindow::showPane(const QString& name)
 void SettingsWindow::showOverview()
 {
     visit(QString());
+}
+
+QStringList SettingsWindow::paneNames() const
+{
+    return pane_pages.keys();
+}
+
+QWidget* SettingsWindow::paneNamed(const QString& name) const
+{
+    return pane_widgets.value(name);
+}
+
+// as a person reads it: on one line, and "&" without the "&&" that stands for it
+static QString as_read(QString text)
+{
+    return text.replace(QLatin1Char('\n'), QLatin1Char(' ')).replace(QLatin1String("&&"), QLatin1String("&"));
+}
+
+QWidget* SettingsWindow::rowOf(const QString& pane, const QString& row) const
+{
+    QWidget* inside = pane_widgets.value(pane);
+    if (inside == nullptr)
+    {
+        return nullptr;
+    }
+    QList<QTabWidget*> tab_rows = inside->findChildren<QTabWidget*>();
+    if (auto* itself = qobject_cast<QTabWidget*>(inside))
+    {
+        tab_rows.prepend(itself);
+    }
+    for (QTabWidget* tabs : tab_rows)
+    {
+        for (int at = 0; at < tabs->count(); at++)
+        {
+            if (as_read(tabs->tabText(at)) == row)
+            {
+                return tabs->widget(at);
+            }
+        }
+    }
+    for (QLabel* label : inside->findChildren<QLabel*>())
+    {
+        if (as_read(label->text()) == row)
+        {
+            return label;
+        }
+    }
+    for (QAbstractButton* button : inside->findChildren<QAbstractButton*>())
+    {
+        if (as_read(button->text()) == row)
+        {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
+void SettingsWindow::showSetting(const QString& pane, const QString& row)
+{
+    if (!pane_pages.contains(pane))
+    {
+        return;
+    }
+    showPane(pane);
+    if (row.isEmpty())
+    {
+        return;
+    }
+    QWidget* found_row = rowOf(pane, row);
+    if (found_row == nullptr)
+    {
+        std::fprintf(stderr, "[settings] row_missing pane=%s row=\"%s\"\n", qPrintable(pane), qPrintable(row));
+        return;
+    }
+    QDialog* sheet = nullptr;
+    bool is_tab = false;
+    for (QWidget* at = found_row; at != nullptr && at != this; at = at->parentWidget())
+    {
+        if (auto* dialog = qobject_cast<QDialog*>(at))
+        {
+            sheet = dialog;
+        }
+        for (QWidget* above = at->parentWidget(); above != nullptr; above = above->parentWidget())
+        {
+            auto* tabs = qobject_cast<QTabWidget*>(above);
+            if (tabs != nullptr && tabs->indexOf(at) >= 0)
+            {
+                tabs->setCurrentWidget(at);
+                is_tab = is_tab || at == found_row;
+            }
+        }
+    }
+    if (sheet != nullptr)
+    {
+        sheet->open();
+    }
+    if (is_tab)
+    {
+        return;
+    }
+    // pictures of the pages lie over the row while they change
+    const int wait_ms = transition != nullptr ? page_motion.value(QStringLiteral("duration_ms")).toInt() : 0;
+    QTimer::singleShot(wait_ms, found_row, [found_row]() {
+        if (found_row->isVisible())
+        {
+            light_row(found_row);
+        }
+    });
+}
+
+void SettingsWindow::searchFor(const QString& text)
+{
+    if (!text.isEmpty() && pages->currentIndex() != 0)
+    {
+        showOverview();
+    }
+    const QString wanted = text.simplified();
+    found.clear();
+    QStringList where;
+    // panes by their name, then settings, then panes by what else they are about
+    if (!wanted.isEmpty())
+    {
+        for (const QString& name : pane_order)
+        {
+            if (pane_titles.value(name).contains(wanted, Qt::CaseInsensitive))
+            {
+                found.append({name, pane_titles.value(name), QString()});
+                where << QString();
+            }
+        }
+        const auto has = [this](const QString& needs) {
+            return has_what_it_needs(choices, needs, int(QGuiApplication::screens().size()));
+        };
+        for (const FoundSetting& setting : find_settings(words, pane_order, wanted, has))
+        {
+            found.append(setting);
+            where << pane_titles.value(setting.pane);
+        }
+        if (found.isEmpty())
+        {
+            const QString pane = overview->firstWith(wanted);
+            if (!pane.isEmpty())
+            {
+                found.append({pane, pane_titles.value(pane), QString()});
+                where << QString();
+            }
+        }
+    }
+    QStringList holding;
+    for (const FoundSetting& one : found)
+    {
+        holding << one.pane;
+    }
+    overview->mark(wanted, holding);
+    results->list(found, where);
 }
 
 void SettingsWindow::visit(const QString& name)
@@ -933,8 +1133,32 @@ void SettingsWindow::endTransition()
     delete transition;
 }
 
+void SettingsWindow::showEvent(QShowEvent* event)
+{
+    QMainWindow::showEvent(event);
+    windowHandle()->installEventFilter(this);
+}
+
+// the compositor echoes each step of a resize, and Qt takes over even one that comes in after the last
+void SettingsWindow::keepOwnHeight()
+{
+    const QSize own(width(), maximumHeight());
+    if (minimumHeight() != maximumHeight() || resizing->state() == QAbstractAnimation::Running ||
+        (windowHandle()->size() == own && size() == own))
+    {
+        return;
+    }
+    windowHandle()->resize(own);
+    resize(own);
+}
+
 bool SettingsWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::Resize && watched == windowHandle())
+    {
+        // after Qt has taken the size over
+        QTimer::singleShot(0, this, &SettingsWindow::keepOwnHeight);
+    }
     if (event->type() == QEvent::LayoutRequest && watched == pages->currentWidget())
     {
         // After the page has laid itself out anew.

@@ -257,7 +257,7 @@ color = "#ffffff"              # the current page's dot
 other_color = "#ffffff50"
 ```
 
-With categories shown as folders (Settings, Dock, or the grid's tile in the dock), a folder opens as a band across the screen under its row, with an arrow up to the folder. The rows above move up as far as the band needs, the rest fade, and `[animation.app_grid_folder]` sets how long that takes (`kind` "slide" or "none", `duration_ms`). Every key is optional. Without the pictures, the tile and the band's edges are drawn.
+With categories shown as folders (Settings, App Icons & Names, or the grid's tile in the dock), a folder opens as a band across the screen under its row, with an arrow up to the folder. The rows above move up as far as the band needs, the rest fade, and `[animation.app_grid_folder]` sets how long that takes (`kind` "slide" or "none", `duration_ms`). Every key is optional. Without the pictures, the tile and the band's edges are drawn.
 
 ```toml
 [app_grid.folder]

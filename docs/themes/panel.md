@@ -85,6 +85,6 @@ opacity, and excludes the menu bar from compositor blur. A theme without
 `opaque_background` keeps its `background`, transparency and all. The Dock and
 the stored blur strength are unaffected.
 
-The optional Dock & Menu Bar checkbox **Blur menu bar** (`blur.menu_bar`, off at
+The Desktop pane's checkbox **Blur menu bar** (`blur.menu_bar`, off at
 first) blurs the menu bar where `blur.panel` allows it, independently of
 opacity. Changing blur alone does not change the menu bar's background opacity.

@@ -320,14 +320,15 @@ QSize Overview::sizeHint() const
     return QSize(total_width, total_height);
 }
 
-void Overview::mark(const QString& text)
+void Overview::mark(const QString& text, const QStringList& holding)
 {
     QList<QPoint> finds;
     for (const Button& entry : buttons)
     {
-        if (!text.isEmpty() && entry.matches(text))
+        if (!text.isEmpty() && (entry.matches(text) || holding.contains(entry.name)))
         {
-            finds.append(QPoint(entry.button->geometry().center().x(), entry.button->y() + spotlight_y));
+            const QPoint middle(entry.button->geometry().center().x(), entry.button->y() + spotlight_y);
+            finds.insert(holding.value(0) == entry.name ? 0 : finds.size(), middle);
         }
     }
     spotlights->aim(finds);

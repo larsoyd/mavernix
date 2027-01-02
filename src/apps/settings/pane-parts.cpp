@@ -2,6 +2,8 @@
 
 #include <QAbstractButton>
 #include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QFontMetrics>
 #include <QFrame>
@@ -225,6 +227,22 @@ QWidget* with_end_words(QSlider* slider, const QString& low, const QString& high
         box->setFixedWidth(slider->maximumWidth() + beside_width);
     }
     return box;
+}
+
+QDialog* sheet_with(QWidget* pane, const QString& title, QWidget* inside)
+{
+    auto* sheet = new QDialog(pane);
+    sheet->setWindowTitle(title);
+    auto* done = new QDialogButtonBox(QDialogButtonBox::Close);
+    QObject::connect(done, &QDialogButtonBox::rejected, sheet, &QDialog::reject);
+    auto* rows = new QVBoxLayout(sheet);
+    const int margin = 20;
+    rows->setContentsMargins(margin, margin, margin, margin);
+    rows->setSpacing(pane_spacing_px);
+    rows->addWidget(inside);
+    rows->addWidget(done);
+    rows->setSizeConstraint(QLayout::SetFixedSize);
+    return sheet;
 }
 
 void follow_slider(QSlider* slider, int every_ms, const std::function<void(int)>& apply)

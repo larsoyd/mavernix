@@ -14,6 +14,7 @@
 #include <functional>
 
 class QCheckBox;
+class QDialog;
 class QSlider;
 class QWidget;
 
@@ -70,6 +71,9 @@ QWidget* with_note(QCheckBox* box, const QString& note);
 
 // The same for any control, the note `indent_px` in from its left edge.
 QWidget* with_note_under(QWidget* control, const QString& note, int indent_px);
+
+// a sheet over the pane with a button that closes it, made once and opened again and again
+QDialog* sheet_with(QWidget* pane, const QString& title, QWidget* inside);
 
 // Broken at spaces into lines no wider than `widest`.
 QString in_lines_of(const QString& text, const QFontMetrics& metrics, int widest);

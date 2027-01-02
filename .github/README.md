@@ -53,6 +53,8 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 
 - The dock can sit on the left, bottom or right of the screen, chosen in Settings, from its separator's menu or from Apple menu > Dock. A side dock stays on the main display, or goes to the outermost display on its side if you tick that in Settings. On a side it has Mavericks' flat glass with a soft shadow under each icon (its strength set in Settings), lights at the screen's edge, names beside the glass, and menus and stacks that open beside it. Windows minimise into it sideways, and desktop files and notifications keep clear of it.
 - The dock separator's menu and Apple menu > Dock have Mavericks' entries: hiding, magnification, the position and Dock Preferences. Minimizing into the program's icon is set in Settings, Dock.
+- Settings, Dock is as short as Mavericks' own pane, with tabs for the icons and the look and a sheet behind each Options button. It can change how windows minimize (Genie, Scale or Suck), stop opening icons from bouncing, turn the lights under open programs off, stand the dock at the start or end of its edge, and set how long a hidden dock waits and how fast it slides.
+- The dock's size, contents and position can each be locked, and you choose how long to hold an icon for its menu.
 - Digging at the bottom edge of any screen brings the dock to that screen, sliding down on the old one while it rises on the new as on OS X 10.9. Windows stay put until it stands, then make room in one smooth move. This also works over full screen windows.
 - An unkept program's tile grows in, bounces once, and shrinks away when the program quits. A closed minimised window's tile shrinks away too.
 - Dock icons carry Mavericks' red badge with the number of unread messages, for programs that send one, such as Discord and Thunderbird. Steam's icon counts the chats with unread messages. Browsers, mail and chat programs that send none, Chrome among them, show the count in a page's title or their notifications since you last turned to them. The badge stays on an icon you drag and also shows in the app grid, where a folder adds up its programs.
@@ -67,7 +69,7 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 - Files dropped on the dock's trash play the trash sound once they are in the trash, as the Mac dock does.
 - The app grid sizes its icons and spacing to the screen, as Launchpad does.
 - The app grid opens on the screen you ask for it on: the dock's when you click its tile, the pointer's when you use its key or a pinch. A program can be dragged from it to a dock on another screen.
-- The app grid can gather programs into a folder per category, opening as Launchpad's folders do. Turn it on in Settings, Dock, or from the grid's tile in the dock.
+- The app grid can gather programs into a folder per category, opening as Launchpad's folders do. Turn it on in Settings, App Icons & Names, or from the grid's tile in the dock.
 - The app grid, the dock and Dolphin can make a desktop shortcut for any program or file.
 - A calendar page icon shows today's month and day, written as Mavericks' Calendar writes them on its dock tile, and turns over at midnight, in the dock, the app grid and everywhere else the icon shows.
 - Clicking the menu bar clock opens a small calendar with the month, the picked day's events from Almanac, and a way to open Almanac on that day. Settings can make the click open Almanac or the date line instead.
@@ -150,6 +152,7 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 - Login programs wait for the tray so Electron apps keep their icon.
 - On NVIDIA the compositor and Xwayland no longer grow by gigabytes over days: they skip GPU job timings the driver collects and never reads back. Browsers, terminals and other programs drawing through EGL grow the same way, more slowly. `stop_job_timing` under `[nvidia]` picks who skips them: `"compositor"` (the default), `"global"` for every program, or `"off"` for the driver's own behaviour.
 - System Settings opens at once: each pane loads when it is first shown.
+- The search in System Settings lists every setting that fits as you type. Choosing one opens its pane, tab or sheet and lights the setting for a moment. Notifications have a pane of their own.
 - Settings > Default Apps chooses the terminal too: the one Super+Return opens, and KDE programs' Open Terminal. Each program is listed once, also when it installs a second, hidden entry as Chrome and Thunderbird do, and with the icon you picked for it.
 - The icon caches of your own icons and of the Sea Lion icons are kept up to date, so programs find icons quickly. Icons a program installs under a name with spaces or accents are renamed, and the program's shortcuts follow the new name.
 - When a Wine prefix is deleted, its programs, menu folders, file handlers and file types leave the app grid and Open With, at login or within seconds while the desktop runs. Programs in a prefix that still exists, or on a drive that is not plugged in, are left alone. What was taken is kept under `~/.local/state/mavernix/removed-wine-entries`.

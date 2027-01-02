@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "choices-follower.hpp"
 #include "choices.hpp"
 #include "icon-chooser.hpp"
 #include "pane-parts.hpp"
@@ -78,6 +79,18 @@ IconsPane::IconsPane(Choices& choices, QWidget* parent) : QWidget(parent), choic
     side_by_side->addWidget(buildDetail(), 0, Qt::AlignVCenter);
     rows->addLayout(side_by_side);
     fillList(QString());
+
+    // the grid's own dock tile switches them too, while this window is open
+    auto* grid_folders = new QCheckBox(word("app_grid_categories", "Show categories as folders in the app grid"));
+    connect(grid_folders, &QCheckBox::toggled, this, [this](bool on) {
+        this->choices.set(QStringLiteral("app_grid"), QStringLiteral("categories"), on);
+    });
+    rows->addWidget(grid_folders);
+    follow_choices(choices, this, [this, grid_folders]() {
+        const QSignalBlocker blocker(grid_folders);
+        grid_folders->setChecked(
+            this->choices.current(QStringLiteral("app_grid"), QStringLiteral("categories")).toBool());
+    });
 }
 
 QString IconsPane::word(const char* key, const char* fallback) const

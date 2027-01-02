@@ -246,7 +246,23 @@ Once you've changed the dock by hand, your own groups in `NAME.json` replace the
 
 Right-clicking a program in the dock also lists the program's own entries from its launcher, such as New Window or New Private Window. `[dock] actions_when_closed = false` shows them only while the program runs.
 
-A click on a program's icon brings it to the front, as on OS X. With `[dock] click_minimizes = true` (Settings, Dock & Menu Bar), a click on the icon of the program already in front minimizes its front window instead.
+A click on a program's icon brings it to the front, as on OS X. With `[dock] click_minimizes = true` (Settings, Dock, Icons), a click on the icon of the program already in front minimizes its front window instead.
+
+These are in Settings, Dock, as well. A key left out keeps what the theme or the dock does by itself:
+
+```toml
+[dock]
+pinning = "middle"         # along its edge: "start", "middle" or "end"
+minimize_effect = "genie"  # or "scale" or "suck", instead of the theme's
+launch_animation = true    # icons bounce while a program starts, or else its light pulses
+indicators = true          # lights under open programs
+autohide_delay_ms = 150    # how long a hidden dock waits before it comes up
+autohide_time = 1.0        # how many times the theme's time its slide takes, 0 for none
+menu_hold_ms = 500         # how long a press takes to open an icon's menu
+lock_size = false          # the divider doesn't resize the dock
+lock_contents = false      # nothing is added, moved or taken out
+lock_position = false      # the dock stays on its side
+```
 
 Files dragged onto the dock open in the program you drop them on, if its launcher says it opens that kind of file. Holding Super makes any program take them that opens files at all. Dropped on a folder they move into it, or are copied if it's on another disk: Alt copies them, Super moves them, and both together make a link. `[dock] drop_into_command` does that. Between two icons the dock makes room and keeps them, up to ten at a time. A link from a browser is kept the same way, and a program's launcher becomes that program's icon.
 
@@ -473,8 +489,8 @@ windows are excluded.
 [blur]
 panel = true # the menu bar can blur
 dock = true # the Dock's shelf can blur
-menu_bar = false # Blur menu bar, in the Dock & Menu Bar pane
-dock_shelf = false # Blur behind the Dock, in the Dock & Menu Bar pane
+menu_bar = false # Blur menu bar, in the Desktop pane
+dock_shelf = false # Blur behind the Dock, in the Dock pane
 panel_opacity = 0.65 # opacity of the menu bar's background, not its contents
 # The 3D shelf already has translucent colours; keep its original finish.
 dock_opacity = 1.0

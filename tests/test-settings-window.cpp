@@ -8,6 +8,7 @@
 #include <QSlider>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QWindow>
 
 #include "choices.hpp"
 #include "clipboard-pane.hpp"
@@ -86,6 +87,19 @@ class TestSettingsWindow : public QObject
         QCOMPARE(made<WindowsPane>(window), 1);
         QCOMPARE(made<ClipboardPane>(window), 0);
         QVERIFY(window.findChild<WindowsPane*>()->isVisible());
+    }
+
+    // the compositor echoes each step of a resize, and an echo can come in after the last step
+    void a_late_size_from_outside_does_not_stay()
+    {
+        Choices choices;
+        SettingsWindow window(choices);
+        window.show();
+        window.showPane(QStringLiteral("clipboard"));
+        const int wanted = window.height();
+        window.windowHandle()->resize(window.width(), wanted + 211);
+        QTRY_COMPARE_WITH_TIMEOUT(window.windowHandle()->height(), wanted, 1000);
+        QCOMPARE(window.height(), wanted);
     }
 
     void reset_all_remakes_only_panes_made()
