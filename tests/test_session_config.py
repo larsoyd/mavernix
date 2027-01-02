@@ -2228,6 +2228,27 @@ class TestGameSettings(SessionTestCase):
             self.make.scroll_momentum_plugins({"input": {"scroll_momentum": "yes"}})
 
 
+class TestTheWindowsOfOneProgram(SessionTestCase):
+    def test_keys_and_a_swipe_ask_the_shell_for_them_in_both_looks(self):
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_wayfire_config as make
+        finally:
+            del sys.path[:2]
+        theme = {"window_overview": {"drawn_by": "shell"}}
+        asked = "ipc call shell run program_windows"
+        for look in ("sea-lion", "mojave"):
+            with self.subTest(look=look), open(LOOKS_DIR / look / f"{look}.toml", "rb") as file:
+                config = tomllib.load(file)
+                swipes = dict(line.split(" = ", 1) for line in make.gesture_section(config, theme)[0][1:])
+                self.assertTrue(swipes["swipe_down_4"].endswith(asked), swipes)
+                keys = "\n".join(make.shortcut_section({"shortcuts": config["shortcuts"]}, theme))
+                self.assertIn("binding_program_windows = <ctrl> KEY_DOWN | <ctrl> KEY_F3 | <ctrl> KEY_SCALE", keys)
+                self.assertRegex(keys, rf"command_program_windows = .*{asked}")
+        # a theme that leaves the overview to the compositor has it too
+        self.assertIn("program_windows", make.shell_actions({}))
+
+
 class TestGameKeys(SessionTestCase):
     def test_bare_function_keys_are_let_through_but_not_full_screens(self):
         sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]

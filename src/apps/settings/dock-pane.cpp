@@ -181,6 +181,8 @@ QWidget* DockPane::iconsTab()
         in_a_row({box(
             word("dock_click_minimizes", "Click the front program's icon to minimize its window"), "click_minimizes")}));
     form->addCheck(box(word("dock_single_program", "Hide all other programs when one is clicked"), "single_program"));
+    form->addRow(word("dock_scrolling", "Scrolling:"),
+        in_a_row({box(word("dock_scroll_opens", "Scroll on an icon to open it"), "scroll_opens")}));
     form->addRow(word("dock_hold", "Hold for the menu:"),
         with_end_words(hold, word("dock_hold_short", "Short"), word("dock_hold_long", "Long")));
     form->addRow(word("dock_hidden", "Hidden programs:"),
@@ -190,6 +192,8 @@ QWidget* DockPane::iconsTab()
     form->addDivider();
     form->addRow(word("dock_dragging", "While dragging files:"),
         in_a_row({box(word("dock_space_springs", "Space opens the icon under the pointer"), "space_springs", true)}));
+    form->addCheck(box(
+        word("dock_spring_every_icon", "Open every icon they rest on, not only folders"), "spring_every_icon"));
     form->addDivider();
     form->addRow(word("dock_lock", "Lock:"),
         in_a_row({size_locked, box(word("dock_lock_contents", "Contents"), "lock_contents"), position_locked}));

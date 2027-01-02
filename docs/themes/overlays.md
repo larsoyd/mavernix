@@ -332,6 +332,15 @@ selection_reach = 4                   # how far the mark reaches beyond the wind
 close_button = true                   # optional: show a close button on the hovered window (default true)
 hover_label = { background = { color = "#dcdce0d6", radius = 5, border = { color = "#00000026", width = 1 } }, text_color = "#1d1d1f", padding = 10, height = 24 }   # optional: window title box on hover when group icons are off
 
+[window_overview.program]             # optional: all windows of one program, which the shell draws under every theme
+veil = "#00000099"                    # over the desktop
+title_height = 23                     # kept under each window for its title
+title_size = 12
+band_height = 128                     # the row of minimized windows and recent documents above the dock
+band_pitch = 168                      # from one of them to the next
+selection_opacity = 0.8               # of the mark above
+shadow = { color = "#00000080", blur = 24, drop = 8 }
+
 [window_overview.strip]               # optional: small pictures of the desktops along the top
 collapse_on_idle = true               # optional: collapse to text bar until hovered (Yosemite+)
 collapsed_height = 34                 # optional: height when collapsed

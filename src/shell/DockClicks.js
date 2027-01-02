@@ -20,6 +20,15 @@ function onProgram(click) {
     return { act: "come", hides: both || alone ? "others" : "" }
 }
 
+// open, close or "" for the wheel turned away from the hand or back over a tile
+// shown is that what this tile opens is on the screen already, other that another tile's is
+function onScroll(turn) {
+    if (turn.forward) {
+        return turn.opens && !turn.shown ? "open" : ""
+    }
+    return turn.shown || turn.other ? "close" : ""
+}
+
 // stack, find or open
 function onFolder(click) {
     return !click.command ? "stack" : click.option ? "open" : "find"

@@ -19,6 +19,8 @@ DropArea {
     property var items: null
     // the key of the tile that would take them, "" for none
     property string onto: ""
+    // the one they are over, whether it would take them or not
+    property string over: ""
     // over the trash, which takes only what its source lets go of
     property bool overTrash: false
     property bool mayMove: false
@@ -108,6 +110,9 @@ DropArea {
 
         const atTrash = dock.overTrash(windowX, windowY)
         overTrash = atTrash && mayMove
+        if (atTrash || launcher !== "") {
+            over = ""
+        }
         if (atTrash) {
             settle("", -1)
             return
@@ -136,6 +141,7 @@ DropArea {
         if (under >= 0) {
             edges[under].takes = takes(side[under].place)
         }
+        over = under >= 0 ? side[under].place.key : ""
         const aimed = DockDrop.aim(edges, x, amongFiles ? before : x, amongFiles && open ? gap : -1, still)
         settle(aimed.tile >= 0 ? side[aimed.tile].place.key : "",
                aimed.gap < 0 || dock.contentsLocked ? -1 : amongFiles ? aimed.gap : 0)
@@ -173,6 +179,7 @@ DropArea {
     onExited: letGo()
     function letGo() {
         settle("", -1)
+        over = ""
         overTrash = false
         items = null
     }
@@ -229,15 +236,22 @@ DropArea {
     property real springX: 0
     property real springY: 0
     property int blinks: 0
-    // the tile goes light for every other blink
-    readonly property bool lit: (onto !== "" || overTrash) && blinks % 2 === 0
+    // the tile goes light for every other blink, one that would not take them only as it opens
+    readonly property string blinking: onto !== "" ? onto : blinks > 0 ? over : ""
+    readonly property bool lit: (blinking !== "" || overTrash) && blinks % 2 === 0
 
-    function springs(key) {
-        return key !== "" && dock.placeOf(key).custom?.folder !== undefined
+    readonly property bool everyIconSprings: dock.choices.value("dock", "spring_every_icon") ?? false
+    // the key of what opens: a folder that would take them, by Space any other icon too
+    function springs(atOnce) {
+        if (onto !== "" && dock.placeOf(onto).custom?.folder !== undefined) {
+            return onto
+        }
+        return atOnce || everyIconSprings ? over : ""
     }
     // the trash opens in a window of its own, once until it is left
     property bool trashOpened: false
     onOntoChanged: waitAgain()
+    onOverChanged: waitAgain()
     onOverTrashChanged: {
         trashOpened = false
         waitAgain()
@@ -247,7 +261,7 @@ DropArea {
         blinks = 0
         springX = lastX
         springY = lastY
-        if (overTrash ? !trashOpened : springs(onto)) {
+        if (overTrash ? !trashOpened : springs(false) !== "") {
             springWait.restart()
         } else {
             springWait.stop()
@@ -266,27 +280,30 @@ DropArea {
             held.blinks += 1
             if (held.blinks === 4) {
                 stop()
-                held.openUnder()
+                held.openUnder(false)
             }
         }
     }
 
-    function openUnder() {
-        const key = onto
+    function openUnder(atOnce) {
+        const key = springs(atOnce)
         springWait.stop()
         springBlink.stop()
         blinks = 0
         if (overTrash) {
             trashOpened = true
             dock.openTrash()
-        } else if (springs(key)) {
-            letGo()
-            dock.springOpen(key)
+        } else if (key !== "") {
+            // the open stack takes them from here, a program's windows leave them over the dock
+            if (dock.opensStack(key)) {
+                letGo()
+            }
+            dock.springOpen(key, atOnce)
         }
     }
     function openAtOnce() {
         if (containsDrag && (dock.choices.value("dock", "space_springs") ?? true)) {
-            openUnder()
+            openUnder(true)
         }
     }
 }

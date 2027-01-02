@@ -37,6 +37,8 @@ PanelWindow {
     property real tileMiddleX: anchorX
     // How much of the screen's height the dock takes while resting.
     property real dockThickness: 0
+    // the wheel turned back over the tile shuts the folder
+    property bool wheelCloses: false
 
     // sprung open by a drag, which can be let go in it
     property bool takesDrops: false
@@ -140,6 +142,16 @@ PanelWindow {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
         onPressed: overlay.dismissed()
+
+        property real turned: 0
+        onWheel: wheel => {
+            const near = Math.max(Math.abs(wheel.x - overlay.tileMiddleX), Math.abs(wheel.y - overlay.tileMiddleY))
+            const back = (wheel.inverted ? 1 : -1) * wheel.angleDelta.y
+            turned = back > 0 ? turned + back : 0
+            if (overlay.wheelCloses && near <= overlay.dockThickness / 2 && turned >= 120) {
+                overlay.dismissed()
+            }
+        }
     }
 
     Item {

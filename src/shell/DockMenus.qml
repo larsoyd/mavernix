@@ -65,6 +65,7 @@ QtObject {
     readonly property int allDesktopsId: 23
     readonly property int thisDesktopId: 24
     readonly property int noDesktopId: 25
+    readonly property int showAllWindowsId: 26
     readonly property int positionBaseId: 700
     // Ranges of ids, kept in ascending order: the dock tests them from the
     // highest down. A program's windows, a folder's orders and views, a
@@ -247,6 +248,9 @@ QtObject {
                 items.push(entry(shortcutId, words.shortcut ?? "Create Desktop Shortcut"))
             }
             items.push(separator())
+        }
+        if (tile.running && (facts.showsAll ?? false)) {
+            items.push(entry(showAllWindowsId, words.show_all_windows ?? "Show All Windows"))
         }
         if (!tile.running) {
             items.push(entry(openId, words.open ?? "Open"))

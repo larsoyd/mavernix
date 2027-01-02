@@ -352,6 +352,7 @@ programs = ["org.kde.elisa.desktop", "org.videolan.VLC.desktop", "vlc.desktop", 
 # Keys for shell actions, in Wayfire's key syntax.
 app_grid = "<super> KEY_A"
 window_overview = "<super> KEY_W"
+program_windows = "<shift> <super> KEY_W"
 show_desktop = "<super> KEY_D"
 close_window = "<alt> KEY_F4"
 # Closes every window of the front program; unbound by default:
@@ -589,6 +590,7 @@ open_named = "Show “%1”"
 quit = "Quit"
 force_quit = "Force quit"
 not_responding = "Application not responding"
+show_all_windows = "Show all windows"
 hide = "Hide"
 hide_others = "Hide others"
 show = "Show"

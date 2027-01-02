@@ -249,7 +249,9 @@ class TestDockPane : public QObject
         row("Hide all other programs when one is clicked", "single_program", false);
         row("Show their icons dimmed", "dim_hidden", false);
         row("Bounce the icon of a program that wants it", "attention_bounce", true);
+        row("Scroll on an icon to open it", "scroll_opens", false);
         row("Space opens the icon under the pointer", "space_springs", true);
+        row("Open every icon they rest on, not only folders", "spring_every_icon", false);
         row("Size", "lock_size", false);
         row("Contents", "lock_contents", false);
         row("Position", "lock_position", false);

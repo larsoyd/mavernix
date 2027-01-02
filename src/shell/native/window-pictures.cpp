@@ -229,6 +229,20 @@ void WindowPictures::changed()
 
 void WindowPictures::takeOverview(int largestSide, const QString& appId)
 {
+    takeWindows(largestSide, [appId](const QJsonObject& window) {
+        return !window.value("minimized").toBool() && (appId.isEmpty() || window.value("app-id").toString() == appId);
+    });
+}
+
+void WindowPictures::takeWithMinimized(int largestSide, const QStringList& appIds)
+{
+    takeWindows(largestSide, [appIds](const QJsonObject& window) {
+        return !window.value("minimized").toBool() || appIds.contains(window.value("app-id").toString());
+    });
+}
+
+void WindowPictures::takeWindows(int largestSide, const std::function<bool(const QJsonObject&)>& wanted)
+{
     overviewNumber += 1;
     const int this_overview = overviewNumber;
     QDir().mkpath(picturesFolder);
@@ -246,6 +260,7 @@ void WindowPictures::takeOverview(int largestSide, const QString& appId)
                 {"current", shown.value("x").toInt()},
                 {"count", shown.value("grid_width").toInt(1)},
                 {"screenWidth", screen.value("geometry").toObject().value("width").toDouble()},
+                {"name", screen.value("name").toString()},
             };
             overviewScreens.insert(screen.value("id").toInt(), facts);
             if (overviewDesktops.isEmpty())
@@ -256,7 +271,7 @@ void WindowPictures::takeOverview(int largestSide, const QString& appId)
     });
 
     compositor.request(
-        "window-rules/list-views", {}, [this, largestSide, appId, this_overview](const QJsonObject& answer) {
+        "window-rules/list-views", {}, [this, largestSide, wanted, this_overview](const QJsonObject& answer) {
         if (this_overview != overviewNumber)
         {
             return;
@@ -268,12 +283,7 @@ void WindowPictures::takeOverview(int largestSide, const QString& appId)
         {
             const QJsonObject window = value.toObject();
             // Panels and menus are "views" too.
-            if ((window.value("role").toString() != "toplevel") || !window.value("mapped").toBool() ||
-                window.value("minimized").toBool())
-            {
-                continue;
-            }
-            if (!appId.isEmpty() && window.value("app-id").toString() != appId)
+            if ((window.value("role").toString() != "toplevel") || !window.value("mapped").toBool() || !wanted(window))
             {
                 continue;
             }
@@ -297,12 +307,14 @@ void WindowPictures::takeOverview(int largestSide, const QString& appId)
             overviewPicturesAwaited += 1;
             const QJsonObject question{{"id", id}, {"path", path}, {"largest_side", largestSide}};
             compositor.request("window-pictures/write", question,
-                [this, window, place, id, path, this_overview, desktop](const QJsonObject& written) {
+                [this, window, place, id, path, this_overview, desktop, screen](const QJsonObject& written) {
                 if (this_overview != overviewNumber)
                 {
                     return;
                 }
-                if (written.value("result").toString() == "ok")
+                const bool has_picture = written.value("result").toString() == "ok";
+                const bool minimized = window.value("minimized").toBool();
+                if (has_picture || minimized)
                 {
                     overviewWindows.append(QVariantMap{
                         {"id", id},
@@ -314,7 +326,9 @@ void WindowPictures::takeOverview(int largestSide, const QString& appId)
                         {"height", place.value("height").toDouble()},
                         {"lastUsed", window.value("last-focus-timestamp").toDouble()},
                         {"desktop", desktop},
-                        {"picture", QStringLiteral("image://window-picture/%1?%2").arg(path).arg(this_overview)},
+                        {"screen", screen.value("name")},
+                        {"minimized", minimized},
+                        {"picture", has_picture ? QStringLiteral("image://window-picture/%1?%2").arg(path).arg(this_overview) : QString()},
                     });
                 }
 
@@ -345,7 +359,12 @@ bool WindowPictures::bringBack(const QString& appId, const QString& title, int r
     {
         return false;
     }
+    goTo(id, slideMs);
+    return true;
+}
 
+void WindowPictures::goTo(int id, int slideMs)
+{
     compositor.request(
         "window-rules/view-info", QJsonObject{{"id", id}}, [this, id, slideMs](const QJsonObject& answer) {
         const QJsonObject window = answer.value("info").toObject();
@@ -373,7 +392,6 @@ bool WindowPictures::bringBack(const QString& appId, const QString& title, int r
             });
         });
     });
-    return true;
 }
 
 void WindowPictures::focusWindow(int id)

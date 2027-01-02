@@ -25,6 +25,7 @@ The keys aren't the same on every desktop, so the table below has one column for
 | search | Super+Space | Super+Space |
 | all programs | Super+A | F4, or the Launchpad key |
 | all windows | Super+W | F3, the Mission Control key, or Ctrl+Up |
+| all windows of the program in front | Super+Shift+W | Ctrl+Down, or Ctrl with F3 or the Mission Control key |
 | show the desktop | Super+D | F11, or Super+Mission Control key |
 | program switcher | Super+Tab | Super+Tab |
 | next window | Alt+Tab | Super+` |
@@ -49,6 +50,16 @@ The program switcher works like it does elsewhere. Hold Super, press Tab until t
 
 To pick one window of a program, for example one of several browser windows, press Down while its icon is highlighted. Its windows appear in a row below, the most recently used first. Tab, Shift+Tab or the arrow keys move between them, Up goes back to the programs, and letting go brings the highlighted window forward. For the program in front, which is the first icon (Shift+Tab gets back to it), its next window is highlighted, since you're in its front one already.
 
+Up, or 1, on a highlighted program shows all its windows over the whole screen instead.
+
+## All windows of one program
+
+Choose Show All Windows from a program's menu in the dock, or use the key above. The desktop goes dark, and every window of that program comes forward side by side, from all desktops, on the display it's on. Minimized windows and recent documents wait in a row above the dock.
+
+Click a window to go to it, or a document to open it. The arrow keys move between them, typing finds one by its title, Enter goes to it, and Space shows it at full size. Tab and Shift+Tab go on to the next program's windows. Escape or a click beside them closes it all.
+
+While you drag files over a program in the dock, the space bar shows its windows, and resting on one brings it up so you can drop the files there.
+
 ## Touchpad
 
 | Gesture | What it does |
@@ -57,6 +68,8 @@ To pick one window of a program, for example one of several browser windows, pre
 | four fingers together | all programs |
 | four fingers apart | show the desktop |
 | three fingers left or right | the next desktop |
+
+`sea-lion` has four fingers up for all windows and four fingers down for those of the program in front.
 
 On `sea-lion`, tapping doesn't click and scrolling is "natural". You can change both in Settings, Trackpad. If a gesture fires too easily, or not at all, tweak `swipe_distance` and `pinch_change` under `[gestures]` in the config.
 

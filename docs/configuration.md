@@ -262,6 +262,8 @@ menu_hold_ms = 500         # how long a press takes to open an icon's menu
 single_program = false     # a click on a program hides all others
 dim_hidden = false         # the icon of a hidden program is half see-through
 attention_bounce = true    # the icon of a program that wants attention bounces
+scroll_opens = false       # the wheel over an icon opens it
+spring_every_icon = false  # files resting on any icon open it, not only on folders
 lock_size = false          # the divider doesn't resize the dock
 lock_contents = false      # nothing is added, moved or taken out
 lock_position = false      # the dock stays on its side
@@ -273,7 +275,9 @@ With several desktops, a click on the program in front goes to the next desktop 
 
 Files dragged onto the dock open in the program you drop them on, if its launcher says it opens that kind of file. Holding Super makes any program take them that opens files at all. Dropped on a folder they move into it, or are copied if it's on another disk: Alt copies them, Super moves them, and both together make a link. `[dock] drop_into_command` does that. Between two icons the dock makes room and keeps them, up to ten at a time. A link from a browser is kept the same way, and a program's launcher becomes that program's icon.
 
-A folder opens when you hold files over it for a moment, so you can drop them inside. The space bar opens it at once. `[dock] space_springs = false` turns the space bar off.
+A folder opens when you hold files over it for a moment, so you can drop them inside. The space bar opens it at once, and opens any other icon too: a program shows its windows. `[dock] space_springs = false` turns the space bar off, and `spring_every_icon = true` makes every icon open after a moment, not only folders.
+
+With `[dock] scroll_opens = true`, turning the wheel away from you over an icon shows that program's windows, a folder's contents or the app grid, and turning it back puts them away.
 
 Holding Super while you drag an icon out of the dock takes its file along and leaves the icon where it is. On the desktop you get a shortcut to it.
 

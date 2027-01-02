@@ -81,6 +81,9 @@ Item {
     required property real pressedDarken
     // dark as if pressed while it would take what is held over it
     property bool takesHeld: false
+    // whether the wheel does something here, and which way it was turned
+    property bool scrolls: false
+    signal scrolled(bool forward)
     readonly property bool dark: press.pressed || takesHeld
     property real smallestAppearScale: 0.1
     // In milliseconds; 0 to appear at once.
@@ -505,6 +508,27 @@ Item {
         property bool dragging: false
         // The press was held until the menu opened.
         property bool heldForMenu: false
+
+        // one notch of a wheel, or as much of a touchpad's stroke, acts
+        property real turned: 0
+        Timer {
+            id: turnRest
+            interval: 300
+            onTriggered: press.turned = 0
+        }
+        onWheel: wheel => {
+            wheel.accepted = tile.scrolls
+            if (!tile.scrolls || wheel.angleDelta.y === 0) {
+                return
+            }
+            turnRest.restart()
+            turned += (wheel.inverted ? -1 : 1) * wheel.angleDelta.y
+            if (Math.abs(turned) >= 120) {
+                const forward = turned > 0
+                turned = 0
+                tile.scrolled(forward)
+            }
+        }
 
         pressAndHoldInterval: tile.holdForMenuMs
         onPressed: mouse => {

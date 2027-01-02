@@ -17,6 +17,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <functional>
+
 #include "compositor-socket.hpp"
 
 class WindowPictures : public QObject
@@ -49,7 +51,12 @@ class WindowPictures : public QObject
     // `picture` is an "image://window-picture/" address. Minimised windows
     // are left out. With `appId`, only that program's windows.
     Q_INVOKABLE void takeOverview(int largestSide, const QString& appId = QString());
+    // every visible window the same way, and the minimized ones of these programs even without a picture
+    // each also says its screen and whether it is minimized
+    Q_INVOKABLE void takeWithMinimized(int largestSide, const QStringList& appIds);
     Q_INVOKABLE void focusWindow(int id);
+    // shows the window's desktop first if it is another, and the window once that slide is over
+    Q_INVOKABLE void goTo(int id, int slideMs);
 
     // Restores a minimised window, first switching to its desktop: the
     // compositor alone would restore it out of sight. The window is shown
@@ -82,6 +89,7 @@ class WindowPictures : public QObject
     };
 
     void startWatching();
+    void takeWindows(int largestSide, const std::function<bool(const QJsonObject&)>& wanted);
     void takeWindow(const QJsonObject& description);
     void forgetWindow(int id);
     void askForPicture(int id);

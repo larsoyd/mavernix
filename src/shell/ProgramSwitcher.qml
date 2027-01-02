@@ -243,6 +243,10 @@ PanelWindow {
         // gives the keyboard to the chosen window once it is gone.
         const program = programs[marked]
         const choice = choosingWindow ? windowChoices[markedWindow] : undefined
+        if (showingWindows && choice === undefined) {
+            showAllWindows()
+            return
+        }
         if (choice !== undefined) {
             if (choice.minimized !== null) {
                 minimizedChosen(choice.minimized)
@@ -263,6 +267,19 @@ PanelWindow {
     }
 
     signal minimizedChosen(var window)
+
+    // all windows of the marked program over the whole screen, told by one of them
+    // up or 1 asks for them, and down where the row of windows is switched off
+    signal allWindowsWanted(var window)
+    // they are on the screen already, so another program chosen shows its own there
+    property bool showingWindows: false
+    function showAllWindows() {
+        const window = programs[marked]?.windows[0]
+        if (open && window !== undefined) {
+            allWindowsWanted(window)
+            cancel()
+        }
+    }
 
     function cancel() {
         open = false
@@ -332,8 +349,9 @@ PanelWindow {
         Keys.onEscapePressed: switcher.cancel()
         Keys.onLeftPressed: switcher.step(-1)
         Keys.onRightPressed: switcher.step(1)
-        Keys.onDownPressed: switcher.chooseWindow()
-        Keys.onUpPressed: switcher.backToPrograms()
+        Keys.onDownPressed: switcher.windowChoiceAllowed ? switcher.chooseWindow() : switcher.showAllWindows()
+        Keys.onUpPressed: switcher.choosingWindow ? switcher.backToPrograms() : switcher.showAllWindows()
+        Keys.onDigit1Pressed: switcher.showAllWindows()
         // While the compositor's shortcuts are paused, Tab comes here.
         Keys.onTabPressed: switcher.step(1)
         Keys.onBacktabPressed: switcher.step(-1)

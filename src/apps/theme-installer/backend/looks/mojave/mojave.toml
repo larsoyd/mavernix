@@ -88,6 +88,7 @@ entries = [
 [shortcuts]
 app_grid = "KEY_F4 | KEY_ALL_APPLICATIONS"
 window_overview = "KEY_F3 | KEY_SCALE | <ctrl> KEY_UP"
+program_windows = "<ctrl> KEY_DOWN | <ctrl> KEY_F3 | <ctrl> KEY_SCALE"
 show_desktop = "KEY_F11 | <super> KEY_SCALE"
 close_window = "<super> KEY_Q"
 switch_window = "<super> KEY_GRAVE"
@@ -109,6 +110,7 @@ slides_as_two = ["panel"]
 
 [gestures]
 swipe_up_4 = "window_overview"
+swipe_down_4 = "program_windows"
 pinch_out_4 = "show_desktop"
 
 [window_overview]
@@ -230,6 +232,7 @@ keyboard_category_programs = "App Shortcuts"
 keyboard_tab_input_sources = "Input Sources"
 keyboard_tab_shortcuts = "Shortcuts"
 shortcut_window_overview = "Mission Control"
+shortcut_program_windows = "Application Windows"
 shortcut_show_desktop = "Show Desktop"
 shortcut_previous_desktop = "Move left a space"
 shortcut_next_desktop = "Move right a space"

@@ -216,10 +216,30 @@ ShellRoot {
 
     WindowOverview {
         id: windowOverview
+        onShowingChanged: {
+            if (showing) {
+                programWindows.close()
+            }
+        }
         screen: shell.mainScreen
         settings: shell.settings
         desktopFill: shell.desktopFill
         userChoices: userChoices
+    }
+
+    ProgramWindows {
+        id: programWindows
+        settings: shell.settings
+        userChoices: userChoices
+        desktopFill: shell.desktopFill
+        home: dock.screen
+        dockRoom: {
+            const room = dock.hidesItself ? 0 : dock.restingHeight
+            return { left: dock.side === "left" ? room : 0, right: dock.side === "right" ? room : 0, bottom: dock.side === "bottom" ? room : 0 }
+        }
+        menuShows: dock.menuShows
+        programsInOrder: () => dock.programsWithWindows()
+        onDocumentChosen: (program, path) => dock.openDocument(program, path)
     }
 
     ProgramSwitcher {
@@ -228,6 +248,8 @@ ShellRoot {
         settings: shell.settings
         choices: userChoices
         onMinimizedChosen: window => dock.bringBack(window)
+        showingWindows: programWindows.open
+        onAllWindowsWanted: window => programWindows.show(dock.programFor(dock.programOfWindow(window)))
     }
 
     Search {
@@ -359,7 +381,7 @@ ShellRoot {
             choices: userChoices
             entryProgress: entryCurtain.panelProgress
             // out of sight while a full-screen overlay covers the screen
-            concealed: (appGrid.open && modelData === appGrid.screen)
+            concealed: (appGrid.open && modelData === appGrid.screen) || programWindows.showing
                 || (windowOverview.showing && modelData === panelParts.shell.mainScreen)
         }
     }
@@ -469,6 +491,10 @@ ShellRoot {
             searchBox.toggle()
         } else if (action === "window_overview") {
             windowOverview.toggle()
+        } else if (action === "program_windows") {
+            const front = ToplevelManager.activeToplevel
+            windowOverview.open = false
+            programWindows.show(programWindows.open || front === null ? null : dock.programFor(dock.programOfWindow(front)))
         } else if (action === "switch_program") {
             programSwitcher.step(1)
         } else if (action === "switch_program_back") {
@@ -497,7 +523,7 @@ ShellRoot {
             console.warn("shell: the config asks for an action the shell does not have:", action,
                          "- known: app_grid, volume_up, volume_down, volume_mute, brightness_up, brightness_down,",
                          "media_play_pause, media_next, media_previous, lock, notification_list, search,",
-                         "window_overview, switch_program, switch_program_back, empty_trash, quit_app, force_quit,",
+                         "window_overview, program_windows, switch_program, switch_program_back, empty_trash, quit_app, force_quit,",
                          "clipboard_history, emoji, view_options, dock_position_left, dock_position_bottom,",
                          "dock_position_right, dock_hiding, dock_magnification")
         }
@@ -594,5 +620,9 @@ ShellRoot {
         waitingNotices: banners.waiting
         // In front of overlays that reach down behind it.
         raised: (appGrid.open && appGrid.screen === dock.screen) || notificationList.showing || windowOverview.showing
+                || programWindows.showing
+        windowsShownOf: programWindows.shownOf
+        appGridShown: appGrid.open
+        onProgramWindowsWanted: program => programWindows.show(program)
     }
 }

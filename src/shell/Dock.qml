@@ -739,11 +739,26 @@ PanelWindow {
 
     // a folder opened by what is held over it, as a grid so that it can be let go inside
     property bool springing: false
-    function springOpen(key) {
+    function opensStack(key) {
+        return tiles.itemAt(places.findIndex(place => place.key === key))?.opensFolder ?? false
+    }
+    // a program shows its windows, or puts them away again by Space, and anything else acts as if clicked
+    function springOpen(key, atOnce) {
         const index = places.findIndex(place => place.key === key)
-        if (index >= 0) {
+        const tile = index >= 0 ? tiles.itemAt(index) : null
+        if (tile === null) {
+            return
+        }
+        const program = tile.running && places[index].window === null ? programOfTile(tile) : ""
+        if (tile.opensFolder) {
             springing = true
             showFolder(index)
+        } else if (program === "") {
+            tile.activate()
+        } else if (program !== windowsShownOf) {
+            programWindowsWanted(programFor(program))
+        } else if (atOnce) {
+            programWindowsWanted(null)
         }
     }
 
@@ -2172,7 +2187,9 @@ PanelWindow {
                 smallestAppearScale: dock.looks.tile_appear_scale ?? 1
 
                 // Not while a menu is open: its place needs no label.
-                takesHeld: heldOver.lit && (heldOver.overTrash ? place.isTrash : modelData === heldOver.onto)
+                takesHeld: heldOver.lit && (heldOver.overTrash ? place.isTrash : modelData === heldOver.blinking)
+                scrolls: dock.scrollOpens && place.window === null && !place.isTrash && !place.isSeparator
+                onScrolled: forward => dock.scrollTile(index, this, forward)
                 pointerOver: (heldOver.overTrash && place.isTrash) || modelData === heldOver.onto
                              || (dock.menuIndex < 0 && dock.folderIndex < 0 && dock.dragged === null
                                  && dock.pointerInside
@@ -2387,6 +2404,14 @@ PanelWindow {
     readonly property bool singleProgram: choices.value("dock", "single_program") ?? false
     function clickTile(place, tile) {
         const keys = { command: heldOver.keys.super ?? false, option: heldOver.keys.alt ?? false }
+        // over a program's windows a click on its own icon only puts them away
+        const shown = windowsShownOf
+        if (shown !== "") {
+            programWindowsWanted(null)
+            if (place.window === null && tile.running && programOfTile(tile) === shown) {
+                return
+            }
+        }
         if (tile.opensFolder && !folders.isClipboard(place.custom)) {
             const does = DockClicks.onFolder(keys)
             if (does === "open") {
@@ -2510,18 +2535,78 @@ PanelWindow {
             }
         })
     }
+    // --- All windows of a program, which the shell shows -----------------------------
+
+    // null puts them away
+    signal programWindowsWanted(var program)
+    // the program whose windows are shown now, "" for none
+    property string windowsShownOf: ""
+    readonly property alias menuShows: placeMenu.visible
+    property bool appGridShown: false
+
+    readonly property bool scrollOpens: choices.value("dock", "scroll_opens") ?? false
+    function scrollTile(index, tile, forward) {
+        const grid = tile.shellAction === "app_grid"
+        const stack = tile.opensFolder
+        const program = tile.running && !grid && !stack ? programOfTile(tile) : ""
+        const does = DockClicks.onScroll({
+            forward: forward, opens: grid || stack || program !== "",
+            shown: grid ? appGridShown : stack ? folderIndex === index : program !== "" && program === windowsShownOf,
+            other: !grid && !stack && windowsShownOf !== ""
+        })
+        if (does === "") {
+            return
+        }
+        if (grid) {
+            tile.activate()
+        } else if (stack) {
+            if (does === "open") {
+                showFolder(index)
+            } else {
+                closeFolder()
+            }
+        } else {
+            programWindowsWanted(does === "open" ? programFor(program) : null)
+        }
+    }
+    function documentsOf(entry) {
+        return entry === null ? [] : recentItems.documentsOf([entry.id, entry.name, entry.command?.[0]?.split("/").pop() ?? ""])
+    }
+    // as ProgramWindows takes it, null for one with no window
+    function programFor(program) {
+        const windows = ToplevelManager.toplevels.values.filter(window => programOfWindow(window) === program)
+        const entry = windows.length > 0 ? WindowPrograms.entry(windows[0].appId, windows[0].title) : null
+        return windows.length === 0 ? null : {
+            id: program,
+            entry: entry,
+            icon: themeIcons.path(entry !== null ? themeIcons.nameFor(entry) : WindowPrograms.icon(windows[0].appId), "application-x-executable"),
+            appIds: windows.map(window => window.appId).filter((name, index, all) => all.indexOf(name) === index),
+            documents: documentsOf(entry).map(document =>
+                ({ name: document.name, path: document.path, icon: themeIcons.path(document.icon, document.genericIcon) }))
+        }
+    }
+    // those with a window, in the dock's order
+    function programsWithWindows() {
+        const row = Array.from({ length: tiles.count }, (none, index) => tiles.itemAt(index))
+        return row.filter(tile => tile !== null && tile.running).map(tile => programFor(programOfTile(tile))).filter(program => program !== null)
+    }
+    function openDocument(program, path) {
+        openWith(program.entry, heldOver.programs.commands(program.id, [path]))
+    }
+
     // the documents the open menu lists
     property var listedDocuments: []
     function programFacts(place, tile) {
         const program = programOfTile(tile)
         const entry = tile.entry
-        listedDocuments = entry === null ? [] : recentItems.documentsOf([entry.id, entry.name, entry.command?.[0]?.split("/").pop() ?? ""])
+        listedDocuments = documentsOf(entry)
         return {
             hides: hiding.offered,
             hidden: hiding.isHidden(program),
             others: otherPrograms(program).length > 0,
             alive: tile.alive,
             hangs: menuSaysItHangs,
+            showsAll: true,
             stops: tile.alive,
             launcher: fileOfPlace(place),
             atLogin: entry === null ? undefined : loginItems.has(entry.id),
@@ -2612,6 +2697,9 @@ PanelWindow {
             hiding.hide(otherPrograms(programOfTile(tile)))
         } else if (id === menus.showId) {
             hiding.show(programOfTile(tile))
+        } else if (id === menus.showAllWindowsId) {
+            const program = programOfTile(tile)
+            programWindowsWanted(program === windowsShownOf ? null : programFor(program))
         } else if (id === menus.forceQuitId) {
             forceQuit(tile)
         } else if (id === menus.showInFinderId) {
@@ -2901,6 +2989,7 @@ PanelWindow {
         tileMiddleX: lastMiddle.x
         tileMiddleY: lastMiddle.y
         dockThickness: dock.restingHeight
+        wheelCloses: dock.scrollOpens
 
         // Once its window is let go, the folder's entries are too, so that a
         // folder that changes often (Downloads) is not read again and laid

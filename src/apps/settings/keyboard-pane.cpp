@@ -58,6 +58,7 @@ static const QList<Category>& categories()
         {"desktops", "Desktops",
             {
                 {"window_overview", "Show All Windows"},
+                {"program_windows", "Show a Program’s Windows"},
                 {"show_desktop", "Show Desktop"},
                 {"previous_desktop", "Go to the Previous Desktop"},
                 {"next_desktop", "Go to the Next Desktop"},

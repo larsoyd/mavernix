@@ -314,7 +314,7 @@ def resize_animation_section(animations):
 SHELL_ACTIONS = ["app_grid", "volume_up", "volume_down", "volume_mute", "brightness_up", "brightness_down",
                  "media_play_pause", "media_next", "media_previous", "lock", "log_out", "power_reboot",
                  "power_shutdown", "notification_list", "search", "switch_program", "switch_program_back",
-                 "quit_app", "force_quit", "clipboard_history", "emoji"]
+                 "quit_app", "force_quit", "clipboard_history", "emoji", "program_windows"]
 # Repeated while the key is held.
 REPEATING_ACTIONS = ["volume_up", "volume_down", "brightness_up", "brightness_down"]
 

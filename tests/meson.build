@@ -156,6 +156,16 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native],
     },
+    'window-pictures': {
+        'sources': [
+            test_sources / 'shell/native/window-pictures.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/window-pictures.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'unresponsive-programs': {
         'sources': [
             test_sources / 'shell/native/unresponsive-programs.cpp',
@@ -735,6 +745,14 @@ dock_menus_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('dock-menus', dock_menus_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+program_windows_test = executable(
+    'test-program-windows',
+    ['test-program-windows.cpp', qt.compile_moc(sources: 'test-program-windows.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('program-windows', program_windows_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 dock_quit_test = executable(
     'test-dock-quit',

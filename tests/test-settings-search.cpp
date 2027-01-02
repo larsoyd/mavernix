@@ -22,7 +22,7 @@ static const QStringList not_settings = {QStringLiteral("Status:"), QStringLiter
     QStringLiteral("Router:"), QStringLiteral("Login screen:"), QStringLiteral("from"), QStringLiteral("until"),
     QStringLiteral("These programs open by themselves when you log in. Untick one to keep it from opening."),
     QStringLiteral("Name:"), QStringLiteral("Glass:"), QStringLiteral("Lock:"), QStringLiteral("While dragging files:"),
-    QStringLiteral("Clicking:"), QStringLiteral("Hidden programs:"), QStringLiteral("Attention:"),
+    QStringLiteral("Clicking:"), QStringLiteral("Scrolling:"), QStringLiteral("Hidden programs:"), QStringLiteral("Attention:"),
 QStringLiteral("On the left or right:"), QStringLiteral("Time options:"),
     QStringLiteral("Date options:"), QStringLiteral("Drawn in the desktop's look"), QStringLiteral("tray")};
 
@@ -396,8 +396,8 @@ class TestSettingsSearch : public QObject
         for (const char* key : {"icon_size", "largest_icon_size", "magnification", "autohide", "position", "side_screen",
                  "side_icon_shadow", "click_minimizes", "minimize_into_app_icon", "window_reflections",
                  "window_reflection_opacity", "minimize_effect", "launch_animation", "indicators", "pinning",
-                 "autohide_delay_ms", "autohide_time", "menu_hold_ms", "space_springs", "lock_size", "lock_contents",
-                 "lock_position"})
+                 "autohide_delay_ms", "autohide_time", "menu_hold_ms", "space_springs", "spring_every_icon",
+                 "scroll_opens", "lock_size", "lock_contents", "lock_position"})
         {
             QVERIFY2(dock.contains(QStringLiteral("dock.") + QLatin1String(key)), key);
         }

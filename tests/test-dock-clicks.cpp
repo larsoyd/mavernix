@@ -28,6 +28,10 @@ class TestDockClicks : public QObject
                           "  function folder(words) {\n"
                           "    return DockClicks.onFolder({ command: words.includes('command'), option: words.includes('option') })\n"
                           "  }\n"
+                          "  function scroll(words) {\n"
+                          "    return DockClicks.onScroll({ forward: words.includes('forward'), opens: words.includes('opens'),\n"
+                          "        shown: words.includes('shown'), other: words.includes('other') })\n"
+                          "  }\n"
                           "}\n",
             QUrl());
         probe.reset(component.create());
@@ -65,6 +69,28 @@ class TestDockClicks : public QObject
         QFETCH(QString, does);
         QVariant result;
         QMetaObject::invokeMethod(probe.get(), "program", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, state.split(' ')));
+        QCOMPARE(result.toString(), does);
+    }
+
+    void scrolling_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QString>("does");
+        QTest::newRow("forward opens") << "forward opens" << "open";
+        QTest::newRow("forward again leaves it open") << "forward opens shown" << "";
+        QTest::newRow("forward on another goes to that one") << "forward opens other" << "open";
+        QTest::newRow("forward on what has nothing to show") << "forward" << "";
+        QTest::newRow("back closes") << "opens shown" << "close";
+        QTest::newRow("back closes another's too") << "opens other" << "close";
+        QTest::newRow("back with nothing open") << "opens" << "";
+    }
+
+    void scrolling()
+    {
+        QFETCH(QString, state);
+        QFETCH(QString, does);
+        QVariant result;
+        QMetaObject::invokeMethod(probe.get(), "scroll", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, state.split(' ')));
         QCOMPARE(result.toString(), does);
     }
 
