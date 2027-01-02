@@ -190,18 +190,21 @@ WAYFIRE_CURVES = {
 
 # Minimise effects from our plugin; open/close effects from Wayfire's animate,
 # and one ("pop") from our plugin.
-OUR_MINIMIZE_KINDS = ("genie", "scale")
+
+# our minimize effects and the ms each takes where the theme has another
+OUR_MINIMIZE_KINDS = {"genie": 500, "scale": 250, "suck": 400}
 WAYFIRE_WINDOW_KINDS = ("fade", "zoom")
 OUR_WINDOW_KINDS = ("pop",)
 # Theme name -> Wayfire grid plugin name, for maximise and tiling.
 WAYFIRE_RESIZE_KINDS = {"blend": "crossfade", "none": "none"}
 
 
-def animation_sections(theme):
+def animation_sections(theme, minimize_effect=None):
     """Sections for window animations, and the plugins they need.
 
     Returns (sections, plugins). An animation the theme does not mention is
-    switched off: a theme never gets an effect it did not ask for.
+    switched off: a theme never gets an effect it did not ask for. The user's
+    minimize_effect ([dock] minimize_effect) goes before the theme's.
     """
     animations = theme.get("animation", {})
     # Windows only. Wayfire's default also takes X11 menus ("x-or"), which
@@ -218,13 +221,16 @@ def animation_sections(theme):
     plugins = []
 
     minimize = animations.get("minimize", {"kind": "none"})
-    kind = minimize.get("kind", "none")
+    if minimize_effect is not None and minimize_effect not in OUR_MINIMIZE_KINDS:
+        fail(f'dock.minimize_effect is "{minimize_effect}"; it must be one of {", ".join(OUR_MINIMIZE_KINDS)}')
+    kind = minimize_effect or minimize.get("kind", "none")
     if kind in OUR_MINIMIZE_KINDS:
         plugins.append("themed-minimize")
+        duration = minimize["duration_ms"] if kind == minimize.get("kind") else OUR_MINIMIZE_KINDS[kind]
         # These effects ease themselves, so their clock must run linearly.
         sections.append([
             "[themed-minimize]",
-            f"{kind}_duration = {minimize['duration_ms']}ms linear",
+            f"{kind}_duration = {duration}ms linear",
         ])
     elif kind != "none":
         fail(f'animation.minimize.kind is "{kind}"; it must be one of '
@@ -1547,7 +1553,7 @@ def main():
         sections.append(blur)
     plugins += blur_plugins
 
-    animations, animation_plugins = animation_sections(theme)
+    animations, animation_plugins = animation_sections(theme, config.get("dock", {}).get("minimize_effect"))
     quick_open_close_ms = config.get("window", {}).get("quick_open_close_ms")
     if quick_open_close_ms is not None:
         shorten_open_and_close(animations, quick_open_close_ms)

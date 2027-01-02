@@ -566,6 +566,43 @@ class TestWindowAnimations(SessionTestCase):
         self.assertIn(["[themed-open-close]", "pop_duration = 120ms circle"], sections)
 
 
+    def minimize(self, theme_effect, chosen=None):
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_wayfire_config
+        finally:
+            del sys.path[:2]
+        theme = {"animation": {"minimize": theme_effect}} if theme_effect else {}
+        sections, plugins = make_wayfire_config.animation_sections(theme, chosen)
+        return sections, plugins, [line for line in sections[0] if line.startswith("minimize_animation")]
+
+    def test_minimizing_is_the_themes_until_the_user_picks(self):
+        sections, plugins, effect = self.minimize({"kind": "genie", "duration_ms": 640})
+        self.assertEqual(effect, ["minimize_animation = genie"])
+        self.assertIn(["[themed-minimize]", "genie_duration = 640ms linear"], sections)
+        self.assertIn("themed-minimize", plugins)
+
+    def test_a_picked_effect_takes_its_own_time(self):
+        for chosen, duration in (("scale", 250), ("suck", 400)):
+            sections, plugins, effect = self.minimize({"kind": "genie", "duration_ms": 640}, chosen)
+            self.assertEqual(effect, [f"minimize_animation = {chosen}"])
+            self.assertIn(["[themed-minimize]", f"{chosen}_duration = {duration}ms linear"], sections)
+            self.assertIn("themed-minimize", plugins)
+        # picking what the theme has keeps the theme's time
+        sections, _, _ = self.minimize({"kind": "genie", "duration_ms": 640}, "genie")
+        self.assertIn(["[themed-minimize]", "genie_duration = 640ms linear"], sections)
+
+    def test_an_effect_can_be_picked_where_the_theme_has_none(self):
+        sections, plugins, effect = self.minimize(None, "genie")
+        self.assertEqual(effect, ["minimize_animation = genie"])
+        self.assertIn(["[themed-minimize]", "genie_duration = 500ms linear"], sections)
+        self.assertIn("themed-minimize", plugins)
+        self.assertEqual(self.minimize(None)[2], ["minimize_animation = none"])
+
+    def test_an_unknown_effect_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.minimize({"kind": "genie", "duration_ms": 640}, "melt")
+
     def icon_zoom(self, theme):
         sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
         try:

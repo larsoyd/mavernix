@@ -1,6 +1,4 @@
-// The shapes a window takes on its way into (or out of) its icon: genie
-// (through a funnel) and scale (straight). Pure arithmetic; a shape is a list
-// of rows from the window's top to its bottom, drawn by warp-transformer.
+// the shapes a window takes into its icon: rows from its top down for genie and scale, a mesh for suck
 
 #pragma once
 
@@ -58,4 +56,22 @@ shape_t genie_shape(const box_t& window, const box_t& icon, double progress, dou
 
 // the scale shape, the same towards any side
 shape_t scale_shape(const box_t& window, const box_t& icon, double progress);
+
+// a point of the window, and which part of the picture it holds, 0 to 1 from its left and top
+struct mesh_point_t
+{
+    double x, y;
+    double picture_x, picture_y;
+};
+
+// points in rows from the top, each as many as there are columns
+struct mesh_t
+{
+    int columns = 0;
+    int rows = 0;
+    std::vector<mesh_point_t> points;
+};
+
+// every point flies straight to its place in the icon, all at one speed, so the near side is in first
+mesh_t suck_mesh(const box_t& window, const box_t& icon, double progress);
 }

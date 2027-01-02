@@ -138,6 +138,42 @@ shape_t scale_shape(const box_t& window, const box_t& icon, double progress)
     return {scale_rows(window, icon, progress), false};
 }
 
+mesh_t suck_mesh(const box_t& window, const box_t& icon, double progress)
+{
+    const double cell = 70.0;
+    const int most_cells = 19;
+    const int across = std::clamp(int(window.width / cell), 1, most_cells);
+    const int down = std::clamp(int(window.height / cell), 1, most_cells);
+
+    const auto place_in = [](const box_t& box, double share_x, double share_y) {
+        return mesh_point_t{box.x + share_x * box.width, box.y + share_y * box.height, share_x, share_y};
+    };
+    const auto way = [&](double share_x, double share_y) {
+        const mesh_point_t from = place_in(window, share_x, share_y);
+        const mesh_point_t to = place_in(icon, share_x, share_y);
+        return std::hypot(to.x - from.x, to.y - from.y);
+    };
+    // the farthest point is one of the corners
+    const double flown = ease(progress) * std::max({way(0, 0), way(1, 0), way(0, 1), way(1, 1)});
+
+    mesh_t mesh{across + 1, down + 1, {}};
+    mesh.points.reserve(size_t(mesh.columns * mesh.rows));
+    for (int row = 0; row < mesh.rows; row++)
+    {
+        for (int column = 0; column < mesh.columns; column++)
+        {
+            mesh_point_t point = place_in(window, double(column) / across, double(row) / down);
+            const mesh_point_t home = place_in(icon, point.picture_x, point.picture_y);
+            const double length = way(point.picture_x, point.picture_y);
+            const double share = length > 0 ? std::min(1.0, flown / length) : 1.0;
+            point.x = mix(point.x, home.x, share);
+            point.y = mix(point.y, home.y, share);
+            mesh.points.push_back(point);
+        }
+    }
+    return mesh;
+}
+
 std::vector<row_t> scale_rows(const box_t& window, const box_t& icon, double progress)
 {
     const double moved = ease(progress);

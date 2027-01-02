@@ -270,12 +270,8 @@ void warp_transformer_t::draw(const wf::scene::render_instruction_t& data, wf::g
     // only the window's frame flows into the icon, a shadow beyond it is left out
     const wf::geometry_t picture_area = get_children_bounding_box();
     const wf::geometry_t window = window_frame(picture_area);
-    const warp::shape_t shape = current_shape(window);
+    const warp::shape_t shape = effect == effect_t::SUCK ? warp::shape_t{} : current_shape(window);
     const std::vector<warp::row_t>& rows = shape.rows;
-    if (rows.size() < 2)
-    {
-        return;
-    }
 
     const float frame_left  = (window.x - picture_area.x) / picture_area.width;
     const float frame_right = (window.x + window.width - picture_area.x) / picture_area.width;
@@ -315,6 +311,31 @@ void warp_transformer_t::draw(const wf::scene::render_instruction_t& data, wf::g
         positions.insert(positions.end(), {(float)row.right_x + offset.x, (float)row.y + offset.y});
         picture_positions.insert(picture_positions.end(), {frame_right, texture_height});
     }
+    if (effect == effect_t::SUCK)
+    {
+        // two triangles for each cell of the mesh
+        const warp::mesh_t mesh = current_mesh(window);
+        for (int cell = 0; cell < (mesh.rows - 1) * mesh.columns; cell++)
+        {
+            if (cell % mesh.columns == mesh.columns - 1)
+            {
+                continue;
+            }
+            const int below = cell + mesh.columns;
+            for (int at : {cell, cell + 1, below, cell + 1, below, below + 1})
+            {
+                const warp::mesh_point_t& point = mesh.points[at];
+                positions.insert(positions.end(), {(float)(point.x + offset.x), (float)(point.y + offset.y)});
+                picture_positions.insert(picture_positions.end(),
+                    {share_of_picture_width(point.picture_x), 1.0f - share_of_picture_height(point.picture_y)});
+            }
+        }
+    }
+    const int corners = positions.size() / 2;
+    if (corners < 3)
+    {
+        return;
+    }
 
     data.pass->custom_gles_subpass(data.target, [&]
     {
@@ -326,7 +347,7 @@ void warp_transformer_t::draw(const wf::scene::render_instruction_t& data, wf::g
         program.set_active_texture(picture);
         wf::gles::for_each_scissor_rect(data.target, data.damage, [&]
         {
-            GL_CALL(glDrawArrays(GL_TRIANGLE_STRIP, 0, 2 * rows.size()));
+            GL_CALL(glDrawArrays(effect == effect_t::SUCK ? GL_TRIANGLES : GL_TRIANGLE_STRIP, 0, corners));
         });
     });
 }
@@ -426,12 +447,23 @@ wf::geometry_t warp_transformer_t::window_frame(wf::geometry_t picture_area)
     return picture_area;
 }
 
+static warp::box_t as_box(const wf::geometry_t& box)
+{
+    return {box.x, box.y, box.width, box.height};
+}
+
+warp::mesh_t warp_transformer_t::current_mesh(wf::geometry_t window)
+{
+    affected_area = union_of(window, icon);
+    return warp::suck_mesh(as_box(window), as_box(icon), progress);
+}
+
 warp::shape_t warp_transformer_t::current_shape(wf::geometry_t window)
 {
     affected_area = union_of(window, icon);
 
-    const warp::box_t window_box{window.x, window.y, window.width, window.height};
-    const warp::box_t icon_box{icon.x, icon.y, icon.width, icon.height};
+    const warp::box_t window_box = as_box(window);
+    const warp::box_t icon_box = as_box(icon);
 
     if (effect == effect_t::SCALE)
     {

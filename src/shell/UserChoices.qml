@@ -131,6 +131,7 @@ Item {
         // of its own, which the blur and the still surfaces match by name.
         part.dock_reflections = held.dock?.window_reflections
             ?? defaults.dock?.window_reflections ?? false
+        part.minimize_effect = held.dock?.minimize_effect ?? defaults.dock?.minimize_effect ?? ""
         const text = JSON.stringify(part)
         if (givenToCompositor !== undefined && text !== givenToCompositor) {
             const before = JSON.parse(givenToCompositor)

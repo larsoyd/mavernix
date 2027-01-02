@@ -1,6 +1,4 @@
-// The plugin "themed-minimize": registers the minimise effects "genie" and
-// "scale" with Wayfire's animate plugin, which runs them (and reverses them
-// for restoring). animate's `minimize_animation` option picks one.
+// gives animate the effects genie, scale and suck, its minimize_animation option picks one
 
 #include <wayfire/core.hpp>
 #include <wayfire/output.hpp>
@@ -131,6 +129,7 @@ class plugin_t : public wf::plugin_interface_t
 {
     wf::option_wrapper_t<wf::animation_description_t> genie_duration{"themed-minimize/genie_duration"};
     wf::option_wrapper_t<wf::animation_description_t> scale_duration{"themed-minimize/scale_duration"};
+    wf::option_wrapper_t<wf::animation_description_t> suck_duration{"themed-minimize/suck_duration"};
 
     wf::shared_data::ref_ptr_t<wf::animate::animate_effects_registry_t> effects;
 
@@ -145,10 +144,15 @@ class plugin_t : public wf::plugin_interface_t
             .generator = [] { return std::make_unique<warp_animation_t>(effect_t::SCALE); },
             .default_duration = [=] { return scale_duration.value(); },
         });
+        effects->register_effect("suck", wf::animate::effect_description_t{
+            .generator = [] { return std::make_unique<warp_animation_t>(effect_t::SUCK); },
+            .default_duration = [=] { return suck_duration.value(); },
+        });
     }
 
     void fini() override
     {
+        effects->unregister_effect("suck");
         effects->unregister_effect("genie");
         effects->unregister_effect("scale");
     }

@@ -20,6 +20,7 @@ enum class effect_t
 {
     GENIE,
     SCALE,
+    SUCK,
 };
 
 class warp_transformer_t : public wf::scene::view_2d_transformer_t
@@ -39,6 +40,8 @@ class warp_transformer_t : public wf::scene::view_2d_transformer_t
     wf::geometry_t window_frame(wf::geometry_t picture_area);
 
     warp::shape_t current_shape(wf::geometry_t window);
+    // the suck effect's own
+    warp::mesh_t current_mesh(wf::geometry_t window);
 
     wf::geometry_t get_bounding_box() override;
     // a window on its way into the dock lets the pointer through to what is behind

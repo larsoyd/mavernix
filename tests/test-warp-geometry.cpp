@@ -26,7 +26,71 @@ class TestWarpGeometry : public QObject
 {
     Q_OBJECT
 
+    static double apart(double x, double y, double other_x, double other_y)
+    {
+        return std::hypot(other_x - x, other_y - y);
+    }
+
   private slots:
+    // a point for every 70 pixels of the window and one more, 20 each way at most
+    void suckCutsTheWindowIntoCells()
+    {
+        const mesh_t mesh = suck_mesh(WINDOW, BELOW_ICON, 0);
+        QCOMPARE(mesh.columns, 12);
+        QCOMPARE(mesh.rows, 9);
+        QCOMPARE(mesh.points.size(), size_t(12 * 9));
+        QCOMPARE(suck_mesh({0, 0, 3000, 30}, BELOW_ICON, 0).columns, 20);
+        QCOMPARE(suck_mesh({0, 0, 3000, 30}, BELOW_ICON, 0).rows, 2);
+    }
+
+    void suckStartsAsTheWindowAndEndsInTheIcon()
+    {
+        for (const box_t& icon : {BELOW_ICON, LEFT_ICON, RIGHT_ICON})
+        {
+            for (const mesh_point_t& point : suck_mesh(WINDOW, icon, 0).points)
+            {
+                QCOMPARE(point.x, WINDOW.x + point.picture_x * WINDOW.width);
+                QCOMPARE(point.y, WINDOW.y + point.picture_y * WINDOW.height);
+            }
+            for (const mesh_point_t& point : suck_mesh(WINDOW, icon, 1).points)
+            {
+                QVERIFY(std::abs(point.x - (icon.x + point.picture_x * icon.width)) < 1e-9);
+                QVERIFY(std::abs(point.y - (icon.y + point.picture_y * icon.height)) < 1e-9);
+            }
+        }
+    }
+
+    // all points fly as far as each other, straight home, and those that were near are there first
+    void suckMovesEveryPointAsFarUntilItIsHome()
+    {
+        // half of the longest way any corner has
+        const double flown = apart(300, 200, 900, 1020) / 2;
+        int home = 0;
+        for (const mesh_point_t& point : suck_mesh(WINDOW, BELOW_ICON, 0.5).points)
+        {
+            const double from_x = WINDOW.x + point.picture_x * WINDOW.width;
+            const double from_y = WINDOW.y + point.picture_y * WINDOW.height;
+            const double to_x = BELOW_ICON.x + point.picture_x * BELOW_ICON.width;
+            const double to_y = BELOW_ICON.y + point.picture_y * BELOW_ICON.height;
+            const double way = apart(from_x, from_y, to_x, to_y);
+            const double moved = apart(from_x, from_y, point.x, point.y);
+            QVERIFY2(std::abs(moved - std::min(way, flown)) < 1e-6,
+                qPrintable(QStringLiteral("way %1 moved %2 flown %3").arg(way).arg(moved).arg(flown)));
+            QVERIFY(std::abs(moved + apart(point.x, point.y, to_x, to_y) - way) < 1e-6);
+            home += way <= flown;
+        }
+        QVERIFY2(home > 0, "no point is home yet, so the order is not tested");
+    }
+
+    void suckAlreadyInItsPlaceStaysThere()
+    {
+        for (const mesh_point_t& point : suck_mesh(WINDOW, WINDOW, 0.5).points)
+        {
+            QCOMPARE(point.x, WINDOW.x + point.picture_x * WINDOW.width);
+            QCOMPARE(point.y, WINDOW.y + point.picture_y * WINDOW.height);
+        }
+    }
+
     void towardsAnIconBelowItIsTheGenieAsBefore()
     {
         const shape_t shape = genie_shape(WINDOW, BELOW_ICON, 0.4, 4, toward_t::below);
