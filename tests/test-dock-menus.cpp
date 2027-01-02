@@ -213,6 +213,26 @@ class TestDockMenus : public QObject
             << "{ hides: true, launcher: '/x.desktop', atLogin: true, recents: [{name: 'a.txt', path: '/a.txt'}] }" << false
             << QStringList{QStringLiteral("Open Recent"), line, QStringLiteral("Remove from dock"),
                    QStringLiteral("Open at Login"), QStringLiteral("Show in Finder"), line, QStringLiteral("Open")};
+        QTest::newRow("running with no window")
+            << "{ hides: true, others: true, alive: true }" << false << QStringList{keep, line, QStringLiteral("Open"), quit};
+        QTest::newRow("hanging") << "{ hides: true, hangs: true, launcher: '/x.desktop' }" << true
+                                 << QStringList{QStringLiteral("Application Not Responding"), line, keep, QStringLiteral("Show in Finder"),
+                                        line, QStringLiteral("Hide"), QStringLiteral("Force Quit")};
+    }
+
+    // nothing but force ends a program that does not answer
+    void aHangingProgramIsForcedToQuit()
+    {
+        const QVariantList menu = programMenuWith(QStringLiteral("{ hangs: true, stops: true }"), true);
+        QCOMPARE(labelled(menu, QStringLiteral("Force Quit")).value(QStringLiteral("id")).toInt(), id("forceQuitId"));
+        QVERIFY(!labelled(menu, QStringLiteral("Force Quit")).contains(QStringLiteral("alternate")));
+        QCOMPARE(menu.first().toMap().value(QStringLiteral("enabled")).toBool(), false);
+    }
+
+    void aProgramWithNoWindowCanBeForcedToo()
+    {
+        const QVariantMap quit = labelled(programMenuWith(QStringLiteral("{ alive: true, stops: true }"), false), QStringLiteral("Quit"));
+        QCOMPARE(quit.value(QStringLiteral("alternate")).toMap().value(QStringLiteral("id")).toInt(), id("forceQuitId"));
     }
 
     void aProgramsMenuHoldsWhatCanBeDone()

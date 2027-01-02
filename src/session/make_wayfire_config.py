@@ -58,6 +58,7 @@ BASE_PLUGINS = [
     "held-modifiers",
     "hidden-programs",
     "program-desktops",
+    "unresponsive-programs",
     "screen-edges",
     "screen-modes",
     "entry-cursor",

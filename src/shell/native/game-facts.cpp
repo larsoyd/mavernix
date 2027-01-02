@@ -274,10 +274,15 @@ bool isTerminal(const Shortcut& entry)
     return entry.categories.contains("TerminalEmulator");
 }
 
-QString entryOfProgram(const QString& program, const QList<Shortcut>& entries)
+bool isInterpreter(const QString& program)
 {
     static const QRegularExpression runner("^(sh|bash|zsh|dash|env|sleep|java|node|electron\\d*|perl[\\d.]*|python[\\d.]*)$");
-    if (runner.match(program).hasMatch())
+    return runner.match(program).hasMatch();
+}
+
+QString entryOfProgram(const QString& program, const QList<Shortcut>& entries)
+{
+    if (isInterpreter(program))
     {
         return {};
     }

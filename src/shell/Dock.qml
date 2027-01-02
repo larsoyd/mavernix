@@ -2003,9 +2003,10 @@ PanelWindow {
                 readonly property bool small: looks.small_fill !== undefined
                                               && dock.tileSize < looks.small_below_tile_size
 
-                // on at once, a kept program's light fades as the program goes
+                // on at once with the first window, a kept program's light fades as the program goes
                 // and one on a leaving tile is gone at once
-                readonly property bool lit: dock.showsLights && !place.isSeparator && (tile?.running ?? false)
+                readonly property bool lit: dock.showsLights && !place.isSeparator
+                                            && ((tile?.running ?? false) || (tile?.alive ?? false) && !dock.starts(place))
                 readonly property bool leaving: place.leaving ?? false
                 // tells of a start where no bounce does
                 readonly property bool pulses: dock.showsLights && !dock.animatesLaunches && !lit && !leaving
@@ -2160,6 +2161,7 @@ PanelWindow {
                 side: dock.side
                 bounce: dock.looks.launch_bounce
                 pressedDarken: dock.looks.pressed_darken
+                processes: place.window !== null ? [] : dock.processesOf(place.entry ?? null)
                 badge: place.entry === null || place.window !== null ? "" : (dock.badges[place.entry.id] ?? "")
                 badgeLooks: dock.looks.badge ?? ({})
                 progress: place.entry === null || place.window !== null ? -1 : (dock.progresses[place.entry.id] ?? -1)
@@ -2216,6 +2218,10 @@ PanelWindow {
             if (WindowPrograms.entry(window.appId, window.title) === entry) {
                 return
             }
+        }
+        // one that runs without a window only shows one, and its light is on already
+        if (keeps(entry.id) && processesOf(entry).length > 0) {
+            return
         }
         const next = Object.assign({}, launchingEntries)
         const now = Date.now()
@@ -2469,6 +2475,41 @@ PanelWindow {
     RunningApps {
         id: processes
     }
+    // the programs that run, with a window or without
+    ProgramLife {
+        id: life
+    }
+    DockQuit {
+        id: quitting
+    }
+    UnresponsivePrograms {
+        id: unresponsive
+        // the open menu says so as soon as it is known
+        onChanged: {
+            const tile = dock.menuIndex >= 0 ? tiles.itemAt(dock.menuIndex) : null
+            if (tile !== null && tile.running && dock.hangs(tile) !== dock.menuSaysItHangs) {
+                dock.openMenu(dock.menuIndex)
+            }
+        }
+    }
+    property bool menuSaysItHangs: false
+    function hangs(tile) {
+        return unresponsive.hangs(tile.windows.map(window => window.appId), unresponsive.revision)
+    }
+    function processesOf(entry) {
+        return entry === null ? [] : life.find(entry.id, entry.startupClass ?? "", life.revision)
+    }
+    function quitProgram(tile) {
+        const windows = tile.windows
+        const running = tile.processes
+        quitting.quit(running, () => {
+            // a window may still ask about unsaved work
+            ToplevelManager.toplevels.values.filter(window => windows.includes(window)).forEach(window => window.close())
+            if (windows.length === 0) {
+                running.forEach(process => life.end(process.pid))
+            }
+        })
+    }
     // the documents the open menu lists
     property var listedDocuments: []
     function programFacts(place, tile) {
@@ -2479,7 +2520,9 @@ PanelWindow {
             hides: hiding.offered,
             hidden: hiding.isHidden(program),
             others: otherPrograms(program).length > 0,
-            stops: tile.running,
+            alive: tile.alive,
+            hangs: menuSaysItHangs,
+            stops: tile.alive,
             launcher: fileOfPlace(place),
             atLogin: entry === null ? undefined : loginItems.has(entry.id),
             desktop: !severalDesktops ? undefined
@@ -2494,6 +2537,8 @@ PanelWindow {
         const place = places[index]
         const tile = tiles.itemAt(index)
         processes.refresh()
+        unresponsive.ask(tile.windows.map(window => window.appId))
+        menuSaysItHangs = hangs(tile)
         showMenu(index, menus.forPlace(place, tile, place.isSeparator || place.custom ? ({}) : programFacts(place, tile)))
     }
 
@@ -2568,7 +2613,7 @@ PanelWindow {
         } else if (id === menus.showId) {
             hiding.show(programOfTile(tile))
         } else if (id === menus.forceQuitId) {
-            forceQuit(tile.windows)
+            forceQuit(tile)
         } else if (id === menus.showInFinderId) {
             showInFinder(place)
         } else if (id === menus.openAtLoginId) {
@@ -2615,10 +2660,7 @@ PanelWindow {
         } else if (id === menus.openId) {
             tile.activate()
         } else if (id === menus.quitId) {
-            // Asks each window to close; the program may still ask about unsaved work.
-            for (const window of tile.windows) {
-                window.close()
-            }
+            quitProgram(tile)
         } else if (id === menus.emptyTrashId) {
             emptyTrash()
         } else if (id === menus.magnificationId) {
@@ -2647,9 +2689,10 @@ PanelWindow {
         }
     }
 
-    function forceQuit(windows) {
-        const names = windows.map(window => window.appId)
-        const pids = [].concat(...processes.apps.filter(app => names.includes(app.appId)).map(app => app.pids))
+    function forceQuit(tile) {
+        const names = tile.windows.map(window => window.appId)
+        const pids = tile.processes.map(process => process.pid)
+                         .concat(...processes.apps.filter(app => names.includes(app.appId)).map(app => app.pids))
         const stopped = pids.length > 0 && processes.forceQuit(pids)
         console.info("[dock] force_quit app_ids=" + names.join(",") + " pids=" + pids.join(",") + " result=" + (stopped ? "ok" : "refused"))
     }

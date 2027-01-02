@@ -207,6 +207,9 @@ Item {
         return []
     }
     readonly property bool running: minimizedWindow === null && windows.length > 0
+    // its program's processes as ProgramLife finds them, which may have no window
+    property var processes: []
+    readonly property bool alive: running || processes.length > 0
     // The program's window in front as the pointer came onto the icon; a
     // press on the dock takes the focus from it before the press is handled.
     property var frontWindow: null

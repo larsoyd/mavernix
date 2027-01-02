@@ -41,6 +41,8 @@ QList<Shortcut> shortcutsFor(const QString& appId, const QList<Shortcut>& shortc
 QString programOfMaps(const QString& appId, const QByteArray& maps);
 bool opensWindowsPrograms(const Shortcut& entry);
 bool isTerminal(const Shortcut& entry);
+// runs the programs of others, so its own name says nothing
+bool isInterpreter(const QString& program);
 // the id of the installed entry that names a program, empty for an interpreter
 QString entryOfProgram(const QString& program, const QList<Shortcut>& entries);
 }

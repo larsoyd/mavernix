@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="unresponsive-programs">
+		<_short>Unresponsive Programs</_short>
+		<_long>Tells programs that ask through the control socket (method "unresponsive-programs/watch") which windows have stopped answering, so a dock can say so and offer to end them.</_long>
+		<category>Utility</category>
+	</plugin>
+</wayfire>

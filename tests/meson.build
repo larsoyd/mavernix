@@ -21,6 +21,11 @@ tests = {
         'include': test_sources / 'compositor/program-desktops',
         'dependencies': [],
     },
+    'program-answers': {
+        'sources': [],
+        'include': test_sources / 'compositor/unresponsive-programs',
+        'dependencies': [],
+    },
     'hide-at-login': {
         'sources': [test_sources / 'compositor/hide-at-login/expectations.cpp'],
         'include': test_sources / 'compositor/hide-at-login',
@@ -146,6 +151,16 @@ tests = {
             test_sources / 'shell/native/window-attention.cpp',
             test_sources / 'shell/native/compositor-socket.cpp',
             qt.compile_moc(headers: [test_sources / 'shell/native/window-attention.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
+    'unresponsive-programs': {
+        'sources': [
+            test_sources / 'shell/native/unresponsive-programs.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/unresponsive-programs.hpp',
                                     test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
         ],
         'include': test_sources / 'shell/native',
@@ -721,6 +736,14 @@ dock_menus_test = executable(
 )
 test('dock-menus', dock_menus_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
+dock_quit_test = executable(
+    'test-dock-quit',
+    ['test-dock-quit.cpp', qt.compile_moc(sources: 'test-dock-quit.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('dock-quit', dock_quit_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
 dock_clicks_test = executable(
     'test-dock-clicks',
     ['test-dock-clicks.cpp', qt.compile_moc(sources: 'test-dock-clicks.cpp', dependencies: qt_test)],
@@ -1066,6 +1089,20 @@ launcher_counts_test = executable(
     dependencies: [qt_test, qt_native],
 )
 test('launcher-counts', find_program('dbus-run-session'), args: [private_bus, '--', launcher_counts_test])
+program_life_test = executable(
+    'test-program-life',
+    [
+        'test-program-life.cpp',
+        test_sources / 'shell/native/program-life.cpp',
+        test_sources / 'shell/native/program-names.cpp',
+        test_sources / 'shell/native/game-facts.cpp',
+        qt.compile_moc(sources: 'test-program-life.cpp', dependencies: qt_test),
+        qt.compile_moc(headers: test_sources / 'shell/native/program-life.hpp', dependencies: qt_native),
+    ],
+    include_directories: include_directories(test_sources / 'shell/native'),
+    dependencies: [qt_test, qt_native],
+)
+test('program-life', find_program('dbus-run-session'), args: [private_bus, '--', program_life_test])
 fake_steam_client = shared_library('fake-steam-client', 'fake-steam-client.cpp')
 foreach part : range(4)
     test('steam-unread-@0@'.format(part + 1), find_program('dbus-run-session'),

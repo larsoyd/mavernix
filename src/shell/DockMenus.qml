@@ -211,7 +211,10 @@ QtObject {
     }
 
     function forProgram(place, tile, facts) {
-        const items = windowsAndActions(tile)
+        const alive = tile.running || (facts.alive ?? false)
+        const hangs = facts.hangs ?? false
+        const items = hangs ? [entry(-1, words.not_responding ?? "Application Not Responding", false), separator()] : []
+        items.push(...windowsAndActions(tile))
         if ((facts.recents ?? []).length > 0) {
             items.push(entry(-1, words.open_recent ?? "Open Recent", true, facts.recents.map((document, number) => {
                 const item = entry(recentBaseId + number, document.name)
@@ -224,7 +227,7 @@ QtObject {
         // One without a desktop entry (no listedAs) cannot be kept. In the
         // menu itself rather than the original's Options submenu, to be found.
         if (place.listedAs !== undefined) {
-            if (tile.running) {
+            if (alive) {
                 const keep = ticked(keepId, words.keep ?? "Keep in dock", place.kept)
                 keep.enabled = !contentsLocked
                 items.push(keep)
@@ -247,16 +250,19 @@ QtObject {
         }
         if (!tile.running) {
             items.push(entry(openId, words.open ?? "Open"))
-            return items
-        }
-        if (facts.hidden ?? false) {
+        } else if (facts.hidden ?? false) {
             items.push(entry(showId, words.show ?? "Show"))
         } else if (facts.hides ?? false) {
             const hide = entry(hideId, words.hide ?? "Hide")
             items.push((facts.others ?? false) ? withAlternate(hide, hideOthersId, words.hide_others ?? "Hide Others") : hide)
         }
-        const quit = entry(quitId, words.quit ?? "Quit")
-        items.push((facts.stops ?? false) ? withAlternate(quit, forceQuitId, words.force_quit ?? "Force Quit") : quit)
+        const force = words.force_quit ?? "Force Quit"
+        if (hangs) {
+            items.push(entry(forceQuitId, force))
+        } else if (alive) {
+            const quit = entry(quitId, words.quit ?? "Quit")
+            items.push((facts.stops ?? false) ? withAlternate(quit, forceQuitId, force) : quit)
+        }
         return items
     }
 

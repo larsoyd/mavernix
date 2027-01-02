@@ -39,6 +39,7 @@
 #include "pointer-place.hpp"
 #include "program-desktops.hpp"
 #include "program-files.hpp"
+#include "program-life.hpp"
 #include "recent-items.hpp"
 #include "running-apps.hpp"
 #include "session-watch.hpp"
@@ -47,6 +48,7 @@
 #include "thumbnails.hpp"
 #include "typed-text.hpp"
 #include "wallpaper-bridge.hpp"
+#include "unresponsive-programs.hpp"
 #include "window-attention.hpp"
 #include "window-games.hpp"
 #include "window-picture-provider.hpp"
@@ -110,12 +112,14 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<OverviewGesture>(uri, major_version, minor_version, "OverviewGesture");
     qmlRegisterType<PointerPlace>(uri, major_version, minor_version, "PointerPlace");
     qmlRegisterType<ProgramFiles>(uri, major_version, minor_version, "ProgramFiles");
+    qmlRegisterType<ProgramLife>(uri, major_version, minor_version, "ProgramLife");
     qmlRegisterType<RecentItems>(uri, major_version, minor_version, "RecentItems");
     qmlRegisterType<RunningApps>(uri, major_version, minor_version, "RunningApps");
     qmlRegisterType<SessionWatch>(uri, major_version, minor_version, "SessionWatch");
     qmlRegisterType<ShortcutPause>(uri, major_version, minor_version, "ShortcutPause");
     qmlRegisterType<SoundPack>(uri, major_version, minor_version, "SoundPack");
     qmlRegisterType<TypedText>(uri, major_version, minor_version, "TypedText");
+    qmlRegisterType<UnresponsivePrograms>(uri, major_version, minor_version, "UnresponsivePrograms");
     qmlRegisterType<WallpaperBridge>(uri, major_version, minor_version, "WallpaperBridge");
     qmlRegisterType<WindowAttention>(uri, major_version, minor_version, "WindowAttention");
     qmlRegisterType<WindowGames>(uri, major_version, minor_version, "WindowGames");
