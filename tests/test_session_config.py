@@ -603,6 +603,21 @@ class TestWindowAnimations(SessionTestCase):
         with self.assertRaises(SystemExit):
             self.minimize({"kind": "genie", "duration_ms": 640}, "melt")
 
+    def test_shift_slows_it_down_only_when_that_is_switched_on(self):
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_wayfire_config as make
+        finally:
+            del sys.path[:2]
+        theme = {"animation": {"minimize": {"kind": "genie", "duration_ms": 640}}}
+        for dock, line in (({}, False), ({"slow_motion": False}, False), ({"slow_motion": True}, True)):
+            with self.subTest(dock=dock):
+                written = [section for section in make.animation_sections(theme, dock=dock)[0]
+                           if section[0] == "[themed-minimize]"][0]
+                self.assertEqual("slow_with_shift = true" in written, line)
+        with self.assertRaises(SystemExit):
+            make.animation_sections(theme, dock={"slow_motion": "yes"})
+
     def icon_zoom(self, theme):
         sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
         try:
@@ -2243,10 +2258,34 @@ class TestTheWindowsOfOneProgram(SessionTestCase):
                 swipes = dict(line.split(" = ", 1) for line in make.gesture_section(config, theme)[0][1:])
                 self.assertTrue(swipes["swipe_down_4"].endswith(asked), swipes)
                 keys = "\n".join(make.shortcut_section({"shortcuts": config["shortcuts"]}, theme))
-                self.assertIn("binding_program_windows = <ctrl> KEY_DOWN | <ctrl> KEY_F3 | <ctrl> KEY_SCALE", keys)
+                self.assertIn("binding_program_windows = <ctrl> KEY_DOWN | <ctrl> KEY_SCALE", keys)
                 self.assertRegex(keys, rf"command_program_windows = .*{asked}")
+                # the plain desktop's, which both build on
+                self.assertNotIn("focus_dock", config["shortcuts"])
         # a theme that leaves the overview to the compositor has it too
         self.assertIn("program_windows", make.shell_actions({}))
+
+    def test_in_slow_motion_their_keys_work_with_shift_too(self):
+        sys.path[:0] = [self.folder.name, str(SESSION_SOURCE_DIR)]
+        try:
+            import make_wayfire_config as make
+        finally:
+            del sys.path[:2]
+        config = {"shortcuts": {"window_overview": "KEY_F3 | <ctrl> KEY_UP", "app_grid": "", "lock": "<super> KEY_L",
+                                "program_windows": "<shift> <super> KEY_W", "minimize_window": "<super> KEY_M"},
+                  "commands": {"mail": {"key": "<super>  <shift> KEY_M", "run": ["mail"]}, "gone": None}}
+        for dock in ({}, {"slow_motion": False}):
+            self.assertEqual(make.with_slow_keys({**config, "dock": dock}), {**config, "dock": dock})
+        slowed = make.with_slow_keys({**config, "dock": {"slow_motion": True}})["shortcuts"]
+        self.assertEqual(slowed, {
+            "window_overview": "KEY_F3 | <ctrl> KEY_UP | <shift> KEY_F3 | <shift> <ctrl> KEY_UP",
+            "app_grid": "", "lock": "<super> KEY_L",
+            # it has Shift already, and another program has the other's
+            "program_windows": "<shift> <super> KEY_W", "minimize_window": "<super> KEY_M"})
+        # one that is another's own shortcut stays that one's
+        plain = {"shortcuts": {"window_overview": "<super> KEY_W", "program_windows": "<shift> <super> KEY_W"},
+                 "dock": {"slow_motion": True}}
+        self.assertEqual(make.with_slow_keys(plain)["shortcuts"], plain["shortcuts"])
 
 
 class TestGameKeys(SessionTestCase):

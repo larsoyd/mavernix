@@ -11,6 +11,18 @@ ShortcutPause::ShortcutPause(QObject* parent) : QObject(parent)
     connect(&compositor, &CompositorSocket::disconnected, this, [this] { asked = false; });
     // Connected before the first pause, so the first Tab is not late.
     QTimer::singleShot(0, &compositor, &CompositorSocket::open);
+    connect(&renewal, &QTimer::timeout, this, [this] {
+        if (asked)
+        {
+            start();
+        }
+    });
+    setRenewal(10000);
+}
+
+void ShortcutPause::setRenewal(int ms)
+{
+    renewal.setInterval(ms);
 }
 
 void ShortcutPause::setPaused(bool paused)
@@ -22,6 +34,24 @@ void ShortcutPause::setPaused(bool paused)
     wanted = paused;
     emit pausedChanged();
     send();
+}
+
+void ShortcutPause::start()
+{
+    const int sent = ++requestNumber;
+    compositor.request("shortcut-capture/start", {}, [this, sent](const QJsonObject& answer) {
+        if (!answer.contains("error"))
+        {
+            return;
+        }
+        // not ours to stop, Tab then still comes as a shortcut
+        // a later request has its own answer
+        if (sent == requestNumber)
+        {
+            asked = false;
+        }
+        qInfo().noquote() << "Shell.Native: the compositor's shortcuts stay on:" << answer.value("error").toString();
+    });
 }
 
 void ShortcutPause::send()
@@ -42,26 +72,15 @@ void ShortcutPause::send()
     }
 
     asked = wanted;
-    const int sent = ++requestNumber;
     if (wanted)
     {
-        compositor.request("shortcut-capture/start", {}, [this, sent](const QJsonObject& answer) {
-            if (!answer.contains("error"))
-            {
-                return;
-            }
-            // Not ours to stop; Tab then still comes as a shortcut. A later
-            // request has its own answer.
-            if (sent == requestNumber)
-            {
-                asked = false;
-            }
-            qInfo().noquote() << "Shell.Native: the compositor's shortcuts stay on:"
-                              << answer.value("error").toString();
-        });
+        start();
+        renewal.start();
     }
     else
     {
+        renewal.stop();
+        requestNumber += 1;
         compositor.request("shortcut-capture/stop", {}, [](const QJsonObject& answer) {
             if (answer.contains("error"))
             {

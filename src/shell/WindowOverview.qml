@@ -54,6 +54,7 @@ PanelWindow {
     property bool pendingScrubEnded: false
     property bool pendingCommit: false
     property bool waitingWarmup: false
+    property bool slowly: false
     property real shown: 0
     NumberAnimation {
         id: catchupAnim
@@ -105,7 +106,7 @@ PanelWindow {
         settleAnim.easing.type = fromGesture
             ? Easing.OutCubic
             : ThemeValues.easing(overview.motion.curve ?? "ease-in-out")
-        const baseDuration = fromGesture ? 190 : (overview.motion.duration_ms ?? 250)
+        const baseDuration = slowly ? 5000 : fromGesture ? 190 : (overview.motion.duration_ms ?? 250)
         if (shown === 0 && targetValue > 0) {
             shown = 0.001
             settleAnim.from = 0.001

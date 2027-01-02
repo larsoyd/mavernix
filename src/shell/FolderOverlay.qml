@@ -39,6 +39,8 @@ PanelWindow {
     property real dockThickness: 0
     // the wheel turned back over the tile shuts the folder
     property bool wheelCloses: false
+    // one that opens or closes now does so in slow motion
+    property bool slowly: false
 
     // sprung open by a drag, which can be let go in it
     property bool takesDrops: false
@@ -80,11 +82,14 @@ PanelWindow {
             warmUp()
         }
     }
+    // by where it goes, as open reaches the animation only after it has started
     Behavior on shown {
+        id: unfolding
+        readonly property bool opens: targetValue > 0
         NumberAnimation {
-            duration: overlay.open ? overlay.openDuration : overlay.closeDuration
+            duration: overlay.slowly ? 5000 : unfolding.opens ? overlay.openDuration : overlay.closeDuration
             easing.type: overlay.motion.bezier !== undefined ? Easing.Bezier : ThemeValues.easing(
-                overlay.open
+                unfolding.opens
                     ? (overlay.motion.curve ?? (overlay.view === "fan" ? "ease-out-quart" : "ease-out-cubic"))
                     : (overlay.motion.close_curve ?? "ease-in-cubic"))
             easing.bezierCurve: (overlay.motion.bezier ?? [0, 0, 1, 1]).concat([1, 1])

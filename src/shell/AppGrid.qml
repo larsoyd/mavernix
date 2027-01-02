@@ -48,9 +48,10 @@ PanelWindow {
     // larger than at rest. They settle in decelerating and leave
     // accelerating, while the fade beside them keeps an even pace.
     readonly property real awayScale: 1.1
-    readonly property int openDuration: motion.kind === "none" ? 0 : (motion.duration_ms ?? 150)
+    property bool slowly: false
+    readonly property int openDuration: motion.kind === "none" ? 0 : slowly ? 5000 : (motion.duration_ms ?? 150)
     readonly property int closeDuration: motion.kind === "none" ? 0
-                                         : (motion.close_duration_ms ?? openDuration)
+                                         : slowly ? 5000 : (motion.close_duration_ms ?? openDuration)
 
     // { kind: "none" | "slide", duration_ms, curve }.
     readonly property var pageMotion: (theme.animation ?? ({})).app_grid_page ?? ({ kind: "none" })
@@ -418,8 +419,10 @@ PanelWindow {
         id: content
         anchors.fill: parent
         opacity: grid.open && (grid.contentReady || !grid.holdingBack) ? 1 : 0
+        // by where it goes, as open reaches the animation only after it has started
         Behavior on opacity {
-            NumberAnimation { duration: grid.open ? grid.openDuration : grid.closeDuration }
+            id: fading
+            NumberAnimation { duration: fading.targetValue > 0 ? grid.openDuration : grid.closeDuration }
         }
 
         Loader {
@@ -489,9 +492,11 @@ PanelWindow {
             anchors.fill: parent
             scale: grid.open || grid.motion.kind !== "zoom" ? 1 : grid.awayScale
             Behavior on scale {
+                id: zooming
+                readonly property bool arrives: targetValue === 1
                 NumberAnimation {
-                    duration: grid.open ? grid.openDuration : grid.closeDuration
-                    easing.type: grid.open ? Easing.OutQuad : Easing.InQuad
+                    duration: zooming.arrives ? grid.openDuration : grid.closeDuration
+                    easing.type: zooming.arrives ? Easing.OutQuad : Easing.InQuad
                 }
             }
 

@@ -19,5 +19,10 @@
 			<_long>How long the suck effect takes. The curve should be linear: the effect does its own easing.</_long>
 			<default>400ms linear</default>
 		</option>
+		<option name="slow_with_shift" type="bool">
+			<_short>Slow motion with Shift</_short>
+			<_long>Whether an effect takes five seconds while Shift is held as it starts.</_long>
+			<default>false</default>
+		</option>
 	</plugin>
 </wayfire>

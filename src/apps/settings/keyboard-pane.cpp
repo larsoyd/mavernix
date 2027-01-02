@@ -69,6 +69,7 @@ static const QList<Category>& categories()
             {
                 {"app_grid", "Show All Applications"},
                 {"search", "Search"},
+                {"focus_dock", "Move Focus to the Dock"},
                 {"switch_program", "Next Program"},
                 {"switch_program_back", "Previous Program"},
                 {"notification_list", "Show Notifications"},

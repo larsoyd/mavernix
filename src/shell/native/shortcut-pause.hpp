@@ -12,6 +12,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 
 #include "compositor-socket.hpp"
 
@@ -26,13 +27,18 @@ class ShortcutPause : public QObject
     bool paused() const { return wanted; }
     void setPaused(bool paused);
 
+    // how often a pause is asked for anew, before the compositor's own limit ends it
+    void setRenewal(int ms);
+
   signals:
     void pausedChanged();
 
   private:
     void send();
+    void start();
 
     CompositorSocket compositor;
+    QTimer renewal;
     bool wanted = false;
     // What was last asked of the compositor, so each start gets one stop.
     bool asked = false;

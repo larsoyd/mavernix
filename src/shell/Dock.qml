@@ -12,6 +12,7 @@ import "DockClicks.js" as DockClicks
 import "DockCounts.js" as DockCounts
 import "DockDesktops.js" as DockDesktops
 import "DockDrop.js" as DockDrop
+import "DockKeys.js" as DockKeys
 import "DockLayout.js" as DockLayout
 import "DesktopShortcut.js" as DesktopShortcut
 import "DockScreen.js" as DockScreen
@@ -241,7 +242,7 @@ PanelWindow {
     property bool revealed: false
     property real revealSunk: 0
     readonly property bool revealHeld: pointerInside || atScreenEdge.hovered || menuIndex >= 0 || folderIndex >= 0
-        || dragged !== null || draggedIconSize > 0
+        || dragged !== null || draggedIconSize > 0 || keyboard.on
 
     function reveal() {
         if (revealed || !fullscreenApplication || changingScreen) {
@@ -626,6 +627,26 @@ PanelWindow {
     function giveUpDrag() {
         dragged = null
         draggedOut = false
+    }
+
+    // a kept tile one place on among those shown in its group, or to that end of it
+    function moveKept(place, onward, whole) {
+        if (contentsLocked || !place.kept || place.listedAs === undefined) {
+            return
+        }
+        const wanted = entryText(place.listedAs)
+        const shown = new Set(places.filter(other => other.kept && !other.isSeparator).map(other => entryText(other.listedAs)))
+        choices.set("dock", "groups", keptGroups.map(group => {
+            const seen = group.filter(entry => shown.has(entryText(entry)))
+            const at = seen.findIndex(entry => entryText(entry) === wanted)
+            const to = at < 0 ? -1 : DockKeys.movedTo(at, seen.length, onward, whole)
+            if (to === at) {
+                return group
+            }
+            const rest = group.filter(entry => entryText(entry) !== wanted)
+            rest.splice(rest.findIndex(entry => entryText(entry) === entryText(seen[to])) + (to > at ? 1 : 0), 0, place.listedAs)
+            return rest
+        }))
     }
 
     // what a tile stands for on the disk, "" for nothing
@@ -1179,6 +1200,24 @@ PanelWindow {
         }
     }
 
+    DockKeyboard {
+        id: keyboard
+        anchors.fill: parent
+        focus: true
+        dock: dock
+    }
+    WlrLayershell.keyboardFocus: keyboard.keyboardFocus
+    readonly property alias keyboardOn: keyboard.on
+    function toggleKeyboard() {
+        if (!keyboard.on) {
+            reveal()
+        }
+        keyboard.toggle()
+    }
+    function leaveKeyboard() {
+        keyboard.leave()
+    }
+
     DockHeld {
         id: heldOver
         anchors.fill: parent
@@ -1389,7 +1428,10 @@ PanelWindow {
     // --- Magnification ----------------------------------------------------------
 
     readonly property bool magnificationWanted: choices.value("dock", "magnification") ?? false
-    readonly property bool magnifies: magnificationWanted && largestTileSize > tileSize
+    // Control and Shift held over the dock turn it the other way
+    readonly property bool magnificationTurned: pointerInside && (heldOver.keys.ctrl ?? false) && (heldOver.keys.shift ?? false)
+        && !(heldOver.keys.super ?? false) && !(heldOver.keys.alt ?? false)
+    readonly property bool magnifies: magnificationWanted !== magnificationTurned && largestTileSize > tileSize
     readonly property real largestTileSize:
         (choices.value("dock", "largest_icon_size") ?? looks.largest_icon_size) + 2 * tileMargin
     // magnification may reach past the theme's largest size and pictures are read once
@@ -1399,7 +1441,7 @@ PanelWindow {
     // magnification_ramp_ms and change the pointed tile's size change in px.
     property real magnificationRamp: 0
     readonly property real magnificationTarget:
-        (magnifies && draggedIconSize === 0 && (pointerInside || menuHoldsPointer)) ? 1 : 0
+        (magnifies && draggedIconSize === 0 && (pointerInside || menuHoldsPointer || keyboard.on)) ? 1 : 0
     onMagnificationTargetChanged: {
         const sizeNow = tileSize + (largestTileSize - tileSize) * magnificationRamp
         const sizeThen = tileSize + (largestTileSize - tileSize) * magnificationTarget
@@ -1564,7 +1606,7 @@ PanelWindow {
     // What keeps the dock in view: the pointer, a menu or folder, a drag, a
     // resize, or the shell raising it.
     readonly property bool keptInView: !hidesItself || pointerInside || atScreenEdge.hovered
-        || menuIndex >= 0 || folderIndex >= 0 || dragged !== null || draggedIconSize > 0 || raised
+        || menuIndex >= 0 || folderIndex >= 0 || dragged !== null || draggedIconSize > 0 || raised || keyboard.on
     property bool inView: true
     onKeptInViewChanged: {
         comingOrGoing.interval = keptInView ? (hideMotion.show_delay_ms ?? 0) : (hideMotion.hide_delay_ms ?? 0)
@@ -1658,7 +1700,16 @@ PanelWindow {
     // so an enlarged icon does not shrink away from under its menu.
     property real heldPointer: -1
     readonly property bool menuHoldsPointer: (menuIndex >= 0 || folderIndex >= 0) && heldPointer >= 0
-    readonly property real pointerAlongDock: menuHoldsPointer ? heldPointer : pointerX
+    readonly property real pointerAlongDock: menuHoldsPointer ? heldPointer : keyboard.on ? keyboardAlongDock : pointerX
+    // the middle of the keyboard's tile at rest, to which the swelling glides
+    property real keyboardAlongDock: {
+        const resting = row.tiles[places.findIndex(place => place.key === keyboard.at)]
+        return resting === undefined ? 0 : resting.left + resting.width / 2
+    }
+    Behavior on keyboardAlongDock {
+        enabled: keyboard.on && dock.magnificationRamp > 0
+        NumberAnimation { duration: 120; easing.type: Easing.InOutSine }
+    }
 
     function fromBottom(bottom, itemHeight) {
         return thickness - bottom - itemHeight
@@ -1874,15 +1925,33 @@ PanelWindow {
                         return dock.thickness - mapToItem(strip, mouse.x, mouse.y).y
                     }
 
+                    // pressed with Shift it carries the dock to another edge, Option resizes in steps
+                    property bool carries: false
+                    function carryTo(mouse) {
+                        const inWindow = mapToItem(null, mouse.x, mouse.y)
+                        const at = dock.toScreen(inWindow.x, inWindow.y)
+                        const edge = DockKeys.edgeAt(at.x, at.y, dock.screen.width, dock.screen.height)
+                        if (edge !== "" && edge !== dock.side && !dock.positionLocked) {
+                            dock.choices.set("dock", "position", edge)
+                        }
+                    }
+
                     onPressed: mouse => {
                         if (mouse.button === Qt.LeftButton) {
+                            carries = heldOver.keys.shift ?? false
                             heightAtPress = heightAboveBottom(mouse)
                             iconSizeAtPress = dock.tileSize - 2 * dock.tileMargin
                         }
                     }
                     onPositionChanged: mouse => {
-                        if ((pressedButtons & Qt.LeftButton) && !dock.sizeLocked) {
-                            dock.resizeTo(iconSizeAtPress + heightAboveBottom(mouse) - heightAtPress)
+                        if (!(pressedButtons & Qt.LeftButton)) {
+                            return
+                        }
+                        if (carries) {
+                            carryTo(mouse)
+                        } else if (!dock.sizeLocked) {
+                            const size = iconSizeAtPress + heightAboveBottom(mouse) - heightAtPress
+                            dock.resizeTo((heldOver.keys.alt ?? false) ? DockKeys.stepped(size) : size)
                         }
                     }
                     onReleased: dock.endResize()
@@ -2142,7 +2211,10 @@ PanelWindow {
                 opensFolder: custom?.folder !== undefined || folders.isProgramFolder(custom) || folders.isClipboard(custom)
                 onFolderWanted: dock.showFolder(index)
                 onMinimizedWindowWanted: window => dock.bringBack(window)
-                onClicked: dock.clickTile(place, this)
+                onClicked: {
+                    keyboard.leave()
+                    dock.clickTile(place, this, heldOver.keys)
+                }
                 dimmed: dock.dimsHidden && place.window === null && hiding.isHidden(dock.programOfTile(this))
                 // read anew at each size they kept the shell busy decoding through a resize
                 drawnIconSize: dock.drawnIconSize
@@ -2188,10 +2260,12 @@ PanelWindow {
 
                 // Not while a menu is open: its place needs no label.
                 takesHeld: heldOver.lit && (heldOver.overTrash ? place.isTrash : modelData === heldOver.blinking)
+                           || modelData === keyboard.tileKey
                 scrolls: dock.scrollOpens && place.window === null && !place.isTrash && !place.isSeparator
                 onScrolled: forward => dock.scrollTile(index, this, forward)
                 pointerOver: (heldOver.overTrash && place.isTrash) || modelData === heldOver.onto
-                             || (dock.menuIndex < 0 && dock.folderIndex < 0 && dock.dragged === null
+                             || (keyboard.on && !keyboard.lent && modelData === keyboard.tileKey)
+                             || (!keyboard.on && dock.menuIndex < 0 && dock.folderIndex < 0 && dock.dragged === null
                                  && dock.pointerInside
                                  && dock.pointerX >= x && dock.pointerX < x + width)
 
@@ -2402,8 +2476,9 @@ PanelWindow {
 
     readonly property bool dimsHidden: choices.value("dock", "dim_hidden") ?? false
     readonly property bool singleProgram: choices.value("dock", "single_program") ?? false
-    function clickTile(place, tile) {
-        const keys = { command: heldOver.keys.super ?? false, option: heldOver.keys.alt ?? false }
+    // held is the modifiers, { super, alt }
+    function clickTile(place, tile, held) {
+        const keys = { command: held.super ?? false, option: held.alt ?? false }
         // over a program's windows a click on its own icon only puts them away
         const shown = windowsShownOf
         if (shown !== "") {
@@ -2524,6 +2599,17 @@ PanelWindow {
     function processesOf(entry) {
         return entry === null ? [] : life.find(entry.id, entry.startupClass ?? "", life.revision)
     }
+    function canQuit(place, tile) {
+        return place.window === null && !place.isTrash && (tile.running || tile.alive)
+    }
+    function hideOrShow(tile) {
+        const program = programOfTile(tile)
+        if (hiding.isHidden(program)) {
+            hiding.show(program)
+        } else if (hiding.offered) {
+            hideProgram(program)
+        }
+    }
     function quitProgram(tile) {
         const windows = tile.windows
         const running = tile.processes
@@ -2635,7 +2721,7 @@ PanelWindow {
 
     function showMenu(index, items) {
         menuItems = items
-        heldPointer = pointerInside ? pointerX : -1
+        heldPointer = keyboard.on ? keyboardAlongDock : pointerInside ? pointerX : -1
         menuIndex = index
     }
 
@@ -2680,6 +2766,7 @@ PanelWindow {
     function menuChosen(id) {
         const place = places[menuIndex]
         const tile = tiles.itemAt(menuIndex)
+        keyboard.leave()
         closeMenu()
 
         if (id >= menus.fileBaseId && folders.isClipboard(place.custom)) {
@@ -2902,7 +2989,7 @@ PanelWindow {
         folders.listedFolder = folder
         const view = folderView(folder)
         if (view === "grid" || view === "fan") {
-            heldPointer = pointerInside ? pointerX : -1
+            heldPointer = keyboard.on ? keyboardAlongDock : pointerInside ? pointerX : -1
             folderIndex = index
             return
         }
@@ -2990,6 +3077,7 @@ PanelWindow {
         tileMiddleY: lastMiddle.y
         dockThickness: dock.restingHeight
         wheelCloses: dock.scrollOpens
+        slowly: dock.shell?.slowly ?? false
 
         // Once its window is let go, the folder's entries are too, so that a
         // folder that changes often (Downloads) is not read again and laid
@@ -3001,6 +3089,7 @@ PanelWindow {
         }
 
         onFileChosen: path => {
+            keyboard.leave()
             dock.closeFolder()
             if (clipboard) {
                 dock.shell.clipboardHistory.choose(path)
@@ -3009,6 +3098,7 @@ PanelWindow {
             }
         }
         onFolderChosen: {
+            keyboard.leave()
             dock.closeFolder()
             folders.openWhole(folders.listedFolder)
         }

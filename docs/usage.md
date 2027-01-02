@@ -25,7 +25,8 @@ The keys aren't the same on every desktop, so the table below has one column for
 | search | Super+Space | Super+Space |
 | all programs | Super+A | F4, or the Launchpad key |
 | all windows | Super+W | F3, the Mission Control key, or Ctrl+Up |
-| all windows of the program in front | Super+Shift+W | Ctrl+Down, or Ctrl with F3 or the Mission Control key |
+| all windows of the program in front | Super+Shift+W | Ctrl+Down, or Ctrl+Mission Control key |
+| the keyboard to the dock and back | Ctrl+F3 | Ctrl+F3 |
 | show the desktop | Super+D | F11, or Super+Mission Control key |
 | program switcher | Super+Tab | Super+Tab |
 | next window | Alt+Tab | Super+` |
@@ -59,6 +60,23 @@ Choose Show All Windows from a program's menu in the dock, or use the key above.
 Click a window to go to it, or a document to open it. The arrow keys move between them, typing finds one by its title, Enter goes to it, and Space shows it at full size. Tab and Shift+Tab go on to the next program's windows. Escape or a click beside them closes it all.
 
 While you drag files over a program in the dock, the space bar shows its windows, and resting on one brings it up so you can drop the files there.
+
+## The dock from the keyboard
+
+Ctrl+F3 puts the keyboard into the dock, and Ctrl+F3 or Escape takes it out again. The marked icon is dark and shows its name.
+
+| Key | What it does |
+|---|---|
+| arrows, Tab | the next icon, and the one before |
+| Home, End | the first icon, the trash |
+| Page Up, Page Down, Ctrl+Tab | the next part of the dock |
+| letters | the icon whose name begins like that |
+| Enter, Space | opens it, with the same extra keys as a click |
+| the arrow away from the screen's edge | its menu |
+| Alt+arrow, Alt+Page Up, Alt+Page Down | moves the icon, or takes it to the end of its part |
+| Super+Q, Super+H | quits the program, hides or shows it |
+
+A click on a window, or anything else that takes the keyboard, leaves the dock too.
 
 ## Touchpad
 

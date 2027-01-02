@@ -214,8 +214,16 @@ ShellRoot {
 
     readonly property bool searchOpen: searchBox.open
 
+    // Shift held as one of the desktop's views comes or goes makes it take five seconds
+    DragWatch {
+        id: shiftWatch
+        following: userChoices.value("dock", "slow_motion") ?? false
+    }
+    readonly property bool slowly: shiftWatch.held.shift ?? false
+
     WindowOverview {
         id: windowOverview
+        slowly: shell.slowly
         onShowingChanged: {
             if (showing) {
                 programWindows.close()
@@ -238,6 +246,7 @@ ShellRoot {
             return { left: dock.side === "left" ? room : 0, right: dock.side === "right" ? room : 0, bottom: dock.side === "bottom" ? room : 0 }
         }
         menuShows: dock.menuShows
+        slowly: shell.slowly
         programsInOrder: () => dock.programsWithWindows()
         onDocumentChosen: (program, path) => dock.openDocument(program, path)
     }
@@ -391,6 +400,7 @@ ShellRoot {
     AppGrid {
         screen: Quickshell.screens.find(screen => screen.name === shell.gridScreen) ?? shell.mainScreen
         id: appGrid
+        slowly: shell.slowly
         settings: shell.settings
         choices: userChoices
         desktopFill: shell.desktopFill
@@ -495,6 +505,8 @@ ShellRoot {
             const front = ToplevelManager.activeToplevel
             windowOverview.open = false
             programWindows.show(programWindows.open || front === null ? null : dock.programFor(dock.programOfWindow(front)))
+        } else if (action === "focus_dock") {
+            dock.toggleKeyboard()
         } else if (action === "switch_program") {
             programSwitcher.step(1)
         } else if (action === "switch_program_back") {
@@ -523,7 +535,7 @@ ShellRoot {
             console.warn("shell: the config asks for an action the shell does not have:", action,
                          "- known: app_grid, volume_up, volume_down, volume_mute, brightness_up, brightness_down,",
                          "media_play_pause, media_next, media_previous, lock, notification_list, search,",
-                         "window_overview, program_windows, switch_program, switch_program_back, empty_trash, quit_app, force_quit,",
+                         "window_overview, program_windows, focus_dock, switch_program, switch_program_back, empty_trash, quit_app, force_quit,",
                          "clipboard_history, emoji, view_options, dock_position_left, dock_position_bottom,",
                          "dock_position_right, dock_hiding, dock_magnification")
         }

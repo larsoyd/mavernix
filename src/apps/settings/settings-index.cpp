@@ -53,6 +53,7 @@ const QList<Setting>& all_settings()
         {"dock", "dock_lock_size", "Size", "fixed divider separator resize", "Lock the Dock’s size"},
         {"dock", "dock_lock_contents", "Contents", "fixed keep remove rearrange", "Lock the Dock’s contents"},
         {"dock", "dock_lock_position", "Position", "fixed side", "Lock the Dock’s position"},
+        {"dock", "dock_slow_motion", "Hold Shift for slow motion", "animation speed minimize genie"},
         {"dock", "dock_window_reflections", "Reflect windows in the Dock's glass"},
         {"dock", "dock_reflection_strength", "Reflections:", "opacity strength", "Strength of the Dock’s reflections"},
         {"dock", "dock_blur", "Blur behind the Dock", "", "", "blur.dock"},

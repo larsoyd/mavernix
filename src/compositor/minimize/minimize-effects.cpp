@@ -5,6 +5,7 @@
 #include <wayfire/plugin.hpp>
 #include <wayfire/plugins/animate/animate.hpp>
 #include <wayfire/plugins/common/shared-core-data.hpp>
+#include <wayfire/seat.hpp>
 #include <wayfire/toplevel-view.hpp>
 
 #include "warp-transformer.hpp"
@@ -12,6 +13,7 @@
 namespace themed_minimize
 {
 const std::string TRANSFORMER_NAME = "themed-minimize-warp";
+const int SLOW_MOTION_MS = 5000;
 
 /** One run of an effect on one window, in the form the animate plugin wants. */
 class warp_animation_t : public wf::animate::animation_base_t
@@ -130,6 +132,18 @@ class plugin_t : public wf::plugin_interface_t
     wf::option_wrapper_t<wf::animation_description_t> genie_duration{"themed-minimize/genie_duration"};
     wf::option_wrapper_t<wf::animation_description_t> scale_duration{"themed-minimize/scale_duration"};
     wf::option_wrapper_t<wf::animation_description_t> suck_duration{"themed-minimize/suck_duration"};
+    wf::option_wrapper_t<bool> slow_with_shift{"themed-minimize/slow_with_shift"};
+
+    // asked for as an effect starts
+    wf::animation_description_t paced(wf::animation_description_t duration)
+    {
+        const bool shift = wf::get_core().seat->get_keyboard_modifiers() & WLR_MODIFIER_SHIFT;
+        if (slow_with_shift && shift)
+        {
+            duration.length_ms = SLOW_MOTION_MS;
+        }
+        return duration;
+    }
 
     wf::shared_data::ref_ptr_t<wf::animate::animate_effects_registry_t> effects;
 
@@ -138,15 +152,15 @@ class plugin_t : public wf::plugin_interface_t
     {
         effects->register_effect("genie", wf::animate::effect_description_t{
             .generator = [] { return std::make_unique<warp_animation_t>(effect_t::GENIE); },
-            .default_duration = [=] { return genie_duration.value(); },
+            .default_duration = [=] { return paced(genie_duration); },
         });
         effects->register_effect("scale", wf::animate::effect_description_t{
             .generator = [] { return std::make_unique<warp_animation_t>(effect_t::SCALE); },
-            .default_duration = [=] { return scale_duration.value(); },
+            .default_duration = [=] { return paced(scale_duration); },
         });
         effects->register_effect("suck", wf::animate::effect_description_t{
             .generator = [] { return std::make_unique<warp_animation_t>(effect_t::SUCK); },
-            .default_duration = [=] { return suck_duration.value(); },
+            .default_duration = [=] { return paced(suck_duration); },
         });
     }
 

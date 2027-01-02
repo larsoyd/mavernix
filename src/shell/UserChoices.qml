@@ -132,6 +132,7 @@ Item {
         part.dock_reflections = held.dock?.window_reflections
             ?? defaults.dock?.window_reflections ?? false
         part.minimize_effect = held.dock?.minimize_effect ?? defaults.dock?.minimize_effect ?? ""
+        part.slow_motion = held.dock?.slow_motion ?? defaults.dock?.slow_motion ?? false
         const text = JSON.stringify(part)
         if (givenToCompositor !== undefined && text !== givenToCompositor) {
             const before = JSON.parse(givenToCompositor)

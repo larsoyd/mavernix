@@ -156,6 +156,16 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native],
     },
+    'shortcut-pause': {
+        'sources': [
+            test_sources / 'shell/native/shortcut-pause.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/shortcut-pause.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'window-pictures': {
         'sources': [
             test_sources / 'shell/native/window-pictures.cpp',
@@ -745,6 +755,14 @@ dock_menus_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('dock-menus', dock_menus_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+dock_keys_test = executable(
+    'test-dock-keys',
+    ['test-dock-keys.cpp', qt.compile_moc(sources: 'test-dock-keys.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('dock-keys', dock_keys_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 program_windows_test = executable(
     'test-program-windows',

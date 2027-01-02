@@ -58,6 +58,7 @@ Scope {
     // making a surface or letting one go holds back every frame, so all stands still until
     // each page has drawn and the menu they were asked for in is gone
     property bool menuShows: false
+    property bool slowly: false
     property bool settling: false
     property int pagesDrawn: 0
     function pageDrawn() {
@@ -81,7 +82,7 @@ Scope {
     }
     component Motion: NumberAnimation {
         target: view
-        duration: view.motion.duration_ms ?? 250
+        duration: view.slowly ? 5000 : view.motion.duration_ms ?? 250
         easing.type: ThemeValues.easing(view.motion.curve ?? "ease-in-out")
     }
     Motion {

@@ -264,12 +264,17 @@ dim_hidden = false         # the icon of a hidden program is half see-through
 attention_bounce = true    # the icon of a program that wants attention bounces
 scroll_opens = false       # the wheel over an icon opens it
 spring_every_icon = false  # files resting on any icon open it, not only on folders
+slow_motion = false        # Shift held slows the desktop's motions down to five seconds
 lock_size = false          # the divider doesn't resize the dock
 lock_contents = false      # nothing is added, moved or taken out
 lock_position = false      # the dock stays on its side
 ```
 
 Keys held while you click change what a click does. Super shows the program's launcher in the file manager, Alt hides the program you leave, and both together hide every other program. Alt on the program in front hides it. A hidden program's windows are gone from the screen and have no tiles, and a click on its icon brings them all back. Super on a folder shows it in the file manager, and Super with Alt opens it there. While a program's menu is open, Alt turns Hide into Hide Others and Quit into Force Quit.
+
+Dragging the divider resizes the dock. With Alt the icons grow in steps of 16, and with Shift the drag carries the dock to the left, right or bottom edge. Ctrl and Shift held over the dock turn magnification the other way for as long as you hold them.
+
+With `slow_motion`, holding Shift slows down minimizing, folders in the dock, the app grid, the window overview and the windows of one program. Their shortcuts then work with Shift held too, unless that is another shortcut already, so a game loses Shift with F3 and F4 to the desktop.
 
 With several desktops, a click on the program in front goes to the next desktop where it has a window, unless `click_minimizes` is on, which minimizes first. Assign To in a program's menu opens its windows on one desktop or on all. That's kept as `[desktops] assigned`, by app id: `{ firefox = 2, foot = "all" }`.
 
@@ -371,7 +376,7 @@ entries = [
 ]
 ```
 
-An entry either runs a `command` or one of the shell's `action`s. In a command, a leading `~` means your home folder, and adding a `confirm` table makes it ask first, like the logo menu does. The actions are `app_grid`, `window_overview`, `search`, `notification_list`, `lock`, `force_quit`, `empty_trash` and `view_options`, which shows or hides the desktop's View Options panel. For the dock there are `dock_position_left`, `dock_position_bottom`, `dock_position_right`, `dock_hiding` and `dock_magnification`, which turn the last two on and off.
+An entry either runs a `command` or one of the shell's `action`s. In a command, a leading `~` means your home folder, and adding a `confirm` table makes it ask first, like the logo menu does. The actions are `app_grid`, `window_overview`, `program_windows`, `focus_dock`, `search`, `notification_list`, `lock`, `force_quit`, `empty_trash` and `view_options`, which shows or hides the desktop's View Options panel. For the dock there are `dock_position_left`, `dock_position_bottom`, `dock_position_right`, `dock_hiding` and `dock_magnification`, which turn the last two on and off.
 
 In `[panel] logo_menu` an entry with its own `entries` list opens a submenu. An entry with `ticked = "dock_position_left"` (or another of the dock actions' names) shows a tick while that holds, and one with `state = "dock_hiding"` shows `label_on` instead of `label` while it holds, as Mavericks' Turn Hiding On and Off do. An entry with `special = "recent_items"` opens the recently used programs and documents.
 

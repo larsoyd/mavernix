@@ -256,6 +256,7 @@ class TestDockPane : public QObject
         row("Contents", "lock_contents", false);
         row("Position", "lock_position", false);
         row("Reflect windows in the Dock's glass", "window_reflections", false);
+        row("Hold Shift for slow motion", "slow_motion", false);
     }
 
     void aBoxStartsAsTheDockBehavesAndWritesItsKey()

@@ -353,6 +353,7 @@ programs = ["org.kde.elisa.desktop", "org.videolan.VLC.desktop", "vlc.desktop", 
 app_grid = "<super> KEY_A"
 window_overview = "<super> KEY_W"
 program_windows = "<shift> <super> KEY_W"
+focus_dock = "<ctrl> KEY_F3"
 show_desktop = "<super> KEY_D"
 close_window = "<alt> KEY_F4"
 # Closes every window of the front program; unbound by default:

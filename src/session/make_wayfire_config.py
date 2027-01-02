@@ -203,13 +203,17 @@ OUR_WINDOW_KINDS = ("pop",)
 WAYFIRE_RESIZE_KINDS = {"blend": "crossfade", "none": "none"}
 
 
-def animation_sections(theme, minimize_effect=None):
+def animation_sections(theme, minimize_effect=None, dock=None):
     """Sections for window animations, and the plugins they need.
 
     Returns (sections, plugins). An animation the theme does not mention is
     switched off: a theme never gets an effect it did not ask for. The user's
-    minimize_effect ([dock] minimize_effect) goes before the theme's.
+    minimize_effect ([dock] minimize_effect) goes before the theme's, and
+    [dock] slow_motion lets Shift slow it down.
     """
+    slow_motion = (dock or {}).get("slow_motion", False)
+    if not isinstance(slow_motion, bool):
+        fail(f"dock.slow_motion must be true or false, got {slow_motion!r}")
     animations = theme.get("animation", {})
     # Windows only. Wayfire's default also takes X11 menus ("x-or"), which
     # then pop in and out like windows while Wayland menus simply appear.
@@ -235,7 +239,7 @@ def animation_sections(theme, minimize_effect=None):
         sections.append([
             "[themed-minimize]",
             f"{kind}_duration = {duration}ms linear",
-        ])
+        ] + (["slow_with_shift = true"] if slow_motion else []))
     elif kind != "none":
         fail(f'animation.minimize.kind is "{kind}"; it must be one of '
              f'{", ".join(OUR_MINIMIZE_KINDS)} or "none"')
@@ -314,7 +318,8 @@ def resize_animation_section(animations):
 SHELL_ACTIONS = ["app_grid", "volume_up", "volume_down", "volume_mute", "brightness_up", "brightness_down",
                  "media_play_pause", "media_next", "media_previous", "lock", "log_out", "power_reboot",
                  "power_shutdown", "notification_list", "search", "switch_program", "switch_program_back",
-                 "quit_app", "force_quit", "clipboard_history", "emoji", "program_windows"]
+                 "quit_app", "force_quit", "clipboard_history", "emoji", "program_windows",
+                 "focus_dock"]
 # Repeated while the key is held.
 REPEATING_ACTIONS = ["volume_up", "volume_down", "brightness_up", "brightness_down"]
 
@@ -1190,6 +1195,25 @@ def with_quit_closing_app(config):
     return {**config, "shortcuts": shortcuts}
 
 
+SLOWED_ACTIONS = ["window_overview", "program_windows", "app_grid", "minimize_window"]
+
+
+def with_slow_keys(config):
+    """With [dock] slow_motion the keys of what Shift slows down work with Shift held
+    too, except where that is another shortcut already."""
+    if not config.get("dock", {}).get("slow_motion", False):
+        return config
+    shortcuts = dict(config.get("shortcuts", {}))
+    commands = [entry.get("key") for entry in config.get("commands", {}).values() if entry is not None]
+    taken = [set(key.split()) for text in [*shortcuts.values(), *commands] for key in (text or "").split("|")]
+    for action in SLOWED_ACTIONS:
+        keys = [key.strip() for key in (shortcuts.get(action) or "").split("|") if key.strip()]
+        slow = [f"<shift> {key}" for key in keys if set(key.split()) | {"<shift>"} not in taken]
+        if slow:
+            shortcuts[action] = " | ".join(keys + slow)
+    return {**config, "shortcuts": shortcuts}
+
+
 def shell_command(action):
     """The command that asks the running shell to do something."""
     return f"qs -p {SHELL_DIR} ipc call shell run {action}"
@@ -1558,6 +1582,7 @@ def main():
     arguments = parser.parse_args()
 
     config = with_quit_closing_app(with_user_choices(load_desktop_config(arguments.config), arguments.config))
+    config = with_slow_keys(config)
     if "theme" not in config:
         fail(f"{arguments.config} does not name a theme")
     theme_dir = find_theme(config["theme"])
@@ -1570,7 +1595,8 @@ def main():
         sections.append(blur)
     plugins += blur_plugins
 
-    animations, animation_plugins = animation_sections(theme, config.get("dock", {}).get("minimize_effect"))
+    dock = config.get("dock", {})
+    animations, animation_plugins = animation_sections(theme, dock.get("minimize_effect"), dock)
     quick_open_close_ms = config.get("window", {}).get("quick_open_close_ms")
     if quick_open_close_ms is not None:
         shorten_open_and_close(animations, quick_open_close_ms)

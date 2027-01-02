@@ -237,6 +237,9 @@ QWidget* DockPane::lookTab()
 
     auto* tab = new QWidget;
     PaneForm* form = tab_form(tab);
+    form->addRow(word("dock_motion", "Motion:"),
+        in_a_row({box(word("dock_slow_motion", "Hold Shift for slow motion"), "slow_motion")}));
+    form->addDivider();
     form->addRow(word("dock_glass", "Glass:"), in_a_row({reflections}));
     form->addRow(word("dock_reflection_strength", "Reflections:"), reflection_row);
     form->addCheck(dock_blur);
