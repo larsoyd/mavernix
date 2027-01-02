@@ -3717,6 +3717,18 @@ wait $shell || true
         self.assertEqual(order, ["themes", "configure", "services", "restart", "failed"])
         self.assertFalse(hup.exists())
 
+    def test_a_reload_brings_an_imported_looks_words_up_to_date_too(self):
+        scripts = self.home / "session"
+        scripts.mkdir(parents=True)
+        for name, status in (("refresh_desktops", 1), ("refresh_themes", 0)):
+            (scripts / f"{name}.py").write_text(
+                f"open({str(self.home / 'ran')!r}, 'a').write('{name}\\n')\nraise SystemExit({status})\n")
+        # one that fails keeps the other from nothing, as at a login
+        ran = self.session_functions("refresh_themes", setup=f"session_dir={shlex.quote(str(scripts))}\nset -e\nrefresh_themes")
+        self.assertEqual((self.home / "ran").read_text().split(), ["refresh_desktops", "refresh_themes"])
+        self.assertIn("desktops were not brought up to date", ran.stderr)
+        self.assertNotIn("themes were not", ran.stderr)
+
     def test_the_reload_command_reaches_configure_desktop(self):
         command = (SESSION_SOURCE_DIR / "bin" / "mavernix-reload").read_text()
         self.assertIn('configure-desktop" reload', command)

@@ -643,6 +643,7 @@ restart_shell() {
 
 # an installed update or a new desktop shows at once, with no new login
 refresh_themes() {
+    python3 "$session_dir/refresh_desktops.py" || echo "configure-desktop: desktops were not brought up to date" >&2
     python3 "$session_dir/refresh_themes.py" || echo "configure-desktop: themes were not brought up to date" >&2
 }
 
