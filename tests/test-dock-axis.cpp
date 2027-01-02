@@ -55,6 +55,10 @@ class TestDockAxis : public QObject
                           "    return DockLayout.shelfEdges(looks, tile, start, end, DockLayout.pushNow(looks, tile, start, end, 0, 0))\n"
                           "  }\n"
                           "  function pulse(ms) { return DockLayout.pulse(ms) }\n"
+                          "  function menuLooks(menu, own) { return DockLayout.menuLooks(menu, own) }\n"
+                          "  function automaticView(entries, height, sideways) {\n"
+                          "    return DockLayout.automaticView(entries, height, sideways)\n"
+                          "  }\n"
                           "  function row(looks, tile, screen, pinning) {\n"
                           "    return DockLayout.row(looks, [1, 1, 0.5, 1], tile, screen, pinning)\n"
                           "  }\n"
@@ -221,6 +225,60 @@ class TestDockAxis : public QObject
         QCOMPARE(light(1000), 1.0);
         QVERIFY(qAbs(light(250) - 0.625) < 1e-9);
         QVERIFY(qAbs(light(1750) - 0.625) < 1e-9);
+    }
+
+    // Automatic is a fan while it fits the screen's height, else a grid, as on a side dock
+    void anAutomaticFolderIsAFanWhileItFits_data()
+    {
+        QTest::addColumn<int>("entries");
+        QTest::addColumn<int>("height");
+        QTest::addColumn<bool>("sideways");
+        QTest::addColumn<QString>("view");
+        QTest::newRow("a few") << 5 << 1080 << false << "fan";
+        QTest::newRow("nothing") << 0 << 1080 << false << "fan";
+        QTest::newRow("as many as fit a small screen") << 11 << 720 << false << "fan";
+        QTest::newRow("one more") << 12 << 720 << false << "grid";
+        QTest::newRow("as many as a fan shows") << 15 << 1440 << false << "fan";
+        QTest::newRow("more than that on a tall screen") << 16 << 1440 << false << "grid";
+        QTest::newRow("beside") << 5 << 1080 << true << "grid";
+    }
+
+    void anAutomaticFolderIsAFanWhileItFits()
+    {
+        QFETCH(int, entries);
+        QFETCH(int, height);
+        QFETCH(bool, sideways);
+        QFETCH(QString, view);
+        QVariant result;
+        QMetaObject::invokeMethod(probe.get(), "automaticView", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, entries),
+            Q_ARG(QVariant, height), Q_ARG(QVariant, sideways));
+        QCOMPARE(result.toString(), view);
+    }
+
+    // ticks and arrows drawn for a light menu would be lost on the dock's dark one
+    void theDocksMenuDrawsItsMarksInItsOwnText()
+    {
+        const auto looks = [&](const QVariantMap& own) {
+            QVariant result;
+            const QVariantMap arrow{{QStringLiteral("width"), 7}, {QStringLiteral("color"), QStringLiteral("#404040")}};
+            QMetaObject::invokeMethod(probe.get(), "menuLooks", Q_RETURN_ARG(QVariant, result),
+                Q_ARG(QVariant, (QVariantMap{{QStringLiteral("text_color"), QStringLiteral("#000000")},
+                                     {QStringLiteral("check_mark_shape"), arrow}, {QStringLiteral("submenu_arrow_shape"), arrow}})),
+                Q_ARG(QVariant, own));
+            return result.toMap();
+        };
+        const auto colour = [](const QVariantMap& menu, const char* shape) {
+            return menu.value(QString::fromLatin1(shape)).toMap().value(QStringLiteral("color")).toString();
+        };
+        const QVariantMap dark = looks({{QStringLiteral("text_color"), QStringLiteral("#ffffff")}});
+        QCOMPARE(colour(dark, "check_mark_shape"), QStringLiteral("#ffffff"));
+        QCOMPARE(colour(dark, "submenu_arrow_shape"), QStringLiteral("#ffffff"));
+        QCOMPARE(dark.value(QStringLiteral("check_mark_shape")).toMap().value(QStringLiteral("width")).toInt(), 7);
+        // a dock menu without a text colour is as light as the others, and a shape of its own is kept
+        QCOMPARE(colour(looks({}), "check_mark_shape"), QStringLiteral("#404040"));
+        const QVariantMap tick{{QStringLiteral("color"), QStringLiteral("#00ff00")}};
+        const QVariantMap given = looks({{QStringLiteral("text_color"), QStringLiteral("#ffffff")}, {QStringLiteral("check_mark_shape"), tick}});
+        QCOMPARE(colour(given, "check_mark_shape"), QStringLiteral("#00ff00"));
     }
 
     void anUnknownSideIsTheBottom()

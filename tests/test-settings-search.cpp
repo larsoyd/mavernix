@@ -22,7 +22,7 @@ static const QStringList not_settings = {QStringLiteral("Status:"), QStringLiter
     QStringLiteral("Router:"), QStringLiteral("Login screen:"), QStringLiteral("from"), QStringLiteral("until"),
     QStringLiteral("These programs open by themselves when you log in. Untick one to keep it from opening."),
     QStringLiteral("Name:"), QStringLiteral("Glass:"), QStringLiteral("Lock:"), QStringLiteral("While dragging files:"),
-    QStringLiteral("Clicking:"), QStringLiteral("On the left or right:"), QStringLiteral("Time options:"),
+    QStringLiteral("Clicking:"), QStringLiteral("Hidden programs:"), QStringLiteral("On the left or right:"), QStringLiteral("Time options:"),
     QStringLiteral("Date options:"), QStringLiteral("Drawn in the desktop's look"), QStringLiteral("tray")};
 
 class TestSettingsSearch : public QObject

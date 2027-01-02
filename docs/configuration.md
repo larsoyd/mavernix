@@ -239,7 +239,7 @@ groups = [
 ```
 
 - `shell` runs one of the shell's actions (see [the desktop's menus](#the-desktops-menus)), `command` runs a command.
-- `folder` shows what's in a folder, as a `"fan"`, a `"grid"` or a `"list"`, sorted by `"name"`, `"added"`, `"modified"`, `"created"` or `"kind"`.
+- `folder` shows what's in a folder, as a `"fan"`, a `"grid"`, a `"list"` or `"automatic"` (a fan while the folder is small, else a grid), sorted by `"name"`, `"added"`, `"modified"`, `"created"` or `"kind"`.
 - `programs = true` is a folder of every installed program, shown like any folder, as a `"fan"`, a `"grid"` or a `"list"`. Its `order` is the same as a folder's: by `"added"` the newest programs come first, and by `"kind"` they're grouped by their main category. Its `subfolders`, each `{ name, icon, categories }`, gather the programs of those categories into a folder inside it, such as Sea Lion's Utilities for the `System` category; in a grid it opens in place with a back button, in a list as a submenu. A grid with more programs than fit on the screen scrolls. Its last entry opens the app grid. Both desktops have one. If you removed it, drag a folder of launchers, such as `/usr/share/applications`, onto the dock to get it back.
 
 Once you've changed the dock by hand, your own groups in `NAME.json` replace the config's, so a new place in the config only shows up after you delete that file.
@@ -259,10 +259,14 @@ indicators = true          # lights under open programs
 autohide_delay_ms = 150    # how long a hidden dock waits before it comes up
 autohide_time = 1.0        # how many times the theme's time its slide takes, 0 for none
 menu_hold_ms = 500         # how long a press takes to open an icon's menu
+single_program = false     # a click on a program hides all others
+dim_hidden = false         # the icon of a hidden program is half see-through
 lock_size = false          # the divider doesn't resize the dock
 lock_contents = false      # nothing is added, moved or taken out
 lock_position = false      # the dock stays on its side
 ```
+
+Keys held while you click change what a click does. Super shows the program's launcher in the file manager, Alt hides the program you leave, and both together hide every other program. Alt on the program in front hides it. A hidden program's windows are gone from the screen and have no tiles, and a click on its icon brings them all back. Super on a folder shows it in the file manager, and Super with Alt opens it there. While a program's menu is open, Alt turns Hide into Hide Others and Quit into Force Quit.
 
 Files dragged onto the dock open in the program you drop them on, if its launcher says it opens that kind of file. Holding Super makes any program take them that opens files at all. Dropped on a folder they move into it, or are copied if it's on another disk: Alt copies them, Super moves them, and both together make a link. `[dock] drop_into_command` does that. Between two icons the dock makes room and keeps them, up to ten at a time. A link from a browser is kept the same way, and a program's launcher becomes that program's icon.
 

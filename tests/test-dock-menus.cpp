@@ -20,6 +20,22 @@ class TestDockMenus : public QObject
         return called ? result.toList() : QVariantList{};
     }
 
+    // facts is a JavaScript object of what the dock knows of the program
+    QVariantList programMenuWith(const QString& facts, bool running)
+    {
+        QVariant result;
+        const bool called = QMetaObject::invokeMethod(probe.get(), "menuWith", Q_RETURN_ARG(QVariant, result),
+            Q_ARG(QVariant, facts), Q_ARG(QVariant, running));
+        return called ? result.toList() : QVariantList{};
+    }
+
+    QVariantList windowMenu()
+    {
+        QVariant result;
+        const bool called = QMetaObject::invokeMethod(probe.get(), "windowMenu", Q_RETURN_ARG(QVariant, result));
+        return called ? result.toList() : QVariantList{};
+    }
+
     static QStringList labels(const QVariantList& items)
     {
         QStringList result;
@@ -61,7 +77,7 @@ class TestDockMenus : public QObject
                           "      function isProgramFolder(place) { return false }\n"
                           "      function viewOf(place) { return \"grid\" }\n"
                           "      function displayOf(place) { return \"stack\" }\n"
-                          "      readonly property var views: [\"fan\", \"grid\", \"list\"]\n"
+                          "      readonly property var views: [\"fan\", \"grid\", \"list\", \"automatic\"]\n"
                           "      readonly property var orders: [\"name\"]\n"
                           "      readonly property var displays: [\"stack\", \"folder\"]\n"
                           "      readonly property var clipboard: ({ total: 2, pinnedCount: 0 })\n"
@@ -95,6 +111,20 @@ class TestDockMenus : public QObject
                           "    menus.sizeLocked = menus.contentsLocked = menus.positionLocked = false\n"
                           "    return all.map(items => items.filter(item => !item.enabled && item.id >= 0 || item.children.length > 0 && !item.enabled)\n"
                           "                                 .map(item => item.label).join(\", \"))\n"
+                          "  }\n"
+                          "  function menuWith(facts, running) {\n"
+                          "    const place = { isSeparator: false, isTrash: false, window: null,\n"
+                          "                    custom: undefined, listedAs: \"foot\", kept: true }\n"
+                          "    return menus.forPlace(place, { windows: [], running: running, entry: null },\n"
+                          "                          Function('return (' + facts + ')')())\n"
+                          "  }\n"
+                          "  function folderMenu(programs) {\n"
+                          "    return menus.forFolder(programs ? { name: 'Home', programs: true } : { name: 'Home', folder: '~' })\n"
+                          "  }\n"
+                          "  function windowMenu() {\n"
+                          "    const one = { title: 'One', activated: false }, two = { title: 'Two', activated: false }\n"
+                          "    const place = { isSeparator: false, isTrash: false, window: two, custom: undefined, listedAs: undefined, kept: false }\n"
+                          "    return menus.forPlace(place, { windows: [one, two], running: true, entry: { actions: [{ name: 'New Window' }] } }, {})\n"
                           "  }\n"
                           "  function programMenu() {\n"
                           "    const place = { isSeparator: false, isTrash: false, window: null,\n"
@@ -161,6 +191,112 @@ class TestDockMenus : public QObject
         const QString remove = QStringLiteral("Remove from dock");
         QCOMPARE(greyed({QStringLiteral("contents")}),
             QStringList({QStringLiteral("Music"), QStringLiteral("Keep in dock"), remove, remove, remove}));
+    }
+
+    // what the dock knows of a program decides its rows, and a row that could do nothing is left out
+    void aProgramsMenuHoldsWhatCanBeDone_data()
+    {
+        QTest::addColumn<QString>("facts");
+        QTest::addColumn<bool>("running");
+        QTest::addColumn<QStringList>("rows");
+        const QString keep = QStringLiteral("Keep in dock"), quit = QStringLiteral("Quit"), line = QStringLiteral("-");
+        QTest::newRow("nothing known") << "{}" << true << QStringList{keep, line, quit};
+        QTest::newRow("idle") << "{}" << false << QStringList{QStringLiteral("Remove from dock"), line, QStringLiteral("Open")};
+        QTest::newRow("everything")
+            << "{ hides: true, others: true, launcher: '/x.desktop', atLogin: false, recents: [{name: 'a.txt', path: '/a.txt'}] }"
+            << true
+            << QStringList{QStringLiteral("Open Recent"), line, keep, QStringLiteral("Open at Login"),
+                   QStringLiteral("Show in Finder"), line, QStringLiteral("Hide"), quit};
+        QTest::newRow("hidden") << "{ hides: true, hidden: true }" << true
+                                << QStringList{keep, line, QStringLiteral("Show"), quit};
+        QTest::newRow("an idle one is not hidden, but found and started")
+            << "{ hides: true, launcher: '/x.desktop', atLogin: true, recents: [{name: 'a.txt', path: '/a.txt'}] }" << false
+            << QStringList{QStringLiteral("Open Recent"), line, QStringLiteral("Remove from dock"),
+                   QStringLiteral("Open at Login"), QStringLiteral("Show in Finder"), line, QStringLiteral("Open")};
+    }
+
+    void aProgramsMenuHoldsWhatCanBeDone()
+    {
+        QFETCH(QString, facts);
+        QFETCH(bool, running);
+        QFETCH(QStringList, rows);
+        QCOMPARE(labels(programMenuWith(facts, running)), rows);
+    }
+
+    void optionTurnsHideAndQuitAround()
+    {
+        const auto other = [](const QVariantList& menu, const char* label) {
+            return labelled(menu, QString::fromLatin1(label)).value(QStringLiteral("alternate")).toMap();
+        };
+        QVariantList menu = programMenuWith(QStringLiteral("{ hides: true, others: true, stops: true }"), true);
+        QCOMPARE(other(menu, "Hide").value(QStringLiteral("label")).toString(), QStringLiteral("Hide Others"));
+        QCOMPARE(other(menu, "Hide").value(QStringLiteral("id")).toInt(), id("hideOthersId"));
+        QCOMPARE(other(menu, "Quit").value(QStringLiteral("label")).toString(), QStringLiteral("Force Quit"));
+        QCOMPARE(other(menu, "Quit").value(QStringLiteral("id")).toInt(), id("forceQuitId"));
+        // with no other program to hide and none to force, the rows stay as they are
+        menu = programMenuWith(QStringLiteral("{ hides: true }"), true);
+        QVERIFY(other(menu, "Hide").isEmpty());
+        QVERIFY(other(menu, "Quit").isEmpty());
+    }
+
+    void recentDocumentsAreOneRowWithTheirNames()
+    {
+        const QVariantList menu = programMenuWith(
+            QStringLiteral("{ recents: [{name: 'a.txt', path: '/a.txt', icon: 'file:///t.png'}, {name: 'b.txt', path: '/b.txt'}] }"), true);
+        const QVariantMap row = labelled(menu, QStringLiteral("Open Recent"));
+        const QVariantList documents = row.value(QStringLiteral("children")).toList();
+        QCOMPARE(labels(documents), QStringList({QStringLiteral("a.txt"), QStringLiteral("b.txt")}));
+        QCOMPARE(documents[1].toMap().value(QStringLiteral("id")).toInt(), id("recentBaseId") + 1);
+        QCOMPARE(documents[0].toMap().value(QStringLiteral("icon")).toString(), QStringLiteral("file:///t.png"));
+    }
+
+    void openAtLoginIsTickedWhenItIsSo()
+    {
+        for (const bool on : {false, true}) {
+            const QVariantMap row = labelled(programMenuWith(QStringLiteral("{ atLogin: %1 }")
+                .arg(on ? QStringLiteral("true") : QStringLiteral("false")), true), QStringLiteral("Open at Login"));
+            QCOMPARE(row.value(QStringLiteral("checkable")).toBool(), true);
+            QCOMPARE(row.value(QStringLiteral("checked")).toBool(), on);
+        }
+    }
+
+    void theDocksMenuPicksTheMinimizeEffect()
+    {
+        const auto effects = [&] {
+            return labelled(dockMenu(QStringLiteral("bottom"), false), QStringLiteral("Minimize Using"));
+        };
+        QObject* menus = probe->property("menus").value<QObject*>();
+        QVERIFY(effects().isEmpty());
+        menus->setProperty("minimizeEffect", QStringLiteral("scale"));
+        const QVariantList rows = effects().value(QStringLiteral("children")).toList();
+        menus->setProperty("minimizeEffect", QString());
+        QCOMPARE(labels(rows), QStringList({QStringLiteral("Genie Effect"), QStringLiteral("Scale Effect"), QStringLiteral("Suck Effect")}));
+        for (int number = 0; number < 3; number++) {
+            QCOMPARE(rows[number].toMap().value(QStringLiteral("id")).toInt(), id("minimizeBaseId") + number);
+            QCOMPARE(rows[number].toMap().value(QStringLiteral("checked")).toBool(), number == 1);
+        }
+    }
+
+    void aFolderIsFoundAndItsViewCanFollowItsSize()
+    {
+        QVariant result;
+        QMetaObject::invokeMethod(probe.get(), "folderMenu", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, false));
+        const QStringList rows = labels(result.toList());
+        QCOMPARE(rows.mid(rows.indexOf(QStringLiteral("Show contents as"))),
+            QStringList({QStringLiteral("Show contents as"), QStringLiteral("Fan"), QStringLiteral("Grid"), QStringLiteral("List"),
+                QStringLiteral("Automatic"), QStringLiteral("-"), QStringLiteral("Remove from dock"), QStringLiteral("Show in Finder"),
+                QStringLiteral("-"), QStringLiteral("Open “Home”")}));
+        // the folder of all programs is no folder on the disk
+        QMetaObject::invokeMethod(probe.get(), "folderMenu", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, true));
+        QVERIFY(!labels(result.toList()).contains(QStringLiteral("Show in Finder")));
+    }
+
+    // a minimized window's tile has its program's windows and entries above its own row
+    void aWindowsTileHasItsProgramsRows()
+    {
+        const QVariantList menu = windowMenu();
+        QCOMPARE(labels(menu), QStringList({QStringLiteral("One"), QStringLiteral("Two"), QStringLiteral("-"),
+                                   QStringLiteral("New Window"), QStringLiteral("-"), QStringLiteral("Open “Two”")}));
     }
 
     // the tile keeps a program's menu and adds the switch that the Dock pane has too

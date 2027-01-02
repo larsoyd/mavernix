@@ -51,6 +51,8 @@ PanelWindow {
     // and whether a menu that scrolls opens at its end.
     property real mostMenuHeight: 0
     property bool startsAtEnd: false
+    // rows with an alternate show that instead
+    property bool optionHeld: false
 
     // once the mark rests on an item, its id, and what shows beside the box for it
     property Component beside: null
@@ -263,6 +265,7 @@ PanelWindow {
                 : overlay.pointerScreenX >= 0 ? overlay.pointerScreenX - x : -1
             pointerEdge: overlay.pointerEdge
             items: overlay.shownItems
+            alternates: overlay.optionHeld
             x: Math.max(0, Math.min(overlay.menuX, overlay.width - width))
             y: overlay.menuY
             still: !overlay.open

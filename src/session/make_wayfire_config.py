@@ -55,6 +55,7 @@ BASE_PLUGINS = [
     "across-screens",
     "shortcut-capture",
     "held-modifiers",
+    "hidden-programs",
     "screen-edges",
     "screen-modes",
     "entry-cursor",

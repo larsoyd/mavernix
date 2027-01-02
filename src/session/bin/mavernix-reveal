@@ -2,6 +2,7 @@
 """Shows files in the file manager, through its FileManager1 service.
 
     mavernix-reveal info FILE...        the file manager's info window for the files
+    mavernix-reveal show FILE...        the files themselves, each picked in its folder
     mavernix-reveal original LAUNCHER   the program a launcher starts, picked in its folder
 
 A Steam or Lutris game shows its own program or folder. A launcher whose
@@ -204,11 +205,13 @@ def ask(method, paths):
 def main(arguments):
     if len(arguments) >= 2 and arguments[0] == "info":
         ask("ShowItemProperties", arguments[1:])
+    elif len(arguments) >= 2 and arguments[0] == "show":
+        ask("ShowItems", arguments[1:])
     elif len(arguments) == 2 and arguments[0] == "original":
         method, path = original(arguments[1])
         ask(method, [path])
     else:
-        sys.exit("usage: mavernix-reveal info FILE... | original LAUNCHER")
+        sys.exit("usage: mavernix-reveal info FILE... | show FILE... | original LAUNCHER")
 
 
 if __name__ == "__main__":

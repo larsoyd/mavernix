@@ -57,24 +57,44 @@ void RecentItems::watchTargets()
     }
 }
 
+// the program of a recorded command such as 'geany %u', past env and its settings
+static QString program_of(QString command)
+{
+    command.remove(QLatin1Char('\'')).remove(QLatin1Char('"'));
+    for (const QString& word : command.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+    {
+        if (word != QLatin1String("env") && !word.contains(QLatin1Char('=')))
+        {
+            return QFileInfo(word).fileName();
+        }
+    }
+    return {};
+}
+
 void RecentItems::reload()
 {
-    struct Bookmark
-    {
-        QString path;
-        QString name;
-        QDateTime when;
-    };
-
     QFile file(xbelPath);
     QList<Bookmark> items;
     if (!xbelPath.isEmpty() && file.open(QIODevice::ReadOnly))
     {
         QXmlStreamReader xml(&file);
+        // whether the programs that follow belong to the last one taken
+        bool taken = false;
         while (!xml.atEnd())
         {
-            if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == QLatin1String("bookmark"))
+            if (xml.readNext() != QXmlStreamReader::StartElement)
             {
+                continue;
+            }
+            if (taken && xml.name() == QLatin1String("application"))
+            {
+                const QXmlStreamAttributes attrs = xml.attributes();
+                items.last().programs << attrs.value(QLatin1String("name")).toString().toLower()
+                                      << program_of(attrs.value(QLatin1String("exec")).toString()).toLower();
+            }
+            if (xml.name() == QLatin1String("bookmark"))
+            {
+                taken = false;
                 const QXmlStreamAttributes attrs = xml.attributes();
                 const QUrl url(attrs.value(QLatin1String("href")).toString());
                 if (!url.isLocalFile())
@@ -86,6 +106,7 @@ void RecentItems::reload()
                 {
                     continue;
                 }
+                taken = true;
                 QString stamp = attrs.value(QLatin1String("modified")).toString();
                 if (stamp.isEmpty())
                 {
@@ -97,23 +118,52 @@ void RecentItems::reload()
                 }
                 const QDateTime parsed = QDateTime::fromString(stamp, Qt::ISODateWithMs);
                 items.append({local, QFileInfo(local).fileName(),
-                    parsed.isValid() ? parsed : QDateTime::fromMSecsSinceEpoch(0)});
+                    parsed.isValid() ? parsed : QDateTime::fromMSecsSinceEpoch(0), {}});
             }
         }
     }
 
     std::sort(items.begin(), items.end(), [](const Bookmark& a, const Bookmark& b) { return a.when > b.when; });
 
-    static const QMimeDatabase mimeDb;
-    QVariantList result;
+    bookmarks.clear();
     QSet<QString> seen;
     for (const Bookmark& item : items)
     {
-        if (seen.contains(item.path))
+        if (!seen.contains(item.path))
         {
-            continue;
+            seen.insert(item.path);
+            bookmarks.append(item);
         }
-        seen.insert(item.path);
+    }
+
+    const QVariantList newest = listed(bookmarks);
+    if (newest != recentDocs)
+    {
+        recentDocs = newest;
+        emit documentsChanged();
+    }
+}
+
+QVariantList RecentItems::documentsOf(const QStringList& names) const
+{
+    QList<Bookmark> opened;
+    for (const Bookmark& item : bookmarks)
+    {
+        if (std::any_of(names.cbegin(), names.cend(),
+                [&item](const QString& name) { return !name.isEmpty() && item.programs.contains(name.toLower()); }))
+        {
+            opened.append(item);
+        }
+    }
+    return listed(opened);
+}
+
+QVariantList RecentItems::listed(const QList<Bookmark>& bookmarks)
+{
+    static const QMimeDatabase mimeDb;
+    QVariantList result;
+    for (const Bookmark& item : bookmarks)
+    {
         const QFileInfo info(item.path);
         const bool isFolder = info.isDir();
         const QMimeType kind = mimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
@@ -129,12 +179,7 @@ void RecentItems::reload()
             break;
         }
     }
-
-    if (result != recentDocs)
-    {
-        recentDocs = result;
-        emit documentsChanged();
-    }
+    return result;
 }
 
 void RecentItems::clearDocuments()
@@ -155,6 +200,7 @@ void RecentItems::clearDocuments()
                   "      xmlns:mime=\"http://www.freedesktop.org/standards/shared-mime-info\"/>\n");
         out.commit();
     }
+    bookmarks.clear();
     recentDocs.clear();
     emit documentsChanged();
 }

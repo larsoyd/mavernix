@@ -118,6 +118,23 @@ function pulse(ms) {
     return 0.25 + 0.75 * wave * wave
 }
 
+// a fan has an entry for each 64 points of the screen's height at most, past that it is a grid
+function automaticView(entries, screenHeight, sideways) {
+    const mostInFan = 15
+    return sideways || entries > Math.min(screenHeight / 64, mostInFan) ? "grid" : "fan"
+}
+
+// the dock's menu looks over the ordinary ones, whose drawn marks take the dock's text colour
+function menuLooks(menu, own) {
+    const looks = Object.assign({}, menu, own)
+    for (const shape of ["check_mark_shape", "submenu_arrow_shape"]) {
+        if (own.text_color !== undefined && own[shape] === undefined && looks[shape] !== undefined) {
+            looks[shape] = Object.assign({}, looks[shape], { color: own.text_color })
+        }
+    }
+    return looks
+}
+
 function windowMatchesPlace(window, place) {
     return window.appId === place.runsAs
         && ((place.windowTitle ?? "") === "" || window.title === place.windowTitle)

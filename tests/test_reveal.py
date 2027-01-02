@@ -187,6 +187,14 @@ class Reveal(unittest.TestCase):
                          f"['{first.as_uri()}', '{self.desktop.as_uri()}']")
         self.assertIn("--timeout", words)
 
+    def test_show_asks_for_the_files_in_their_folders(self):
+        first = self.file(self.root / "a b.txt")
+        result = self.reveal("show", str(first), str(self.desktop))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        words = self.asked.read_text().splitlines()
+        self.assertEqual(words[words.index("--method") + 1], "org.freedesktop.FileManager1.ShowItems")
+        self.assertEqual(words[words.index("--method") + 2], f"['{first.as_uri()}', '{self.desktop.as_uri()}']")
+
     def test_a_file_manager_that_fails_is_reported(self):
         self.program("gdbus", "echo no FileManager1 >&2\nexit 1\n")
         result = self.reveal("info", str(self.desktop))

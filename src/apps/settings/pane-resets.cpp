@@ -15,6 +15,7 @@ QList<Choices::Key> pane_choices(const QString& pane)
                      QStringLiteral("minimize_into_app_icon"), QStringLiteral("minimize_effect"),
                      QStringLiteral("launch_animation"), QStringLiteral("indicators"), QStringLiteral("pinning"),
                      QStringLiteral("autohide_delay_ms"), QStringLiteral("autohide_time"),
+                     QStringLiteral("single_program"), QStringLiteral("dim_hidden"),
                      QStringLiteral("menu_hold_ms"), QStringLiteral("space_springs"), QStringLiteral("lock_size"),
                      QStringLiteral("lock_contents"), QStringLiteral("lock_position"),
                      QStringLiteral("window_reflections"), QStringLiteral("window_reflection_opacity")}},

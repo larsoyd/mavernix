@@ -126,6 +126,24 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native],
     },
+    'hidden-programs': {
+        'sources': [
+            test_sources / 'shell/native/hidden-programs.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/hidden-programs.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
+    'recent-items': {
+        'sources': [
+            test_sources / 'shell/native/recent-items.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/recent-items.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'open-windows': {
         'sources': [
             test_sources / 'shell/native/open-windows.cpp',
@@ -666,6 +684,14 @@ dock_menus_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('dock-menus', dock_menus_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+dock_clicks_test = executable(
+    'test-dock-clicks',
+    ['test-dock-clicks.cpp', qt.compile_moc(sources: 'test-dock-clicks.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('dock-clicks', dock_clicks_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 menu_box_test = executable(
     'test-menu-box',

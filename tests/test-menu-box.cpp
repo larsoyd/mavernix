@@ -62,6 +62,51 @@ class TestMenuBox : public QObject
         QCOMPARE(width(drawn, true) - plain, 20 + 7 + 13 - 11);
     }
 
+    // with Option held a row is its alternate, in name, in what it chooses and by typing
+    void optionSwapsARowForItsAlternate()
+    {
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral(
+            "import QtQuick\n"
+            "import \"file://" SHELL_DIR "\"\n"
+            "MenuBox {\n"
+            "    settings: ({theme_directory: '', theme: {menu: %1, fonts: {menu: {family: 'sans-serif', size: 14}}}})\n"
+            "    function row(id, label, more) {\n"
+            "        return Object.assign({id: id, label: label, enabled: true, separator: false, checkable: false,\n"
+            "                              checked: false, shortcut: [], children: []}, more)\n"
+            "    }\n"
+            "    items: [row(1, 'Hide', {alternate: {id: 2, label: 'Hide All the Others'}}), row(3, 'Quit', {})]\n"
+            "    function named(beginning) { hoveredIndex = -1; markByName(beginning); return hoveredIndex }\n"
+            "    function picks(index) { hoveredIndex = index; chooseMarked() }\n"
+            "    function shorten() { items = [row(1, 'Hide', {}), row(3, 'Quit', {})] }\n"
+            "}\n").arg(looks(QStringLiteral("{}"))).toUtf8(), QUrl());
+        std::unique_ptr<QObject> menu(component.create());
+        QVERIFY2(menu != nullptr, qPrintable(component.errorString()));
+        QSignalSpy chosen(menu.get(), SIGNAL(chosen(int)));
+        const auto picks = [&](int index) {
+            QMetaObject::invokeMethod(menu.get(), "picks", Q_ARG(QVariant, index));
+            return chosen.isEmpty() ? -1 : chosen.takeLast().first().toInt();
+        };
+        const auto named = [&](const char* beginning) {
+            QVariant index;
+            QMetaObject::invokeMethod(menu.get(), "named", Q_RETURN_ARG(QVariant, index),
+                Q_ARG(QVariant, QString::fromLatin1(beginning)));
+            return index.toInt();
+        };
+        const qreal width = menu->property("width").toReal();
+        QCOMPARE(picks(0), 1);
+        QCOMPARE(named("hide all"), -1);
+
+        QVERIFY(menu->setProperty("alternates", true));
+        QCOMPARE(picks(0), 2);
+        QCOMPARE(picks(1), 3);
+        QCOMPARE(named("hide all"), 0);
+        // room for the longer name from the start, so the menu does not jump
+        QCOMPARE(menu->property("width").toReal(), width);
+        QMetaObject::invokeMethod(menu.get(), "shorten");
+        QVERIFY(menu->property("width").toReal() < width);
+    }
+
     void textArrowGetsRoomAfterTheLabel()
     {
         const QString text = looks(QStringLiteral("{}"));

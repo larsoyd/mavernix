@@ -105,6 +105,12 @@ Item {
         return openSubmenu !== null ? openSubmenu.innermost() : menu
     }
 
+    // while Option is held a row with an alternate ({ id, label }) is that instead
+    property bool alternates: false
+    function shown(item) {
+        return alternates ? item.alternate ?? item : item
+    }
+
     function canBeMarked(index) {
         const item = items[index]
         return item !== undefined && !item.separator && item.enabled
@@ -130,7 +136,7 @@ Item {
     function markByName(beginning) {
         const wanted = beginning.toLowerCase()
         for (let index = 0; index < items.length; index++) {
-            if (canBeMarked(index) && items[index].label.toLowerCase().startsWith(wanted)) {
+            if (canBeMarked(index) && shown(items[index]).label.toLowerCase().startsWith(wanted)) {
                 hoveredIndex = index
                 submenuIndex = -1
                 showRow(index)
@@ -166,7 +172,7 @@ Item {
             return
         }
         if (!openMarkedSubmenu()) {
-            chosen(items[hoveredIndex].id)
+            chosen(shown(items[hoveredIndex]).id)
         }
     }
 
@@ -419,7 +425,7 @@ Item {
                     required property var modelData
                     enabled: modelData.enabled || isSlider
                     Accessible.role: isSeparator ? Accessible.Separator : Accessible.MenuItem
-                    Accessible.name: modelData.label
+                    Accessible.name: menu.shown(modelData).label
                     Accessible.ignored: isSeparator
                     Accessible.checkable: modelData.checkable ?? false
                     Accessible.checked: modelData.checked ?? false
@@ -462,7 +468,7 @@ Item {
                                       + (menu.looks.slider_name_gap ?? 12) + (menu.looks.slider_min_width ?? 180)
                                       + (menu.looks.slider_inset ?? menu.looks.text_inset) :
                         isSlider ? (menu.looks.slider_min_width ?? 180) :
-                        menu.looks.text_inset + iconRoom + label.implicitWidth
+                        menu.looks.text_inset + iconRoom + Math.max(label.implicitWidth, otherLabel.implicitWidth)
                         + (endWidth > 0 ? menu.looks.shortcut_gap + endWidth : 0)
                         + menu.looks.shortcut_end_inset
                     onNeededWidthChanged: menu.measureRows()
@@ -554,9 +560,15 @@ Item {
                         // a slider's row is taller than the row the baseline is given for
                         y: menu.looks.text_baseline_row - baselineOffset
                            + (row.namesSlider ? Math.round((row.height - menu.looks.item_height) / 2) : 0)
-                        text: row.modelData.label
+                        text: menu.shown(row.modelData).label
                         width: row.namesSlider ? menu.sliderNameRoom : implicitWidth
                         elide: Text.ElideRight
+                    }
+                    // the name not shown now, measured so that Option does not change the menu's width
+                    RowText {
+                        id: otherLabel
+                        visible: false
+                        text: (menu.alternates ? row.modelData.label : row.modelData.alternate?.label) ?? ""
                     }
 
                     RowText {
@@ -661,7 +673,7 @@ Item {
                         }
                         onClicked: {
                             if (!row.isSeparator && row.modelData.enabled && !row.hasSubmenu) {
-                                menu.chosen(row.modelData.id)
+                                menu.chosen(menu.shown(row.modelData).id)
                             }
                         }
                     }
@@ -805,6 +817,7 @@ Item {
             item.squareTopLeft = Qt.binding(() => submenu.fitsAfter)
             item.squareTopRight = Qt.binding(() => !submenu.fitsAfter)
             item.still = Qt.binding(() => menu.still)
+            item.alternates = Qt.binding(() => menu.alternates)
             item.chosen.connect(menu.chosen)
             item.submenuWanted.connect(menu.submenuWanted)
             item.slid.connect(menu.slid)

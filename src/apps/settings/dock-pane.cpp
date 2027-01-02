@@ -180,8 +180,11 @@ QWidget* DockPane::iconsTab()
     form->addRow(word("dock_clicking", "Clicking:"),
         in_a_row({box(
             word("dock_click_minimizes", "Click the front program's icon to minimize its window"), "click_minimizes")}));
+    form->addCheck(box(word("dock_single_program", "Hide all other programs when one is clicked"), "single_program"));
     form->addRow(word("dock_hold", "Hold for the menu:"),
         with_end_words(hold, word("dock_hold_short", "Short"), word("dock_hold_long", "Long")));
+    form->addRow(word("dock_hidden", "Hidden programs:"),
+        in_a_row({box(word("dock_dim_hidden", "Show their icons dimmed"), "dim_hidden")}));
     form->addDivider();
     form->addRow(word("dock_dragging", "While dragging files:"),
         in_a_row({box(word("dock_space_springs", "Space opens the icon under the pointer"), "space_springs", true)}));

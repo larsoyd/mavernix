@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import Quickshell.Io
 import Shell.Native
 import "DockAxis.js" as DockAxis
+import "DockClicks.js" as DockClicks
 import "DockCounts.js" as DockCounts
 import "DockDrop.js" as DockDrop
 import "DockLayout.js" as DockLayout
@@ -939,7 +940,7 @@ PanelWindow {
     // comes last, before the trash, where the minimise effect takes it. Those
     // already minimised when the shell starts keep the window list's order.
     readonly property var minimizedWindows: {
-        const now = ToplevelManager.toplevels.values.filter(window => window.minimized)
+        const now = ToplevelManager.toplevels.values.filter(window => window.minimized && !hiding.windows.includes(window))
         return minimizeOrder.filter(window => now.includes(window))
             .concat(now.filter(window => !minimizeOrder.includes(window)))
     }
@@ -2123,6 +2124,8 @@ PanelWindow {
                 opensFolder: custom?.folder !== undefined || folders.isProgramFolder(custom) || folders.isClipboard(custom)
                 onFolderWanted: dock.showFolder(index)
                 onMinimizedWindowWanted: window => dock.bringBack(window)
+                onClicked: dock.clickTile(place, this)
+                dimmed: dock.dimsHidden && place.window === null && hiding.isHidden(dock.programOfTile(this))
                 // read anew at each size they kept the shell busy decoding through a resize
                 drawnIconSize: dock.drawnIconSize
                 name: place.isTrash ? (dock.config.trash_label ?? "") : (custom?.name ?? "")
@@ -2301,6 +2304,85 @@ PanelWindow {
         return DockCounts.labels(toldCounts, titles, waitingNotices)
     }
 
+    // --- Clicks with keys held, and hiding programs ----------------------------------
+
+    DockHiding {
+        id: hiding
+    }
+
+    // what a program goes by here: its entry, or its windows' class without one
+    function programOfWindow(window) {
+        return WindowPrograms.entry(window.appId, window.title)?.id ?? window.appId
+    }
+    function programOfTile(tile) {
+        return tile.entry?.id ?? tile.windows[0]?.appId ?? ""
+    }
+    // all but this one that have a window to be seen, as DockHiding takes them
+    function otherPrograms(program) {
+        const others = {}
+        for (const window of ToplevelManager.toplevels.values) {
+            const name = programOfWindow(window)
+            if (name !== program && name !== "" && !window.minimized) {
+                others[name] = (others[name] ?? []).concat([window])
+            }
+        }
+        return Object.keys(others).map(name => ({ program: name, windows: others[name] }))
+    }
+    function hideProgram(program) {
+        hiding.hide([{ program: program, windows: ToplevelManager.toplevels.values.filter(window => programOfWindow(window) === program) }])
+    }
+
+    readonly property bool dimsHidden: choices.value("dock", "dim_hidden") ?? false
+    readonly property bool singleProgram: choices.value("dock", "single_program") ?? false
+    function clickTile(place, tile) {
+        const keys = { command: heldOver.keys.super ?? false, option: heldOver.keys.alt ?? false }
+        if (tile.opensFolder && !folders.isClipboard(place.custom)) {
+            const does = DockClicks.onFolder(keys)
+            if (does === "open") {
+                folders.openWhole(place.custom)
+                return
+            }
+            if (does === "find" && !folders.isProgramFolder(place.custom)) {
+                showInFinder(place)
+                return
+            }
+        }
+        if (place.window !== null || place.isTrash || tile.opensFolder || tile.entry === null && !tile.running) {
+            tile.activate()
+            return
+        }
+
+        const program = programOfTile(tile)
+        const hidden = hiding.isHidden(program)
+        const click = DockClicks.onProgram(Object.assign(keys, {
+            running: tile.running, front: tile.frontWindow !== null && !hidden, single: singleProgram && hiding.offered
+        }))
+        const left = tile.windowInFront
+        if (click.act === "find") {
+            showInFinder(place)
+        } else if (click.act === "hide" && hiding.offered) {
+            hideProgram(program)
+        } else if (hidden) {
+            hiding.show(program)
+        } else if (click.act === "come" && click.hides !== "") {
+            tile.comeForward()
+        } else {
+            tile.activate()
+        }
+        if (click.hides === "others") {
+            hiding.hide(otherPrograms(program))
+        } else if (click.hides === "left" && left !== null && programOfWindow(left) !== program) {
+            hideProgram(programOfWindow(left))
+        }
+    }
+
+    function showInFinder(place) {
+        const path = fileOfPlace(place)
+        if (path !== "") {
+            Quickshell.execDetached((config.show_in_finder_command ?? ["mavernix-reveal", "show"]).concat([path]))
+        }
+    }
+
     // --- The menu of a place ------------------------------------------------------
     // A secondary press opens a menu above the place. Wording is the config's
     // (dock.words), looks the theme's (dock.menu over the ordinary menu).
@@ -2309,7 +2391,7 @@ PanelWindow {
     property var menuItems: []
 
     readonly property var words: config.words ?? ({})
-    readonly property var menuLooks: Object.assign({}, settings.theme.menu, looks.menu ?? ({}))
+    readonly property var menuLooks: DockLayout.menuLooks(settings.theme.menu, looks.menu ?? ({}))
 
     DockMenus {
         id: menus
@@ -2321,6 +2403,7 @@ PanelWindow {
         sizeLocked: dock.sizeLocked
         contentsLocked: dock.contentsLocked
         positionLocked: dock.positionLocked
+        minimizeEffect: dock.choices.value("dock", "minimize_effect") ?? dock.settings.theme.animation?.minimize?.kind ?? "genie"
         side: dock.side
         trashIsEmpty: dock.trashIsEmpty
         shortcutsOffered: DesktopShortcut.offered(dock.settings, dock.choices)
@@ -2329,10 +2412,39 @@ PanelWindow {
         appGridCategories: dock.choices.value("app_grid", "categories") === true
     }
 
+    LoginItems {
+        id: loginItems
+    }
+    RecentItems {
+        id: recentItems
+    }
+    RunningApps {
+        id: processes
+    }
+    // the documents the open menu lists
+    property var listedDocuments: []
+    function programFacts(place, tile) {
+        const program = programOfTile(tile)
+        const entry = tile.entry
+        listedDocuments = entry === null ? [] : recentItems.documentsOf([entry.id, entry.name, entry.command?.[0]?.split("/").pop() ?? ""])
+        return {
+            hides: hiding.offered,
+            hidden: hiding.isHidden(program),
+            others: otherPrograms(program).length > 0,
+            stops: tile.running,
+            launcher: fileOfPlace(place),
+            atLogin: entry === null ? undefined : loginItems.has(entry.id),
+            recents: listedDocuments.map(document => ({ name: document.name, icon: themeIcons.path(document.icon, document.genericIcon) }))
+        }
+    }
+
     function openMenu(index) {
         menuStartsAtTop = false
         menuSize = ""
-        showMenu(index, menus.forPlace(places[index], tiles.itemAt(index)))
+        const place = places[index]
+        const tile = tiles.itemAt(index)
+        processes.refresh()
+        showMenu(index, menus.forPlace(place, tile, place.isSeparator || place.custom ? ({}) : programFacts(place, tile)))
     }
 
     // a list newest first opens at its top, a folder's next to the dock
@@ -2396,9 +2508,26 @@ PanelWindow {
             folders.openEntry(place.custom, listedFiles[id - menus.fileBaseId].path)
         } else if (id === menus.openFolderId) {
             folders.openWhole(place.custom)
+        } else if (id >= menus.recentBaseId) {
+            const path = listedDocuments[id - menus.recentBaseId].path
+            openWith(place.entry, heldOver.programs.commands(place.entry.id, [path]))
+        } else if (id === menus.hideId) {
+            hideProgram(programOfTile(tile))
+        } else if (id === menus.hideOthersId) {
+            hiding.hide(otherPrograms(programOfTile(tile)))
+        } else if (id === menus.showId) {
+            hiding.show(programOfTile(tile))
+        } else if (id === menus.forceQuitId) {
+            forceQuit(tile.windows)
+        } else if (id === menus.showInFinderId) {
+            showInFinder(place)
+        } else if (id === menus.openAtLoginId) {
+            loginItems.set(tile.entry.id, !loginItems.has(tile.entry.id))
         } else if (id >= menus.displayBaseId) {
             const changed = Object.assign({}, place.custom, { display: folders.displays[id - menus.displayBaseId] })
             choices.set("dock", "groups", groupsReplacing(place.listedAs, changed))
+        } else if (id >= menus.minimizeBaseId) {
+            choices.set("dock", "minimize_effect", menus.minimizeEffects[id - menus.minimizeBaseId])
         } else if (id >= menus.positionBaseId && id < menus.positionBaseId + menus.sides.length) {
             choices.set("dock", "position", menus.sides[id - menus.positionBaseId])
         } else if (id >= menus.sizeBaseId) {
@@ -2462,6 +2591,13 @@ PanelWindow {
         }
     }
 
+    function forceQuit(windows) {
+        const names = windows.map(window => window.appId)
+        const pids = [].concat(...processes.apps.filter(app => names.includes(app.appId)).map(app => app.pids))
+        const stopped = pids.length > 0 && processes.forceQuit(pids)
+        console.info("[dock] force_quit app_ids=" + names.join(",") + " pids=" + pids.join(",") + " result=" + (stopped ? "ok" : "refused"))
+    }
+
     MenuOverlay {
         id: placeMenu
         screen: dock.screen
@@ -2469,6 +2605,7 @@ PanelWindow {
         looks: dock.menuLooks
         open: dock.menuIndex >= 0
         items: dock.menuItems
+        optionHeld: heldOver.keys.alt ?? false
 
         // above its tile and centred, or beside a side dock's glass rising from its pointer
         // the tile is measured while the menu is open and the menu stays put as it fades
@@ -2553,6 +2690,9 @@ PanelWindow {
             return "grid"
         }
         const view = folders.viewOf(folder)
+        if (view === "automatic") {
+            return DockLayout.automaticView(folders.listedEntries.length, screen?.height ?? 0, sideways)
+        }
         return sideways && view === "fan" ? "grid" : view
     }
     // an open folder's tile points the way its grid opens, while the theme has that picture

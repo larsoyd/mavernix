@@ -326,3 +326,24 @@ QString remove_startup_entry(const QString& file_name)
     }
     return QString();
 }
+
+bool starts_at_login(const QString& program_id)
+{
+    const QStringList paths = paths_of(program_id);
+    return !paths.isEmpty() && !flag_in(paths.first(), "Hidden");
+}
+
+QString set_starts_at_login(const QString& program_id, bool on)
+{
+    if (on)
+    {
+        return add_startup_program(program_id);
+    }
+    const QStringList paths = paths_of(program_id);
+    if (paths.isEmpty())
+    {
+        return QString();
+    }
+    const bool only_users = paths.size() == 1 && paths.first() == users_folder() + QLatin1Char('/') + program_id;
+    return only_users ? remove_startup_entry(program_id) : switch_startup_entry(program_id, false);
+}

@@ -209,6 +209,10 @@ Item {
     // The program's window in front as the pointer came onto the icon; a
     // press on the dock takes the focus from it before the press is handled.
     property var frontWindow: null
+    // the one in front then of whatever program, which an Option click leaves behind
+    property var windowInFront: null
+    // a left click, whose keys the dock knows
+    signal clicked()
 
     // In pixels; the dock moves the tile up by this and the reflection down.
     // a bounce is as high as the icon is big just then, so it rises with a growing one
@@ -351,6 +355,7 @@ Item {
     function noteFrontWindow() {
         const active = ToplevelManager.activeToplevel
         frontWindow = active !== null && windows.includes(active) ? active : null
+        windowInFront = active
     }
     // Another window may come forward (Alt-Tab) while the pointer rests here.
     // A press takes the focus from the window before the click is seen, so a
@@ -386,7 +391,9 @@ Item {
     property var badgeLooks: ({})
     signal minimizedWindowWanted(var window)
     signal dragMoved(real windowX, real windowY)
-    readonly property real shownShare: lifted ? 0 : appeared * (1 - gone)
+    // its program is hidden, which the user wants to see
+    property bool dimmed: false
+    readonly property real shownShare: lifted ? 0 : appeared * (1 - gone) * (dimmed ? 0.5 : 1)
 
     function activate() {
         if (opensFolder) {
@@ -414,14 +421,7 @@ Item {
                 frontWindow.minimized = true
                 return
             }
-            const inView = windows.find(window => !window.minimized)
-            if (inView !== undefined) {
-                inView.activate()
-            } else {
-                minimizedWindowWanted(windows[0])
-            }
-            // In front now, for a second click without leaving the icon.
-            frontWindow = inView ?? windows[0]
+            comeForward()
             return
         }
         if (entry === null) {
@@ -429,6 +429,17 @@ Item {
         }
         // the dock hears of the start and bounces the tile
         StartProgram.start(Quickshell, entry, null)
+    }
+
+    function comeForward() {
+        const inView = windows.find(window => !window.minimized)
+        if (inView !== undefined) {
+            inView.activate()
+        } else {
+            minimizedWindowWanted(windows[0])
+        }
+        // In front now, for a second click without leaving the icon.
+        frontWindow = inView ?? windows[0]
     }
 
     // Runs one of the program's own entries (a desktop entry action, such as
@@ -505,7 +516,7 @@ Item {
             if (mouse.button === Qt.RightButton) {
                 tile.menuWanted()
             } else {
-                tile.activate()
+                tile.clicked()
             }
         }
     }

@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="hidden-programs">
+		<_short>Hidden Programs</_short>
+		<_long>Hides all windows of a program at once and brings them back together, for the dock's Hide and Show.</_long>
+		<category>Desktop</category>
+	</plugin>
+</wayfire>

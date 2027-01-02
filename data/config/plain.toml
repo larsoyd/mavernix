@@ -561,6 +561,11 @@ actions_when_closed = true
 # A click on the icon of the program in front minimizes its front window.
 click_minimizes = false
 
+# a click on a program's icon hides all other programs
+single_program = false
+# the icon of a hidden program is half see-through
+dim_hidden = false
+
 # Minimised windows fold into their application's icon instead of becoming
 # a separate tile next to the trash. Off by default, as on macOS.
 minimize_into_app_icon = false
@@ -578,6 +583,14 @@ shortcut = "Create desktop shortcut"
 open = "Open"
 open_named = "Show “%1”"
 quit = "Quit"
+force_quit = "Force quit"
+hide = "Hide"
+hide_others = "Hide others"
+show = "Show"
+open_recent = "Open recent"
+open_at_login = "Open at login"
+show_in_finder = "Show in file manager"
+minimize_using = "Minimize windows with"
 empty_trash = "Empty wastebasket"
 magnification_on = "Enlarge icons under the pointer"
 magnification_off = "Do not enlarge icons"
@@ -984,6 +997,9 @@ dock_hide_slide = "Slide:"
 dock_hide_slide_slow = "Slow"
 dock_hide_slide_fast = "Fast"
 dock_clicking = "Clicking:"
+dock_single_program = "Hide all other programs when one is clicked"
+dock_hidden = "Hidden programs:"
+dock_dim_hidden = "Show their icons dimmed"
 dock_hold = "Hold for the menu:"
 dock_hold_short = "Short"
 dock_hold_long = "Long"

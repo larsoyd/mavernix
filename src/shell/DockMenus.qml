@@ -21,6 +21,9 @@ QtObject {
     // where the dock is: left, bottom or right
     property string side: "bottom"
     readonly property var sides: ["left", "bottom", "right"]
+    // how windows minimize now, empty where that cannot be picked
+    property string minimizeEffect: ""
+    readonly property var minimizeEffects: ["genie", "scale", "suck"]
     property bool trashIsEmpty: true
     // the desktop shows its files, so a program can get a launcher there
     property bool shortcutsOffered: false
@@ -53,6 +56,12 @@ QtObject {
     readonly property int shortcutId: 14
     readonly property int hidingId: 15
     readonly property int appGridCategoriesId: 16
+    readonly property int hideId: 17
+    readonly property int hideOthersId: 18
+    readonly property int showId: 19
+    readonly property int forceQuitId: 20
+    readonly property int showInFinderId: 21
+    readonly property int openAtLoginId: 22
     readonly property int positionBaseId: 700
     // Ranges of ids, kept in ascending order: the dock tests them from the
     // highest down. A program's windows, a folder's orders and views, a
@@ -64,7 +73,9 @@ QtObject {
     readonly property int actionBaseId: 400
     readonly property int addFolderBaseId: 500
     readonly property int sizeBaseId: 600
+    readonly property int minimizeBaseId: 750
     readonly property int displayBaseId: 800
+    readonly property int recentBaseId: 900
     readonly property int fileBaseId: 10000
 
     function entry(id, label, enabled, children) {
@@ -84,6 +95,12 @@ QtObject {
         return item
     }
 
+    // the row becomes the other one while Option is held
+    function withAlternate(item, id, label) {
+        item.alternate = { id: id, label: label }
+        return item
+    }
+
     function removal() {
         return entry(removeId, words.remove ?? "Remove from dock", !contentsLocked)
     }
@@ -91,7 +108,9 @@ QtObject {
     // --- A place's menu -----------------------------------------------------------
 
     // The menu of a place in the dock (Dock.qml's places), whose tile is `tile`.
-    function forPlace(place, tile) {
+
+    // facts is what the dock knows of a program (programFacts), and what it does not say has no row
+    function forPlace(place, tile, facts) {
         if (place.isSeparator) {
             return forDock()
         }
@@ -105,7 +124,7 @@ QtObject {
             ]
         }
         if (place.window !== null) {
-            return [entry(openId, (words.open_named ?? "Open “%1”").arg(place.window.title))]
+            return windowsAndActions(tile).concat([entry(openId, (words.open_named ?? "Open “%1”").arg(place.window.title))])
         }
         if (dockFolders.isClipboard(place.custom)) {
             return forClipboard(place.custom)
@@ -113,7 +132,7 @@ QtObject {
         if (place.custom?.folder !== undefined || dockFolders.isProgramFolder(place.custom)) {
             return forFolder(place.custom)
         }
-        const items = forProgram(place, tile)
+        const items = forProgram(place, tile, facts ?? ({}))
         if (place.custom?.shell === "app_grid") {
             items.push(separator(), ticked(appGridCategoriesId, words.app_grid_categories ?? "Show categories as folders",
                                            appGridCategories))
@@ -131,6 +150,12 @@ QtObject {
                 : (words.magnification_on ?? "Turn magnification on")),
             entry(-1, words.position ?? "Position on screen", !positionLocked,
                   sides.map((name, number) => ticked(positionBaseId + number, sideWords[number], name === side)))]
+        if (minimizeEffect !== "") {
+            const effectWords = [words.minimize_genie ?? "Genie Effect", words.minimize_scale ?? "Scale Effect",
+                                 words.minimize_suck ?? "Suck Effect"]
+            items.push(entry(-1, words.minimize_using ?? "Minimize Using", true,
+                             minimizeEffects.map((name, number) => ticked(minimizeBaseId + number, effectWords[number], name === minimizeEffect))))
+        }
         if (resizedByUser) {
             items.push(entry(originalSizeId, words.original_size ?? "Reset to Original Size", !sizeLocked))
         }
@@ -147,7 +172,7 @@ QtObject {
         return items
     }
 
-    function forProgram(place, tile) {
+    function windowsAndActions(tile) {
         const items = []
         const windows = tile.windows
         for (let number = 0; number < windows.length; number++) {
@@ -168,6 +193,18 @@ QtObject {
             }
             items.push(separator())
         }
+        return items
+    }
+
+    function forProgram(place, tile, facts) {
+        const items = windowsAndActions(tile)
+        if ((facts.recents ?? []).length > 0) {
+            items.push(entry(-1, words.open_recent ?? "Open Recent", true, facts.recents.map((document, number) => {
+                const item = entry(recentBaseId + number, document.name)
+                item.icon = document.icon ?? ""
+                return item
+            })), separator())
+        }
 
         // A running program can be kept or let go; a kept idle one only removed.
         // One without a desktop entry (no listedAs) cannot be kept. In the
@@ -180,12 +217,29 @@ QtObject {
             } else {
                 items.push(removal())
             }
+            if (facts.atLogin !== undefined) {
+                items.push(ticked(openAtLoginId, words.open_at_login ?? "Open at Login", facts.atLogin))
+            }
+            if ((facts.launcher ?? "") !== "") {
+                items.push(entry(showInFinderId, words.show_in_finder ?? "Show in Finder"))
+            }
             if (shortcutsOffered && tile.entry) {
                 items.push(entry(shortcutId, words.shortcut ?? "Create Desktop Shortcut"))
             }
             items.push(separator())
         }
-        items.push(tile.running ? entry(quitId, words.quit ?? "Quit") : entry(openId, words.open ?? "Open"))
+        if (!tile.running) {
+            items.push(entry(openId, words.open ?? "Open"))
+            return items
+        }
+        if (facts.hidden ?? false) {
+            items.push(entry(showId, words.show ?? "Show"))
+        } else if (facts.hides ?? false) {
+            const hide = entry(hideId, words.hide ?? "Hide")
+            items.push((facts.others ?? false) ? withAlternate(hide, hideOthersId, words.hide_others ?? "Hide Others") : hide)
+        }
+        const quit = entry(quitId, words.quit ?? "Quit")
+        items.push((facts.stops ?? false) ? withAlternate(quit, forceQuitId, words.force_quit ?? "Force Quit") : quit)
         return items
     }
 
@@ -244,7 +298,7 @@ QtObject {
         const displayWords = { stack: words.display_stack ?? "Stack",
                                folder: words.display_folder ?? "Folder" }
         const viewWords = { fan: words.view_fan ?? "Fan", grid: words.view_grid ?? "Grid",
-                            list: words.view_list ?? "List" }
+                            list: words.view_list ?? "List", automatic: words.view_automatic ?? "Automatic" }
 
         const items = [heading(words.sort_by ?? "Sort by")]
         dockFolders.orders.forEach((order, number) => items.push(
@@ -259,6 +313,9 @@ QtObject {
             ticked(viewBaseId + number, viewWords[view], dockFolders.viewOf(folder) === view)))
         items.push(separator())
         items.push(removal())
+        if (folder.folder !== undefined) {
+            items.push(entry(showInFinderId, words.show_in_finder ?? "Show in Finder"))
+        }
         items.push(separator())
         items.push(entry(openFolderId, (words.open_named ?? "Open “%1”").arg(folder.name ?? "")))
         return items

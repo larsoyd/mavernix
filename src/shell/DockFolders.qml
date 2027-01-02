@@ -35,7 +35,7 @@ QtObject {
 
     readonly property var orders: ["name", "added", "modified", "created", "kind"]
     readonly property var displays: ["stack", "folder"]
-    readonly property var views: ["fan", "grid", "list"]
+    readonly property var views: ["fan", "grid", "list", "automatic"]
 
     function isProgramFolder(folder) {
         return folder?.programs === true

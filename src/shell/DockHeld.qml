@@ -35,7 +35,7 @@ DropArea {
 
     DragWatch {
         id: watch
-        following: held.containsDrag || held.dock.pointerInside || held.dock.springing
+        following: held.containsDrag || held.dock.pointerInside || held.dock.springing || held.dock.menuIndex >= 0
         onRead: (kind, text) => {
             const found = DroppedFiles.read(kind, text)
             if (held.containsDrag && found.files.length + found.links.length > 0) {

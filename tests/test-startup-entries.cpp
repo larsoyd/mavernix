@@ -181,6 +181,37 @@ class TestStartupEntries : public QObject
         QVERIFY(hidden_in_list("lutris.desktop"));
     }
 
+    // the dock's Open at Login, by the program's own entry
+    void a_program_is_put_in_and_taken_out()
+    {
+        qputenv("XDG_DATA_HOME", (folder.path() + QStringLiteral("/data")).toUtf8());
+        const QString id = QStringLiteral("dock-one.desktop");
+        write(folder.path() + QStringLiteral("/data/applications/") + id, entry(QStringLiteral("One")));
+        QVERIFY(!starts_at_login(id));
+        QCOMPARE(set_starts_at_login(id, true), QString());
+        QVERIFY(starts_at_login(id));
+        QVERIFY(read(own(id)).contains(QStringLiteral("Name=One")));
+        // one the user added goes for good, and taking it out twice is no fault
+        QCOMPARE(set_starts_at_login(id, false), QString());
+        QVERIFY(!QFile::exists(own(id)));
+        QCOMPARE(set_starts_at_login(id, false), QString());
+        QVERIFY(!starts_at_login(id));
+        QVERIFY(!set_starts_at_login(QStringLiteral("dock-none.desktop"), true).isEmpty());
+    }
+
+    void a_systems_program_is_switched_and_not_removed()
+    {
+        const QString id = QStringLiteral("dock-system.desktop");
+        write(theirs(id), entry(QStringLiteral("System")));
+        QVERIFY(starts_at_login(id));
+        QCOMPARE(set_starts_at_login(id, false), QString());
+        QVERIFY(!starts_at_login(id));
+        QVERIFY(QFile::exists(theirs(id)));
+        QCOMPARE(set_starts_at_login(id, true), QString());
+        QVERIFY(starts_at_login(id));
+        QVERIFY(!QFile::exists(own(id)));
+    }
+
     void a_gone_entry_is_said()
     {
         QVERIFY(!set_startup_entry_hide("gone.desktop", true).isEmpty());

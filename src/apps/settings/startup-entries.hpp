@@ -35,3 +35,7 @@ QString set_startup_entry_hide(const QString& file_name, bool hide);
 // is copied, or the one already there switched on.
 QString add_startup_program(const QString& program_id);
 QString remove_startup_entry(const QString& file_name);
+
+// the dock's Open at Login, which adds and removes what the user added and switches the system's
+bool starts_at_login(const QString& program_id);
+QString set_starts_at_login(const QString& program_id, bool on);
