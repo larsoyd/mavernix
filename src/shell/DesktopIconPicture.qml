@@ -40,7 +40,10 @@ Item {
         visible: !framed.visible && !contents.visible
         sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
         // before its size is known it would draw the whole picture at full size
-        source: sourceSize.width > 0 ? iconPicture.iconSource : ""
+        // loading reports the size again, which the source must not follow
+        property bool sized: false
+        onSourceSizeChanged: sized = sourceSize.width > 0
+        source: sized ? iconPicture.iconSource : ""
     }
     Image {
         visible: iconPicture.entry.isLink === true && iconPicture.linkEmblem !== ""
@@ -49,6 +52,8 @@ Item {
         width: Math.round(parent.width * iconPicture.linkEmblemShare)
         height: width
         sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
-        source: visible && sourceSize.width > 0 ? iconPicture.linkEmblem : ""
+        property bool sized: false
+        onSourceSizeChanged: sized = sourceSize.width > 0
+        source: visible && sized ? iconPicture.linkEmblem : ""
     }
 }
