@@ -351,7 +351,9 @@ Item {
         height: face.height
         scale: face.scale
         opacity: face.opacity
-        transform: face.transform
+        transform: Matrix4x4 {
+            matrix: Qt.matrix4x4(DockAxis.matrix4(DockAxis.uprightMatrix(tile.side, face.width, face.height)))
+        }
     }
 
     FolderStackIcon {
