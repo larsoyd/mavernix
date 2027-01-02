@@ -1512,7 +1512,8 @@ PanelWindow {
     // compositor briefly disagree about the window's top. The window is clear
     // and only the mask takes the pointer, so the spare height costs nothing.
     readonly property real tallestTile: largestIconSize + 2 * tileMargin
-    readonly property real bounceRoom: DockLayout.sized(looks.launch_bounce.height, tallestTile) + 1
+    readonly property real bounceRoom: Math.max(DockLayout.sized(looks.launch_bounce.height, tallestTile),
+                                                DockLayout.sized(attentionHeight, tallestTile)) + 1
     // a side dock's name shows beside the tile, as wide as the longest name may be
     readonly property real labelRoom: looks.label === undefined ? 0
         : sideways ? looks.label.gap + labelMostWidth
@@ -2134,10 +2135,12 @@ PanelWindow {
                 shellAction: custom?.shell ?? ""
                 onShellActionWanted: action => dock.shell?.run(action, dock.screen)
                 onMenuWanted: dock.openMenu(index)
-                // Not a program in front already; nor the tile of a minimised
-                // window, which shows that window, not the program.
-                wantsAttention: minimizedWindow === null && !windows.some(window => window.activated)
-                                && windows.some(window => attention.asks(window.appId, attention.revision))
+                // not the tile of a minimized window, which shows that window and not the program
+                wantsAttention: dock.bouncesForAttention && minimizedWindow === null && windows.some(window => attention.asks(window.appId, attention.revision))
+                attentionSince: dock.attentionSince
+                attentionHeight: dock.attentionHeight
+                sunk: dock.sunk
+                sunkBy: dock.sunkBy
                 launching: dock.animatesLaunches && dock.starts(place)
                 bouncesIn: dock.animatesLaunches
                 onMenuDragged: (windowX, windowY) => {
@@ -2159,6 +2162,9 @@ PanelWindow {
                 pressedDarken: dock.looks.pressed_darken
                 badge: place.entry === null || place.window !== null ? "" : (dock.badges[place.entry.id] ?? "")
                 badgeLooks: dock.looks.badge ?? ({})
+                progress: place.entry === null || place.window !== null ? -1 : (dock.progresses[place.entry.id] ?? -1)
+                progressLooks: dock.looks.progress ?? ({})
+                base: dock.base
                 // A tile that joins a dock already on screen grows into place.
                 appearDuration: dock.settled ? dock.looks.tile_appear_ms : 0
                 smallestAppearScale: dock.looks.tile_appear_scale ?? 1
@@ -2253,8 +2259,20 @@ PanelWindow {
 
     // Programs whose windows ask for the user's attention bounce (DockTile),
     // until the user turns to them.
+    readonly property bool bouncesForAttention: choices.value("dock", "attention_bounce") ?? true
+    readonly property var attentionHeight: looks.attention_bounce?.height ?? [1, 1]
+    // all that ask bounce again for a minute when another one begins to
+    property real attentionSince: 0
     WindowAttention {
         id: attention
+        // the program in front has the user's already
+        onAsked: appId => {
+            if (ToplevelManager.activeToplevel?.appId === appId) {
+                answered(appId)
+            } else {
+                dock.attentionSince = Date.now()
+            }
+        }
     }
     Connections {
         target: ToplevelManager
@@ -2283,15 +2301,23 @@ PanelWindow {
         keptIn: Quickshell.env("XDG_RUNTIME_DIR") + "/mavernix-launcher-counts"
         onChanged: dock.readCounts()
     }
+    // from 0 to 1 by entry id, of those that show one
+    property var progresses: ({})
     function readCounts() {
         const told = {}
+        const moving = {}
         for (const program of counts.programs(counts.revision)) {
             const entry = WindowPrograms.entry(program, "")
             if (entry !== null) {
                 told[entry.id] = { label: counts.label(program, counts.revision), tells: counts.tellsCounts(program, counts.revision) }
+                moving[entry.id] = counts.progress(program, counts.revision)
             }
         }
-        toldCounts = told
+        progresses = moving
+        // all badges are worked out anew from these, a bar steps far more often
+        if (JSON.stringify(told) !== JSON.stringify(toldCounts)) {
+            toldCounts = told
+        }
     }
     // what programs' badges say, in the dock and the app grid, by entry id
     readonly property var badges: {

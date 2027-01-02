@@ -8,6 +8,7 @@ import Quickshell
 import Quickshell.Wayland
 import Shell.Native
 import "ApplicationName.js" as ApplicationName
+import "DockAttention.js" as DockAttention
 import "DockAxis.js" as DockAxis
 import "StartProgram.js" as StartProgram
 
@@ -217,6 +218,7 @@ Item {
     // In pixels; the dock moves the tile up by this and the reflection down.
     // a bounce is as high as the icon is big just then, so it rises with a growing one
     readonly property real lift: bounced * (bounce.height[0] * height * iconScale + bounce.height[1])
+                                + DockAttention.lift(DockAttention.rebound(rebounding), height * iconScale, attentionHeight, sunk, sunkBy)
     // 0 to 1, how far up its bounce the icon is
     property real bounced: 0
 
@@ -227,27 +229,43 @@ Item {
             bounceAnimation.start()
         }
     }
-    // Set by the dock while a window of this program asks for attention:
-    // the icon bounces as for a launch, as a Mac's Dock does, until the
-    // program no longer asks or bounce.longest_ms has passed (X11 programs
-    // may ask for hours, and an endless bounce never lets the screen rest).
+    // its program wants attention, the last one to do so since attentionSince
     property bool wantsAttention: false
-    readonly property bool bouncesForAttention: wantsAttention && !attentionTired.done
-    onWantsAttentionChanged: {
-        attentionTired.done = false
+    property real attentionSince: 0
+    property var attentionHeight: [1, 1]
+    // how far the dock is out of sight, from 0 to 1 and in pixels
+    property real sunk: 0
+    property real sunkBy: 0
+    onWantsAttentionChanged: bounceForAttention()
+    onAttentionSinceChanged: bounceForAttention()
+    // a bounce under way always ends, and nothing runs between two or the screen never rests
+    function bounceForAttention() {
+        if (rebounds.running) {
+            return
+        }
+        attentionRest.stop()
         if (wantsAttention) {
-            attentionTired.restart()
-            bounceAnimation.start()
+            const now = Math.max(0, Date.now() - attentionSince)
+            attentionRest.interval = Math.round(DockAttention.nextBounce(now) - now)
+            attentionRest.start()
         }
     }
     Timer {
-        id: attentionTired
-        property bool done: false
-        interval: tile.bounce.longest_ms
-        onTriggered: done = true
+        id: attentionRest
+        onTriggered: rebounds.start()
     }
-    // One bounce is a parabola, repeated while launching or asking for
-    // attention, and always finished.
+    // milliseconds into the bounce
+    property real rebounding: 0
+    NumberAnimation {
+        id: rebounds
+        target: tile
+        property: "rebounding"
+        from: 0
+        to: DockAttention.reboundsMs
+        duration: DockAttention.reboundsMs
+        onFinished: tile.bounceForAttention()
+    }
+    // a launch is one parabola after the other until it is over, the last one always finished
     SequentialAnimation {
         id: bounceAnimation
 
@@ -266,7 +284,7 @@ Item {
             easing.type: Easing.InQuad
         }
         onFinished: {
-            if (tile.launching || tile.bouncesForAttention) {
+            if (tile.launching) {
                 bounceAnimation.start()
             }
         }
@@ -315,6 +333,22 @@ Item {
             looks: tile.badgeLooks
             drawnSide: fullSize.drawnSide
         }
+    }
+
+    // not in the icon's item, whose layer would cut it off
+    DockProgress {
+        share: tile.leaving ? -1 : tile.progress
+        beside: tile.side !== "bottom"
+        margin: tile.margin
+        roomBelow: tile.base + tile.lift
+        looks: tile.progressLooks
+        x: face.x
+        y: face.y
+        width: face.width
+        height: face.height
+        scale: face.scale
+        opacity: face.opacity
+        transform: face.transform
     }
 
     FolderStackIcon {
@@ -389,6 +423,11 @@ Item {
     // the number on the icon, "" for none, and the theme's looks for it
     property string badge: ""
     property var badgeLooks: ({})
+    // how far its program has come with something, from 0 to 1, or -1 for no bar
+    property real progress: -1
+    property var progressLooks: ({})
+    // how high the tile stands over the screen's edge
+    property real base: 0
     signal minimizedWindowWanted(var window)
     signal dragMoved(real windowX, real windowY)
     // its program is hidden, which the user wants to see

@@ -1,0 +1,8 @@
+-- When an icon bounces for a program that wants attention
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use ℕ, ◌%◌, ◌≡◌, ◌≤◌, ◌⊎◌
+
+-- Each bounce starts a whole number of 2 seconds after the program began to ask. In the first minute all of those
+-- do, from the third on those in the first 3 seconds of a minute
+abbrev pub Bounces : ℕ → Type 0
+Bounces t = (t % 2000 ≡ 0) × ((t ≤ 60000) ⊎ ((120000 ≤ t) × (t % 60000 ≤ 3000)))

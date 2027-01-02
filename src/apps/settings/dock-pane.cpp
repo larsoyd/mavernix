@@ -185,6 +185,8 @@ QWidget* DockPane::iconsTab()
         with_end_words(hold, word("dock_hold_short", "Short"), word("dock_hold_long", "Long")));
     form->addRow(word("dock_hidden", "Hidden programs:"),
         in_a_row({box(word("dock_dim_hidden", "Show their icons dimmed"), "dim_hidden")}));
+    form->addRow(word("dock_attention", "Attention:"),
+        in_a_row({box(word("dock_attention_bounce", "Bounce the icon of a program that wants it"), "attention_bounce", true)}));
     form->addDivider();
     form->addRow(word("dock_dragging", "While dragging files:"),
         in_a_row({box(word("dock_space_springs", "Space opens the icon under the pointer"), "space_springs", true)}));

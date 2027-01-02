@@ -3,6 +3,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod attention;
 mod drops;
 mod fits;
 mod gaps;
@@ -12,6 +13,7 @@ mod snaps;
 /// A move of the seam is counted from here, a smaller number moves it back
 pub const STILL: u32 = 1073741824;
 
+pub use crate::attention::next_bounce;
 pub use crate::drops::{Action, Aim, Icon, action, aim};
 pub use crate::fits::{Other, fit_end, fit_start};
 pub use crate::gaps::{end_with_gap, end_without_gap, start_with_gap, start_without_gap};

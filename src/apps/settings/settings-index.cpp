@@ -44,6 +44,8 @@ const QList<Setting>& all_settings()
         {"dock", "dock_single_program", "Hide all other programs when one is clicked", "single application mode"},
         {"dock", "dock_hold", "Hold for the menu:", "press long delay", "Hold an icon for its menu"},
         {"dock", "dock_dim_hidden", "Show their icons dimmed", "transparent faded", "Dim the icons of hidden programs"},
+        {"dock", "dock_attention_bounce", "Bounce the icon of a program that wants it", "jump alert notify urgent",
+            "Bounce icons that want attention"},
         {"dock", "dock_space_springs", "Space opens the icon under the pointer", "drag spring-loaded folders"},
         {"dock", "dock_lock_size", "Size", "fixed divider separator resize", "Lock the Dock’s size"},
         {"dock", "dock_lock_contents", "Contents", "fixed keep remove rearrange", "Lock the Dock’s contents"},

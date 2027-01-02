@@ -56,6 +56,10 @@ class TestDockAxis : public QObject
                           "  }\n"
                           "  function pulse(ms) { return DockLayout.pulse(ms) }\n"
                           "  function menuLooks(menu, own) { return DockLayout.menuLooks(menu, own) }\n"
+                          "  function progressBar(tile, beside, below) { return DockLayout.progressBar(tile, beside, below) }\n"
+                          "  function progressWidth(share, width, height, inset) {\n"
+                          "    return DockLayout.progressWidth(share, width, height, inset)\n"
+                          "  }\n"
                           "  function automaticView(entries, height, sideways) {\n"
                           "    return DockLayout.automaticView(entries, height, sideways)\n"
                           "  }\n"
@@ -225,6 +229,60 @@ class TestDockAxis : public QObject
         QCOMPARE(light(1000), 1.0);
         QVERIFY(qAbs(light(250) - 0.625) < 1e-9);
         QVERIFY(qAbs(light(1750) - 0.625) < 1e-9);
+    }
+
+    void aProgressBarIsUnderItsIcon_data()
+    {
+        QTest::addColumn<double>("tile");
+        QTest::addColumn<bool>("beside");
+        QTest::addColumn<double>("below");
+        QTest::addColumn<QRectF>("bar");
+        // a tenth of the tile in from each side and as high, right under the tile
+        QTest::newRow("below") << 66.0 << false << 16.0 << QRectF(7, 0, 53, 6.6);
+        QTest::newRow("large") << 128.0 << false << 28.0 << QRectF(13, 0, 102, 12.8);
+        // but never nearer to the screen's edge than 6
+        QTest::newRow("little room") << 66.0 << false << 10.0 << QRectF(7, -3, 53, 6.6);
+        QTest::newRow("no room") << 66.0 << false << 4.0 << QRectF(7, -7, 53, 6.6);
+        QTest::newRow("risen") << 66.0 << false << 60.0 << QRectF(7, 0, 53, 6.6);
+        // over the icon's foot on a side dock
+        QTest::newRow("beside") << 66.0 << true << 16.0 << QRectF(7, -18, 53, 8);
+    }
+
+    void aProgressBarIsUnderItsIcon()
+    {
+        QFETCH(double, tile);
+        QFETCH(bool, beside);
+        QFETCH(double, below);
+        QFETCH(QRectF, bar);
+        QVariant result;
+        QMetaObject::invokeMethod(probe.get(), "progressBar", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, tile), Q_ARG(QVariant, beside),
+            Q_ARG(QVariant, below));
+        const QVariantMap place = result.toMap();
+        QCOMPARE(QRectF(place.value("x").toDouble(), place.value("y").toDouble(), place.value("width").toDouble(), place.value("height").toDouble()), bar);
+    }
+
+    void aProgressBarIsRoundFromItsFirstStep_data()
+    {
+        QTest::addColumn<double>("share");
+        QTest::addColumn<double>("inset");
+        QTest::addColumn<double>("width");
+        QTest::newRow("none") << 0.0 << 0.0 << 0.0;
+        QTest::newRow("the first step") << 0.01 << 0.0 << 6.0;
+        QTest::newRow("half") << 0.5 << 0.0 << 25.0;
+        QTest::newRow("all") << 1.0 << 0.0 << 50.0;
+        QTest::newRow("half in a rim") << 0.5 << 1.0 << 23.0;
+        QTest::newRow("all in a rim") << 1.0 << 1.0 << 48.0;
+    }
+
+    void aProgressBarIsRoundFromItsFirstStep()
+    {
+        QFETCH(double, share);
+        QFETCH(double, inset);
+        QFETCH(double, width);
+        QVariant result;
+        QMetaObject::invokeMethod(probe.get(), "progressWidth", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, share), Q_ARG(QVariant, 50),
+            Q_ARG(QVariant, 6 + 2 * inset), Q_ARG(QVariant, inset));
+        QCOMPARE(result.toDouble(), width);
     }
 
     // Automatic is a fan while it fits the screen's height, else a grid, as on a side dock

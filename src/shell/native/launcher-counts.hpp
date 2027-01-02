@@ -1,4 +1,4 @@
-// the numbers programs send for their dock icons, by the Unity launcher's signal
+// the numbers and progress programs send for their dock icons, by the Unity launcher's signal
 // a number goes with its program's connection to the session bus
 
 #pragma once
@@ -32,6 +32,8 @@ class LauncherCounts : public QObject, protected QDBusContext
     Q_INVOKABLE QString label(const QString& program, int revision) const;
     // whether the program counts for itself, so that no label means nothing to show
     Q_INVOKABLE bool tellsCounts(const QString& program, int revision) const;
+    // how far it has come with something, from 0 to 1, or -1 while it shows none
+    Q_INVOKABLE double progress(const QString& program, int revision) const;
 
   signals:
     void changed();
@@ -48,6 +50,8 @@ class LauncherCounts : public QObject, protected QDBusContext
         bool visible = false;
         bool urgent = false;
         bool told = false;
+        double progress = 0;
+        bool progressing = false;
 
         bool operator==(const Entry& other) const;
     };

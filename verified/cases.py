@@ -17,7 +17,16 @@ import subprocess
 import sys
 
 STILL = 1 << 30
-KINDS = {"gap": 1, "key": 2, "seam": 3, "drag": 4, "fit": 5, "hold": 6, "drop": 7}
+KINDS = {
+    "gap": 1,
+    "key": 2,
+    "seam": 3,
+    "drag": 4,
+    "fit": 5,
+    "hold": 6,
+    "drop": 7,
+    "bounce": 8,
+}
 
 
 def gap(rng):
@@ -137,6 +146,15 @@ def hold(rng):
     return [x, last, gap, int(rng.random() < 0.2), *(n for icon in row for n in icon)]
 
 
+def bounce(rng):
+    # beside the start of a bounce, a rest or a minute, or anywhere in the first ten minutes
+    edge = rng.choice((0, 2000, 4000, 58000, 60000, 62000, 120000, 122000, 124000))
+    if edge >= 120000:
+        edge += 60000 * rng.choice((0, 0, 1, 7))
+    near = edge + rng.choice((-1, 0, 1))
+    return [max(0, rng.choice((near, near, rng.randrange(600000))))]
+
+
 def every_drop():
     for held in range(8):
         yield [held & 1, held >> 1 & 1, held >> 2 & 1]
@@ -177,6 +195,7 @@ def main():
         for _ in range(count)
     ]
     cases += [("drop", case) for case in every_drop()]
+    cases += [("bounce", bounce(rng)) for _ in range(count)]
     with open(file, "w") as out:
         for (kind, case), answer in zip(cases, answers(program, cases), strict=True):
             print(kind, *case, "=", *answer, file=out)

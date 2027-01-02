@@ -141,6 +141,16 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native],
     },
+    'window-attention': {
+        'sources': [
+            test_sources / 'shell/native/window-attention.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/window-attention.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'program-desktops': {
         'sources': [
             test_sources / 'shell/native/program-desktops.cpp',
@@ -605,6 +615,17 @@ dock_drop_test = executable(
     ],
 )
 test('dock-drop', dock_drop_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+dock_attention_test = executable(
+    'test-dock-attention',
+    ['test-dock-attention.cpp', qt.compile_moc(sources: 'test-dock-attention.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: [
+        '-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"',
+        '-DLAYOUT_CASES="' + (meson.current_source_dir() / 'fixtures' / 'layout-cases.txt') + '"',
+    ],
+)
+test('dock-attention', dock_attention_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 pip_dock_test = executable(
     'test-pip-dock',

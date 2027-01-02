@@ -2,8 +2,8 @@
 // user's attention, so its program's icon in the dock can bounce until the
 // user turns to it, as a program's icon does in OS X's Dock.
 //
-// Only X11 programs can ask (their urgency hint, which Wayfire reports);
-// Wayland has no such request yet.
+// X11 programs ask with their urgency hint, and for a Wayland one that may
+// not come forward the compositor reports the same
 //
 // IPC method "window-attention/watch": from then on, the calling program
 // gets the event "window-attention", with the window's "id" and "app-id" and
@@ -16,10 +16,12 @@
 #include <vector>
 
 #include <wayfire/core.hpp>
+#include <wayfire/nonstd/wlroots-full.hpp>
 #include <wayfire/plugin.hpp>
 #include <wayfire/plugins/common/shared-core-data.hpp>
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
 #include <wayfire/plugins/ipc/ipc-method-repository.hpp>
+#include <wayfire/seat.hpp>
 #include <wayfire/signal-definitions.hpp>
 #include <wayfire/view.hpp>
 
@@ -105,6 +107,36 @@ class plugin_t : public wf::plugin_interface_t
         }
     };
 
+    static bool is_x11(wayfire_view view)
+    {
+#if WF_HAS_XWAYLAND
+        wlr_surface* surface = view->get_wlr_surface();
+        return surface && wlr_xwayland_surface_try_from_wlr_surface(surface);
+#else
+        return false;
+#endif
+    }
+
+    // X11 programs take their hint back themselves, the others never say that they are done
+    wf::signal::connection_t<wf::keyboard_focus_changed_signal> on_focus_changed =
+        [=](wf::keyboard_focus_changed_signal* signal) {
+        const auto view = signal->new_focus ? wf::node_to_view(signal->new_focus) : nullptr;
+        if (!view || is_x11(view))
+        {
+            return;
+        }
+        const std::string answered = view->get_app_id();
+        for (auto next = asking.begin(); next != asking.end();)
+        {
+            const auto [id, app_id] = *next;
+            next = app_id == answered ? asking.erase(next) : std::next(next);
+            if (app_id == answered)
+            {
+                tell_all(id, app_id, false);
+            }
+        }
+    };
+
   public:
     void init() override
     {
@@ -112,10 +144,12 @@ class plugin_t : public wf::plugin_interface_t
         repo->connect(&on_client_disconnected);
         wf::get_core().connect(&on_hints_changed);
         wf::get_core().connect(&on_unmapped);
+        wf::get_core().connect(&on_focus_changed);
     }
 
     void fini() override
     {
+        on_focus_changed.disconnect();
         on_unmapped.disconnect();
         on_hints_changed.disconnect();
         on_client_disconnected.disconnect();

@@ -10,6 +10,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <algorithm>
+#include <cmath>
 #include <tuple>
 
 namespace
@@ -70,8 +72,8 @@ LauncherCounts::~LauncherCounts()
 
 bool LauncherCounts::Entry::operator==(const Entry& other) const
 {
-    return std::tie(sender, count, visible, urgent, told) ==
-           std::tie(other.sender, other.count, other.visible, other.urgent, other.told);
+    return std::tie(sender, count, visible, urgent, told, progress, progressing) ==
+           std::tie(other.sender, other.count, other.visible, other.urgent, other.told, other.progress, other.progressing);
 }
 
 int LauncherCounts::revision() const
@@ -115,14 +117,23 @@ bool LauncherCounts::tellsCounts(const QString& program, int) const
     return entries.value(program).told;
 }
 
+double LauncherCounts::progress(const QString& program, int) const
+{
+    const Entry entry = entries.value(program);
+    return entry.progressing ? entry.progress : -1;
+}
+
 void LauncherCounts::update(const QString& address, const QVariantMap& properties)
 {
     const QString program = program_of(address);
     const auto count = properties.constFind(QStringLiteral("count"));
     const auto visible = properties.constFind(QStringLiteral("count-visible"));
     const auto urgent = properties.constFind(QStringLiteral("urgent"));
+    const auto progress = properties.constFind(QStringLiteral("progress"));
+    const auto progressing = properties.constFind(QStringLiteral("progress-visible"));
     const bool tells = count != properties.cend() || visible != properties.cend();
-    if (program.isEmpty() || (!tells && urgent == properties.cend()))
+    const bool moves = progress != properties.cend() || progressing != properties.cend();
+    if (program.isEmpty() || (!tells && !moves && urgent == properties.cend()))
     {
         return;
     }
@@ -147,15 +158,32 @@ void LauncherCounts::update(const QString& address, const QVariantMap& propertie
     {
         entry.urgent = urgent->toBool();
     }
+    if (progress != properties.cend())
+    {
+        const double share = progress->toDouble();
+        entry.progress = std::isfinite(share) ? std::clamp(share, 0.0, 1.0) : 0;
+    }
+    if (progressing != properties.cend())
+    {
+        entry.progressing = progressing->toBool();
+    }
     entry.told = entry.told || tells;
     if (known != entries.cend() && *known == entry)
     {
         return;
     }
+    Entry moved = entry;
+    moved.progress = known != entries.cend() ? known->progress : 0;
+    const bool only_moved = known != entries.cend() && *known == moved;
     entries.insert(program, entry);
     if (!senders.watchedServices().contains(sender))
     {
         senders.addWatchedService(sender);
+    }
+    // a bar on its way steps often, and the next step makes up for one a restarted shell has missed
+    if (!only_moved)
+    {
+        keep();
     }
     noteChange();
 }
@@ -165,13 +193,13 @@ void LauncherCounts::forget(const QString& sender)
     senders.removeWatchedService(sender);
     if (entries.removeIf([&sender](auto entry) { return entry.value().sender == sender; }) > 0)
     {
+        keep();
         noteChange();
     }
 }
 
 void LauncherCounts::noteChange()
 {
-    keep();
     changes += 1;
     emit changed();
 }
@@ -186,7 +214,8 @@ void LauncherCounts::keep() const
     for (const auto& [program, entry] : entries.asKeyValueRange())
     {
         counts.append(QJsonObject{{"program", program}, {"sender", entry.sender}, {"count", entry.count},
-            {"visible", entry.visible}, {"urgent", entry.urgent}, {"told", entry.told}});
+            {"visible", entry.visible}, {"urgent", entry.urgent}, {"told", entry.told}, {"progress", entry.progress},
+            {"progressing", entry.progressing}});
     }
     // written in place, a new file here makes the shell read every desktop entry again
     QFile kept(file);
@@ -221,7 +250,8 @@ void LauncherCounts::takeBack()
             continue;
         }
         entries.insert(program, {sender, value["count"].toInteger(), value["visible"].toBool(),
-                                    value["urgent"].toBool(), value["told"].toBool()});
+                                    value["urgent"].toBool(), value["told"].toBool(), value["progress"].toDouble(),
+                                    value["progressing"].toBool()});
         senders.addWatchedService(sender);
     }
     changes += 1;

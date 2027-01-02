@@ -110,10 +110,17 @@ gap = 28                  # from the tile's top up to the pointer's tip
 fade_out_ms = 167         # it appears instantly and fades away
 most_width = 320          # optional: a longer name is cut short at its end
 
-[dock.launch_bounce]      # while an application starts, or one of its windows asks for attention, its icon bounces up and falls back
+[dock.launch_bounce]      # while an application starts its icon bounces up and falls back
 half_period_ms = 350      # time up, and time down
 height = [0.2, 4.4]       # of the tile's size
 longest_ms = 120000       # give up after this
+
+[dock.attention_bounce]   # optional: while one of its windows asks for attention
+height = [1.0, 1.0]       # as high as the icon; each of the two rebounds is half as high as the one before
+
+[dock.progress]           # optional: the bar of a program that says how far it has come
+bottom = { track = ["#ffffff00", "#ffffffcc"], fill = ["#58b8ff", "#0064ff"], outline = "#0000004d", edge_light = "#ffffff59" }
+side = { track = ["#ffffff80", "#ebebebcc"], fill = ["#3884db", "#234c8b"] }
 
 [dock.badge]              # optional: the number at an icon's top right, such as unread messages
 height = 36               # sizes are for an icon 128 wide and shrink with it

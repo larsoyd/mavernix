@@ -1,5 +1,4 @@
-// Which programs have a window asking for the user's attention, through the
-// compositor's "window-attention" plugin (X11 programs' urgency hint).
+// which programs have a window asking for the user's attention, as the compositor tells it
 //
 // Usage in QML:
 //   WindowAttention { id: attention }
@@ -34,6 +33,8 @@ class WindowAttention : public QObject
 
   signals:
     void changed();
+    // a window began to ask
+    void asked(const QString& appId);
 
   private:
     CompositorSocket compositor;

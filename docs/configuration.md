@@ -261,6 +261,7 @@ autohide_time = 1.0        # how many times the theme's time its slide takes, 0 
 menu_hold_ms = 500         # how long a press takes to open an icon's menu
 single_program = false     # a click on a program hides all others
 dim_hidden = false         # the icon of a hidden program is half see-through
+attention_bounce = true    # the icon of a program that wants attention bounces
 lock_size = false          # the divider doesn't resize the dock
 lock_contents = false      # nothing is added, moved or taken out
 lock_position = false      # the dock stays on its side

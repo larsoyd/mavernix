@@ -6,7 +6,7 @@
 
 use layout::{
     Action, Edges, Held, Icon, Key, Other, STILL, Step, Tile, action, aim, end_with_gap, end_without_gap, fit_end,
-    fit_start, joined, limit, moved, near, press, start_with_gap, start_without_gap,
+    fit_start, joined, limit, moved, near, next_bounce, press, start_with_gap, start_without_gap,
 };
 use std::io::{Read, Write};
 
@@ -172,6 +172,7 @@ fn answer(words: &[u32]) -> Vec<u32> {
             5 => fit(case, &mut out),
             6 => hold(case, &mut out),
             7 => drop_on_folder(case, &mut out),
+            8 => out.push(next_bounce(small(case[0]))),
             kind => panic!("[layout] refused: reason=unknown_kind kind={} at={}", kind, at),
         }
         out[head] = (out.len() - head - 1) as u32;

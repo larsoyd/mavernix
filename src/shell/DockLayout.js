@@ -118,6 +118,24 @@ function pulse(ms) {
     return 0.25 + 0.75 * wave * wave
 }
 
+// a progress bar's place, from the tile's lower left corner down, inset is the rim around its fill
+function progressBar(tileSide, beside, roomBelow) {
+    const inFromSide = tileSide / 10
+    const bar = { x: Math.round(inFromSide), width: Math.round(tileSide - 2 * inFromSide) }
+    if (beside) {
+        const height = Math.round(tileSide * 0.12)
+        return Object.assign(bar, { y: -Math.round(tileSide * 0.15) - height, height: height, inset: 1 })
+    }
+    const leastFromEdge = 6
+    const raised = Math.min(inFromSide, Math.max(0, leastFromEdge + inFromSide - roomBelow))
+    return Object.assign(bar, { y: -Math.round(raised), height: inFromSide, inset: 0 })
+}
+
+// never narrower than it is high, or its round ends would not fit
+function progressWidth(share, width, height, inset) {
+    return share <= 0 ? 0 : Math.max(height - 2 * inset, Math.round(share * width) - 2 * inset)
+}
+
 // a fan has an entry for each 64 points of the screen's height at most, past that it is a grid
 function automaticView(entries, screenHeight, sideways) {
     const mostInFan = 15

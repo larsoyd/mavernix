@@ -1,0 +1,26 @@
+//! When an icon bounces for a program that wants attention, in milliseconds since the program began to ask
+
+/// Two seconds are one bounce, its rebounds and a rest
+const CYCLE: u32 = 2000;
+const MINUTE: u32 = 60000;
+
+/// The start of the next bounce, now or later. They follow each other for a minute, then rest for one, and from there
+/// two come at the start of each minute
+pub fn next_bounce(now: u32) -> u32
+    requires { now < 2 ^ 31 }
+    ensures later { now ≤ result }
+    ensures is_one { specs.Bounces result }
+    ensures first { (t : ℕ) → now ≤ t → specs.Bounces t → result ≤ t }
+    ensures soon { result ≤ now + 60000 }
+{
+    let past = now % CYCLE;
+    let next = if past == 0 { now } else { now + (CYCLE - past) };
+    let in_minute = next % MINUTE;
+    if next <= MINUTE || (MINUTE * 2 <= next && in_minute <= CYCLE) {
+        next
+    } else if next < MINUTE * 2 {
+        MINUTE * 2
+    } else {
+        next + (MINUTE - in_minute)
+    }
+}

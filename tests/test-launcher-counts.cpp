@@ -127,7 +127,57 @@ class TestLauncherCounts : public QObject
         send("copy", "application://after.desktop", count(1));
         QTRY_COMPARE(label("after"), QString("1"));
         QVERIFY(!counts->tellsCounts("files", counts->revision()));
-        QCOMPARE(counts->programs(counts->revision()), QStringList{"after"});
+        QCOMPARE(label("files"), QString());
+        QCOMPARE(counts->programs(counts->revision()), QStringList({"after", "files"}));
+    }
+
+    void progress_shows_only_while_it_is_said_to()
+    {
+        const auto progress = [this](const QString& id) { return counts->progress(id, counts->revision()); };
+        QCOMPARE(progress("files"), -1.0);
+        send("copy", "application://files.desktop", {{"progress", 0.25}});
+        send("copy", "application://after.desktop", count(1));
+        QTRY_COMPARE(label("after"), QString("1"));
+        QCOMPARE(progress("files"), -1.0);
+        QCOMPARE(progress("after"), -1.0);
+        send("copy", "application://files.desktop", {{"progress-visible", true}});
+        QTRY_COMPARE(progress("files"), 0.25);
+        send("copy", "application://files.desktop", {{"progress", 0.5}});
+        QTRY_COMPARE(progress("files"), 0.5);
+        // a count beside it changes nothing here
+        send("copy", "application://files.desktop", count(3));
+        QTRY_COMPARE(label("files"), QString("3"));
+        QCOMPARE(progress("files"), 0.5);
+        send("copy", "application://files.desktop", {{"progress-visible", false}});
+        QTRY_COMPARE(progress("files"), -1.0);
+    }
+
+    // it may move many times a second
+    void a_step_of_progress_writes_no_file()
+    {
+        QTemporaryDir folder;
+        const QString file = folder.filePath("counts");
+        counts->setKeptIn(file);
+        send("copy", "application://files.desktop", {{"progress", 0.1}, {"progress-visible", true}});
+        QTRY_COMPARE(counts->progress("files", counts->revision()), 0.1);
+        QVERIFY(QFile::remove(file));
+        send("copy", "application://files.desktop", {{"progress", 0.2}});
+        QTRY_COMPARE(counts->progress("files", counts->revision()), 0.2);
+        QVERIFY(!QFile::exists(file));
+        send("copy", "application://files.desktop", {{"progress", 0.3}, {"progress-visible", false}});
+        QTRY_VERIFY(QFile::exists(file));
+    }
+
+    void progress_out_of_range_is_full_or_empty()
+    {
+        const auto progress = [this](const QString& id) { return counts->progress(id, counts->revision()); };
+        send("copy", "application://over.desktop", {{"progress", 7.0}, {"progress-visible", true}});
+        send("copy", "application://under.desktop", {{"progress", -2.0}, {"progress-visible", true}});
+        send("copy", "application://none.desktop", {{"progress", std::nan("")}, {"progress-visible", true}});
+        QTRY_COMPARE(counts->programs(counts->revision()).size(), 3);
+        QCOMPARE(progress("over"), 1.0);
+        QCOMPARE(progress("under"), 0.0);
+        QCOMPARE(progress("none"), 0.0);
     }
 
     void one_program_may_speak_for_many()
@@ -193,6 +243,7 @@ class TestLauncherCounts : public QObject
         const QString file = folder.filePath("counts");
         counts->setKeptIn(file);
         send("chat", "application://chat.desktop", count(4));
+        send("chat", "application://chat.desktop", {{"progress", 0.75}, {"progress-visible", true}});
         send("gone", "application://gone.desktop", count(8));
         QTRY_COMPARE(counts->programs(counts->revision()).size(), 2);
         counts.reset();
@@ -201,6 +252,7 @@ class TestLauncherCounts : public QObject
         counts = std::make_unique<LauncherCounts>();
         counts->setKeptIn(file);
         QCOMPARE(label("chat"), QString("4"));
+        QCOMPARE(counts->progress("chat", counts->revision()), 0.75);
         QVERIFY(counts->tellsCounts("chat", counts->revision()));
         QCOMPARE(counts->programs(counts->revision()), QStringList{"chat"});
         // and lets go of one that ends later

@@ -40,6 +40,10 @@ WindowAttention::WindowAttention(QObject* parent) : QObject(parent)
         }
         changes += 1;
         emit changed();
+        if (event.value("wants").toBool())
+        {
+            emit asked(event.value("app-id").toString());
+        }
     });
     compositor.open();
 }
