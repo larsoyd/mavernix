@@ -752,7 +752,7 @@ PanelWindow {
                          checkable: false, checked: false, shortcut: [], children: [] })
         }
         if (dock !== null) {
-            items.push({ id: keepId, label: words.keep_in_dock_label ?? "Keep in Dock", enabled: true,
+            items.push({ id: keepId, label: words.keep_in_dock_label ?? "Keep in Dock", enabled: !dock.contentsLocked,
                          separator: false, checkable: true, checked: dock.keeps(entry.id), shortcut: [], children: [] })
         }
         if (shortcutOffered) {

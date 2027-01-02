@@ -53,6 +53,9 @@ class TestLogoMenu : public QObject
                           "import \"file://" SHELL_DIR "/LogoMenu.js\" as LogoMenu\n"
                           "QtObject {\n"
                           "  function items(entries, held) { return LogoMenu.items(entries, state => held.includes(state)) }\n"
+                          "  function itemsLocked(entries, start) {\n"
+                          "    return LogoMenu.items(entries, state => false, action => action.startsWith(start))\n"
+                          "  }\n"
                           "  function entryFor(entries, id) { return LogoMenu.entryFor(entries, id) ?? ({}) }\n"
                           "}\n",
             QUrl());
@@ -85,6 +88,29 @@ class TestLogoMenu : public QObject
             QStringLiteral("Turn Hiding On"));
         QCOMPARE(items({QStringLiteral("dock_hiding")})[1].toMap()[QStringLiteral("children")].toList()[0].toMap()[QStringLiteral("label")].toString(),
             QStringLiteral("Turn Hiding Off"));
+    }
+
+    // what the user locked is greyed, here the dock's side
+    void aLockedActionIsGreyed()
+    {
+        const auto greyed = [&](const QString& locked) {
+            QVariant result;
+            QMetaObject::invokeMethod(probe.get(), "itemsLocked", Q_RETURN_ARG(QVariant, result),
+                Q_ARG(QVariant, QVariant(entries())), Q_ARG(QVariant, locked));
+            QStringList labels;
+            for (const QVariant& child : result.toList()[1].toMap()[QStringLiteral("children")].toList()) {
+                const QVariantMap item = child.toMap();
+                if (!item[QStringLiteral("enabled")].toBool()) {
+                    labels << item[QStringLiteral("label")].toString();
+                }
+            }
+            return labels;
+        };
+        QCOMPARE(greyed(QStringLiteral("nothing")), QStringList());
+        QCOMPARE(greyed(QStringLiteral("dock_position_")), QStringList({QStringLiteral("Position on Left"),
+                                                                QStringLiteral("Position on Bottom"), QStringLiteral("Position on Right")}));
+        // without anybody to ask nothing is locked
+        QVERIFY(items({})[1].toMap()[QStringLiteral("children")].toList()[2].toMap()[QStringLiteral("enabled")].toBool());
     }
 
     void everyIdLeadsBackToItsEntry()

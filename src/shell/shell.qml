@@ -485,6 +485,8 @@ ShellRoot {
             emojiPicker.toggle()
         } else if (action === "view_options") {
             desktopIcons?.toggleViewOptions()
+        } else if (locked(action)) {
+            console.info("[shell] refused: locked action=" + action)
         } else if (action.startsWith("dock_position_")) {
             userChoices.set("dock", "position", action.substring("dock_position_".length))
         } else if (action === "dock_hiding") {
@@ -517,6 +519,11 @@ ShellRoot {
         } else if (action === "media_previous" && player.canGoPrevious) {
             player.previous()
         }
+    }
+
+    // what the user locked in Settings, which a menu greys
+    function locked(action) {
+        return action.startsWith("dock_position_") && dock.positionLocked
     }
 
     // a state a menu entry shows ticked or worded by

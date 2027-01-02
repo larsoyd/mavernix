@@ -389,6 +389,13 @@ PanelWindow {
     // bottom, left or right, as the user chose
     readonly property string side: DockAxis.sideOf(choices.value("dock", "position"))
     readonly property bool sideways: DockAxis.sideways(side)
+    // where along its edge it stands: start, middle or end
+    readonly property string pinning: choices.value("dock", "pinning") ?? "middle"
+    readonly property bool sizeLocked: choices.value("dock", "lock_size") ?? false
+    readonly property bool contentsLocked: choices.value("dock", "lock_contents") ?? false
+    readonly property bool positionLocked: choices.value("dock", "lock_position") ?? false
+    readonly property bool showsLights: choices.value("dock", "indicators") ?? true
+    readonly property bool animatesLaunches: choices.value("dock", "launch_animation") ?? true
     // a side dock takes the theme's [dock.side] over its [dock]
     readonly property var looks: sideways
         ? Object.assign({}, settings.theme.dock, settings.theme.dock.side ?? ({})) : settings.theme.dock
@@ -569,7 +576,7 @@ PanelWindow {
 
         const dockTop = thickness - restingHeight
         // the foot of another screen is not the dock
-        draggedOut = point.y < dockTop - outDistanceInTiles * tileSize
+        draggedOut = contentsLocked || point.y < dockTop - outDistanceInTiles * tileSize
             || (dragged.fromOutside && !ScreenPlace.holds(screen, screen.x + onScreen.x, screen.y + onScreen.y))
 
         // Count the other kept tiles whose middle is left of the pointer, as
@@ -1258,7 +1265,7 @@ PanelWindow {
     function tellWindowPlaces() {
         const units = rowWithOneMore.widths.reduce((sum, width) => sum + width, 0)
         const futureTileSize = DockLayout.fittingTileSize(looks, wantedTileSize, units, alongLength)
-        const futureRow = DockLayout.row(looks, rowWithOneMore.widths, futureTileSize, alongLength)
+        const futureRow = DockLayout.row(looks, rowWithOneMore.widths, futureTileSize, alongLength, pinning)
         const futureTile = futureRow.tiles[rowWithOneMore.newTile]
 
         const told = new Map()
@@ -1395,7 +1402,7 @@ PanelWindow {
     // `row` is where tiles rest; what is shown slides there when the row
     // changes, and magnification pushes tiles apart around the pointer.
 
-    readonly property var row: DockLayout.row(looks, placeWidths, tileSize, alongLength)
+    readonly property var row: DockLayout.row(looks, placeWidths, tileSize, alongLength, pinning)
 
     readonly property var pushNow: DockLayout.pushNow(
         looks, tileSize, row.start, row.end,
@@ -1528,7 +1535,14 @@ PanelWindow {
     // reaches it; waits and motion are the theme's [animation.dock_hide].
 
     readonly property bool hidesItself: choices.value("dock", "autohide") ?? false
-    readonly property var hideMotion: (settings.theme.animation ?? ({})).dock_hide ?? ({})
+    // the user's wait goes before the theme's, and their pace stretches its slide
+    readonly property var hideMotion: {
+        const motion = (settings.theme.animation ?? ({})).dock_hide ?? ({})
+        return Object.assign({}, motion, {
+            show_delay_ms: choices.value("dock", "autohide_delay_ms") ?? motion.show_delay_ms ?? 0,
+            duration_ms: Math.round((motion.duration_ms ?? 0) * (choices.value("dock", "autohide_time") ?? 1))
+        })
+    }
     // What keeps the dock in view: the pointer, a menu or folder, a drag, a
     // resize, or the shell raising it.
     readonly property bool keptInView: !hidesItself || pointerInside || atScreenEdge.hovered
@@ -1834,7 +1848,7 @@ PanelWindow {
                     // the pointer shows it drags away from the edge and back
                     // as over the divider on a Mac
                     hoverEnabled: true
-                    cursorShape: dock.sideways ? Qt.SizeHorCursor : Qt.SizeVerCursor
+                    cursorShape: dock.sizeLocked ? Qt.ArrowCursor : dock.sideways ? Qt.SizeHorCursor : Qt.SizeVerCursor
 
                     property real heightAtPress: 0
                     property real iconSizeAtPress: 0
@@ -1849,7 +1863,7 @@ PanelWindow {
                         }
                     }
                     onPositionChanged: mouse => {
-                        if (pressedButtons & Qt.LeftButton) {
+                        if ((pressedButtons & Qt.LeftButton) && !dock.sizeLocked) {
                             dock.resizeTo(iconSizeAtPress + heightAboveBottom(mouse) - heightAtPress)
                         }
                     }
@@ -1988,8 +2002,15 @@ PanelWindow {
 
                 // on at once, a kept program's light fades as the program goes
                 // and one on a leaving tile is gone at once
-                readonly property bool lit: !place.isSeparator && (tile?.running ?? false)
+                readonly property bool lit: dock.showsLights && !place.isSeparator && (tile?.running ?? false)
                 readonly property bool leaving: place.leaving ?? false
+                // tells of a start where no bounce does
+                readonly property bool pulses: dock.showsLights && !dock.animatesLaunches && !lit && !leaving
+                                               && dock.starts(place)
+                FrameAnimation {
+                    running: lamp.pulses
+                    onTriggered: lamp.opacity = DockLayout.pulse(Date.now() % 1000)
+                }
                 opacity: 0
                 visible: opacity > 0
                 NumberAnimation on opacity {
@@ -2001,16 +2022,17 @@ PanelWindow {
                 }
                 function light() {
                     lightFade.stop()
-                    if (leaving) {
+                    if (leaving || !dock.showsLights) {
                         opacity = 0
                     } else if (lit) {
                         opacity = 1
-                    } else {
+                    } else if (!pulses) {
                         lightFade.start()
                     }
                 }
                 onLitChanged: light()
                 onLeavingChanged: light()
+                onPulsesChanged: light()
                 Component.onCompleted: light()
                 Fill {
                     id: lightFill
@@ -2112,7 +2134,8 @@ PanelWindow {
                 // window, which shows that window, not the program.
                 wantsAttention: minimizedWindow === null && !windows.some(window => window.activated)
                                 && windows.some(window => attention.asks(window.appId, attention.revision))
-                launching: place.entry !== null && dock.launchingEntries[place.entry.id] !== undefined
+                launching: dock.animatesLaunches && dock.starts(place)
+                bouncesIn: dock.animatesLaunches
                 onMenuDragged: (windowX, windowY) => {
                     const point = dock.toScreen(windowX, windowY)
                     placeMenu.markAt(point.x, point.y)
@@ -2122,7 +2145,7 @@ PanelWindow {
                     placeMenu.chooseAt(point.x, point.y)
                 }
                 onMenuGivenUp: dock.closeMenu()
-                draggable: place.listedAs !== undefined
+                draggable: place.listedAs !== undefined && !dock.contentsLocked
                 lifted: dock.dragged !== null && place.listedAs !== undefined
                         && dock.entryText(place.listedAs) === dock.entryText(dock.dragged.listedAs)
                 onDragMoved: (windowX, windowY) => dock.dragTo(index, windowX, windowY)
@@ -2172,6 +2195,9 @@ PanelWindow {
 
     // a start bounces until a window opens, the start ends or bounce.longest_ms passes
     property var launchingEntries: ({})
+    function starts(place) {
+        return (place.entry ?? null) !== null && launchingEntries[place.entry.id] !== undefined
+    }
     function markLaunching(entry) {
         if (!entry || !entry.id) {
             return
@@ -2292,6 +2318,9 @@ PanelWindow {
         dockFolders: folders
         magnificationWanted: dock.magnificationWanted
         hidesItself: dock.hidesItself
+        sizeLocked: dock.sizeLocked
+        contentsLocked: dock.contentsLocked
+        positionLocked: dock.positionLocked
         side: dock.side
         trashIsEmpty: dock.trashIsEmpty
         shortcutsOffered: DesktopShortcut.offered(dock.settings, dock.choices)

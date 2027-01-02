@@ -86,7 +86,8 @@ DropArea {
     // the tiles that hold something, with the places they have while the row is whole and as it is shown
     function tiles() {
         const whole = dock.places.map((place, index) => index).filter(index => !isGap(dock.places[index]))
-        const row = DockLayout.row(dock.looks, whole.map(index => dock.placeWidths[index]), dock.tileSize, dock.alongLength)
+        const row = DockLayout.row(dock.looks, whole.map(index => dock.placeWidths[index]), dock.tileSize,
+                                   dock.alongLength, dock.pinning)
         const files = dock.fileSide().map(listed => dock.entryText(listed))
         return whole.map((index, number) => {
             const place = dock.places[index]
@@ -113,6 +114,10 @@ DropArea {
         }
         // a program goes where programs go, as one dragged from the app grid
         if (launcher !== "" && !keys.super) {
+            if (dock.contentsLocked) {
+                settle("", -1)
+                return
+            }
             onto = ""
             dock.holdProgram(launcher, windowX, windowY)
             return
@@ -132,7 +137,8 @@ DropArea {
             edges[under].takes = takes(side[under].place)
         }
         const aimed = DockDrop.aim(edges, x, amongFiles ? before : x, amongFiles && open ? gap : -1, still)
-        settle(aimed.tile >= 0 ? side[aimed.tile].place.key : "", aimed.gap < 0 ? -1 : amongFiles ? aimed.gap : 0)
+        settle(aimed.tile >= 0 ? side[aimed.tile].place.key : "",
+               aimed.gap < 0 || dock.contentsLocked ? -1 : amongFiles ? aimed.gap : 0)
     }
 
     function settle(key, newGap) {

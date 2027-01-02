@@ -343,7 +343,8 @@ Row {
                 // an entry runs a command or an action, or holds entries of a submenu, built as the
                 // menu opens so ticks and Recent Items are current
                 function rebuildMenu() {
-                    menuItems = LogoMenu.items(logoBox.entries, state => row.panel.shell?.holds(state) ?? false)
+                    menuItems = LogoMenu.items(logoBox.entries, state => row.panel.shell?.holds(state) ?? false,
+                                                  action => row.panel.shell?.locked(action) ?? false)
                         .map((item, index) => Object.assign(item, {
                             label: logoBox.formatLabel(item.label),
                             children: logoBox.entries[index].special === "recent_items"

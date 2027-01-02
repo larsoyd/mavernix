@@ -109,8 +109,9 @@ Item {
         }
     }
     // a program that is not kept bounces once as it grows in
+    property bool bouncesIn: true
     function bounceIn() {
-        if (opensSlot) {
+        if (opensSlot && bouncesIn) {
             bounceAnimation.start()
         }
     }
@@ -366,7 +367,7 @@ Item {
     signal menuWanted()
     // A press held this long opens the menu too, as on a Mac (on 10.9, about
     // half a second).
-    readonly property int holdForMenuMs: 500
+    readonly property int holdForMenuMs: choices?.value("dock", "menu_hold_ms") ?? 500
     // A press held until the menu opened may drag on to an item and let go
     // to choose it. These report where, in window coordinates.
     signal menuDragged(real windowX, real windowY)

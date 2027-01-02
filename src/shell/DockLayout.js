@@ -55,13 +55,18 @@ function pushAmount(tileSize, reach, growth) {
 
 // The resting row (nothing magnified). `widths` are in tile units (1 for an
 // icon, less for a separator). Returns { tiles: [{ left, width }], start, end }.
-function row(looks, widths, tileSize, screenWidth) {
+
+// pinning is "start" or "end" for a row at that end of the screen, else it stands in the middle
+function row(looks, widths, tileSize, screenWidth, pinning) {
     let units = 0
     for (const width of widths) {
         units += width
     }
     const length = units * tileSize
-    const start = screenWidth / 2 - length / 2 + looks.row_shift
+    const endRoom = endPadding(looks, tileSize) + 6 - looks.row_shift
+    const start = pinning === "start" ? endRoom
+        : pinning === "end" ? screenWidth - endRoom - length
+        : screenWidth / 2 - length / 2 + looks.row_shift
 
     const tiles = []
     let position = start
@@ -95,11 +100,22 @@ function tileEdges(restLeft, restWidth, now) {
     return { left: roundedLeft, right: roundedLeft + Math.floor(right - left + 0.5) }
 }
 
+// how far the shelf goes on past the row at each end
+function endPadding(looks, tileSize) {
+    return Math.min(sized(looks.end_padding, tileSize), looks.end_padding_most ?? Infinity)
+}
+
 function shelfEdges(looks, tileSize, rowStart, rowEnd, now) {
-    const endPadding = Math.min(sized(looks.end_padding, tileSize), looks.end_padding_most ?? Infinity)
-    const left = Math.floor(pushedPosition(rowStart, now) - endPadding + 0.5)
-    const right = left + Math.floor(pushedPosition(rowEnd, now) + endPadding - looks.end_trim - left + 0.5)
+    const padding = endPadding(looks, tileSize)
+    const left = Math.floor(pushedPosition(rowStart, now) - padding + 0.5)
+    const right = left + Math.floor(pushedPosition(rowEnd, now) + padding - looks.end_trim - left + 0.5)
     return { left: left, right: right }
+}
+
+// how bright the light of a program on its way is, where no bounce tells of it
+function pulse(ms) {
+    const wave = Math.cos(Math.PI * ms / 1000)
+    return 0.25 + 0.75 * wave * wave
 }
 
 function windowMatchesPlace(window, place) {

@@ -26,6 +26,10 @@ QtObject {
     property bool shortcutsOffered: false
     // The user has given the dock a size of their own.
     property bool resizedByUser: false
+    // what the user locked is greyed
+    property bool sizeLocked: false
+    property bool contentsLocked: false
+    property bool positionLocked: false
     // the app grid gathers programs into folders by category
     property bool appGridCategories: false
     // Folders the dock's own menu offers to add ([{ label, kept }], see
@@ -80,6 +84,10 @@ QtObject {
         return item
     }
 
+    function removal() {
+        return entry(removeId, words.remove ?? "Remove from dock", !contentsLocked)
+    }
+
     // --- A place's menu -----------------------------------------------------------
 
     // The menu of a place in the dock (Dock.qml's places), whose tile is `tile`.
@@ -121,16 +129,16 @@ QtObject {
             entry(magnificationId, magnificationWanted
                 ? (words.magnification_off ?? "Turn magnification off")
                 : (words.magnification_on ?? "Turn magnification on")),
-            entry(-1, words.position ?? "Position on screen", true,
+            entry(-1, words.position ?? "Position on screen", !positionLocked,
                   sides.map((name, number) => ticked(positionBaseId + number, sideWords[number], name === side)))]
         if (resizedByUser) {
-            items.push(entry(originalSizeId, words.original_size ?? "Reset to Original Size"))
+            items.push(entry(originalSizeId, words.original_size ?? "Reset to Original Size", !sizeLocked))
         }
         if (addableFolders.length > 0) {
             items.push(separator())
             items.push(entry(-1, words.add_to_dock ?? "Add to Dock", false))
             addableFolders.forEach((folder, number) =>
-                items.push(entry(addFolderBaseId + number, folder.label, !folder.kept)))
+                items.push(entry(addFolderBaseId + number, folder.label, !folder.kept && !contentsLocked)))
         }
         if (config.settings_command !== undefined) {
             items.push(separator())
@@ -166,9 +174,11 @@ QtObject {
         // menu itself rather than the original's Options submenu, to be found.
         if (place.listedAs !== undefined) {
             if (tile.running) {
-                items.push(ticked(keepId, words.keep ?? "Keep in dock", place.kept))
+                const keep = ticked(keepId, words.keep ?? "Keep in dock", place.kept)
+                keep.enabled = !contentsLocked
+                items.push(keep)
             } else {
-                items.push(entry(removeId, words.remove ?? "Remove from dock"))
+                items.push(removal())
             }
             if (shortcutsOffered && tile.entry) {
                 items.push(entry(shortcutId, words.shortcut ?? "Create Desktop Shortcut"))
@@ -197,7 +207,7 @@ QtObject {
             entry(clipboardClearId, words.clipboard_clear ?? "Clear History",
                   (history?.total ?? 0) > (history?.pinnedCount ?? 0)),
             separator(),
-            entry(removeId, words.remove ?? "Remove from dock"),
+            removal(),
             separator(),
             entry(clipboardSettingsId, words.clipboard_settings ?? "Clipboard Settings…")
         ])
@@ -248,7 +258,7 @@ QtObject {
         dockFolders.views.forEach((view, number) => items.push(
             ticked(viewBaseId + number, viewWords[view], dockFolders.viewOf(folder) === view)))
         items.push(separator())
-        items.push(entry(removeId, words.remove ?? "Remove from dock"))
+        items.push(removal())
         items.push(separator())
         items.push(entry(openFolderId, (words.open_named ?? "Open “%1”").arg(folder.name ?? "")))
         return items

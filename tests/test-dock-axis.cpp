@@ -54,6 +54,10 @@ class TestDockAxis : public QObject
                           "  function shelfEdges(looks, tile, start, end) {\n"
                           "    return DockLayout.shelfEdges(looks, tile, start, end, DockLayout.pushNow(looks, tile, start, end, 0, 0))\n"
                           "  }\n"
+                          "  function pulse(ms) { return DockLayout.pulse(ms) }\n"
+                          "  function row(looks, tile, screen, pinning) {\n"
+                          "    return DockLayout.row(looks, [1, 1, 0.5, 1], tile, screen, pinning)\n"
+                          "  }\n"
                           "}\n",
             QUrl());
         probe.reset(component.create());
@@ -166,6 +170,57 @@ class TestDockAxis : public QObject
         QMetaObject::invokeMethod(probe.get(), "shelfEdges", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, open),
             Q_ARG(QVariant, 47.0), Q_ARG(QVariant, 100.0), Q_ARG(QVariant, 500.0));
         QCOMPARE(result.toMap()[QStringLiteral("left")].toInt(), 82);
+    }
+
+    QPointF rowOf(const QVariantMap& looks, double tile, double screen, const QVariant& pinning)
+    {
+        QVariant result;
+        QMetaObject::invokeMethod(probe.get(), "row", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, looks),
+            Q_ARG(QVariant, tile), Q_ARG(QVariant, screen), Q_ARG(QVariant, pinning));
+        const QVariantMap map = result.toMap();
+        const QVariantList tiles = map[QStringLiteral("tiles")].toList();
+        // the tiles stand from the row's start to its end
+        const QVariantMap last = tiles.value(3).toMap();
+        if (tiles.value(0).toMap()[QStringLiteral("left")] != map[QStringLiteral("start")]
+            || last[QStringLiteral("left")].toDouble() + last[QStringLiteral("width")].toDouble() != map[QStringLiteral("end")].toDouble()) {
+            return {-9999, -9999};
+        }
+        return {map[QStringLiteral("start")].toDouble(), map[QStringLiteral("end")].toDouble()};
+    }
+
+    // measured on a 1920 by 1080 screen: 27 px at tiles of 50, on a side 14 at tiles of 48
+    void aPinnedRowStandsAtItsEndOfTheScreen()
+    {
+        const QVariantMap below = {{QStringLiteral("end_padding"), QVariantList{0.475, 0}}, {QStringLiteral("row_shift"), 2}};
+        QCOMPARE(rowOf(below, 50, 1920, QStringLiteral("middle")), QPointF(874.5, 1049.5));
+        QCOMPARE(rowOf(below, 50, 1920, QStringLiteral("start")), QPointF(27, 202));
+        QCOMPARE(rowOf(below, 50, 1920, QStringLiteral("end")), QPointF(1718, 1893));
+        const QVariantMap beside = {{QStringLiteral("end_padding"), QVariantList{0.4, 0}},
+            {QStringLiteral("end_padding_most"), 8}, {QStringLiteral("row_shift"), 0}};
+        QCOMPARE(rowOf(beside, 48, 1058, QStringLiteral("start")), QPointF(14, 182));
+        QCOMPARE(rowOf(beside, 48, 1058, QStringLiteral("end")), QPointF(876, 1044));
+    }
+
+    void anUnknownPinIsTheMiddle()
+    {
+        const QVariantMap looks = {{QStringLiteral("end_padding"), QVariantList{0.475, 0}}, {QStringLiteral("row_shift"), 2}};
+        QCOMPARE(rowOf(looks, 50, 1920, QVariant()), QPointF(874.5, 1049.5));
+        QCOMPARE(rowOf(looks, 50, 1920, QStringLiteral("left")), QPointF(874.5, 1049.5));
+    }
+
+    // a light fades to a quarter and back once a second
+    void theLightOfAStartingProgramPulses()
+    {
+        const auto light = [&](double ms) {
+            QVariant result;
+            QMetaObject::invokeMethod(probe.get(), "pulse", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, ms));
+            return result.toDouble();
+        };
+        QCOMPARE(light(0), 1.0);
+        QCOMPARE(light(500), 0.25);
+        QCOMPARE(light(1000), 1.0);
+        QVERIFY(qAbs(light(250) - 0.625) < 1e-9);
+        QVERIFY(qAbs(light(1750) - 0.625) < 1e-9);
     }
 
     void anUnknownSideIsTheBottom()
