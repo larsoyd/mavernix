@@ -2282,6 +2282,28 @@ class TestGameKeys(SessionTestCase):
                 self.game_keys({"games": {"programs": bad}})
 
 
+class TestProgramDesktops(SessionTestCase):
+    def test_programs_reach_the_compositor_with_their_desktop(self):
+        settings = self.wayfire_settings({"desktops": {"assigned": {"foot": 2, "Mod Organizer=#%": "all"}}})
+        self.assertIn("program-desktops", settings["core"]["plugins"].split())
+        self.assertEqual(settings["program-desktops"]["assigned"], "Mod%20Organizer%3D%23%25=all foot=2")
+
+    def test_without_any_the_option_is_still_there_to_follow(self):
+        settings = self.wayfire_settings({})
+        self.assertIn("program-desktops", settings["core"]["plugins"].split())
+        self.assertEqual(settings["program-desktops"]["assigned"], "")
+
+    def test_a_desktop_that_is_none_is_refused(self):
+        (self.home / ".config" / "mavernix").mkdir(parents=True)
+        for bad in ({"foot": 0}, {"foot": "two"}, {"foot": True}, {"": 1}, ["foot"]):
+            with self.subTest(assigned=bad):
+                (self.home / ".config" / "mavernix" / "plain.json").write_text(json.dumps({"desktops": {"assigned": bad}}))
+                result = self.run_script("make_wayfire_config.py", str(CONFIG_DIR / "plain.toml"),
+                                         str(self.home / "s.ini"), may_fail=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("desktops.assigned", result.stderr)
+
+
 class TestWindowGaps(SessionTestCase):
     def setUp(self):
         super().setUp()

@@ -223,6 +223,43 @@ class TestDockMenus : public QObject
         QCOMPARE(labels(programMenuWith(facts, running)), rows);
     }
 
+    void aProgramIsGivenADesktop_data()
+    {
+        QTest::addColumn<QString>("desktop");
+        QTest::addColumn<QStringList>("rows");
+        QTest::addColumn<QString>("ticked");
+        const QString all = QStringLiteral("All Desktops"), here = QStringLiteral("This Desktop"), none = QStringLiteral("None");
+        QTest::newRow("no desktop") << "{ shown: 2 }" << QStringList{all, here, none} << none;
+        QTest::newRow("all") << "{ shown: 2, given: 'all' }" << QStringList{all, here, none} << all;
+        QTest::newRow("this one") << "{ shown: 2, given: 2 }" << QStringList{all, here, none} << here;
+        QTest::newRow("another one") << "{ shown: 2, given: 3 }"
+                                     << QStringList{all, here, QStringLiteral("Desktop 3"), none} << QStringLiteral("Desktop 3");
+    }
+
+    void aProgramIsGivenADesktop()
+    {
+        QFETCH(QString, desktop);
+        QFETCH(QStringList, rows);
+        QFETCH(QString, ticked);
+        const QVariantList menu = programMenuWith(QStringLiteral("{ launcher: '/x.desktop', desktop: %1 }").arg(desktop), true);
+        QCOMPARE(labels(menu).mid(0, 3), QStringList({QStringLiteral("Keep in dock"), QStringLiteral("Show in Finder"), QStringLiteral("Assign To")}));
+        const QVariantList places = labelled(menu, QStringLiteral("Assign To")).value(QStringLiteral("children")).toList();
+        QCOMPARE(labels(places), rows);
+        for (const QVariant& row : places)
+        {
+            const QVariantMap place = row.toMap();
+            QCOMPARE(place.value(QStringLiteral("checked")).toBool(), place.value(QStringLiteral("label")).toString() == ticked);
+        }
+        QCOMPARE(labelled(places, QStringLiteral("All Desktops")).value(QStringLiteral("id")).toInt(), id("allDesktopsId"));
+        QCOMPARE(labelled(places, QStringLiteral("This Desktop")).value(QStringLiteral("id")).toInt(), id("thisDesktopId"));
+        QCOMPARE(labelled(places, QStringLiteral("None")).value(QStringLiteral("id")).toInt(), id("noDesktopId"));
+    }
+
+    void withOneDesktopThereIsNothingToAssign()
+    {
+        QVERIFY(!labels(programMenuWith(QStringLiteral("{ launcher: '/x.desktop' }"), true)).contains(QStringLiteral("Assign To")));
+    }
+
     void optionTurnsHideAndQuitAround()
     {
         const auto other = [](const QVariantList& menu, const char* label) {

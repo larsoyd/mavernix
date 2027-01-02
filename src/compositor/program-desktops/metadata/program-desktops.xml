@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="program-desktops">
+		<_short>Program Desktops</_short>
+		<_long>Opens the windows of chosen programs on their own desktop or on all, as the dock's Assign To does.</_long>
+		<category>Desktop</category>
+		<option name="assigned" type="string">
+			<_short>Assigned</_short>
+			<_long>APP_ID=all or APP_ID=NUMBER for each program, with spaces between. The ids are percent encoded.</_long>
+			<default></default>
+		</option>
+	</plugin>
+</wayfire>

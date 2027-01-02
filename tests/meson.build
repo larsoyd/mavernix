@@ -16,6 +16,11 @@ tests = {
         'include': test_sources / 'compositor/shared-edges',
         'dependencies': [],
     },
+    'desktop-assignments': {
+        'sources': [test_sources / 'compositor/program-desktops/assignments.cpp'],
+        'include': test_sources / 'compositor/program-desktops',
+        'dependencies': [],
+    },
     'hide-at-login': {
         'sources': [test_sources / 'compositor/hide-at-login/expectations.cpp'],
         'include': test_sources / 'compositor/hide-at-login',
@@ -131,6 +136,16 @@ tests = {
             test_sources / 'shell/native/hidden-programs.cpp',
             test_sources / 'shell/native/compositor-socket.cpp',
             qt.compile_moc(headers: [test_sources / 'shell/native/hidden-programs.hpp',
+                                    test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
+    'program-desktops': {
+        'sources': [
+            test_sources / 'shell/native/program-desktops.cpp',
+            test_sources / 'shell/native/compositor-socket.cpp',
+            qt.compile_moc(headers: [test_sources / 'shell/native/program-desktops.hpp',
                                     test_sources / 'shell/native/compositor-socket.hpp'], dependencies: qt_native),
         ],
         'include': test_sources / 'shell/native',
@@ -692,6 +707,14 @@ dock_clicks_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('dock-clicks', dock_clicks_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+dock_desktops_test = executable(
+    'test-dock-desktops',
+    ['test-dock-desktops.cpp', qt.compile_moc(sources: 'test-dock-desktops.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('dock-desktops', dock_desktops_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 menu_box_test = executable(
     'test-menu-box',

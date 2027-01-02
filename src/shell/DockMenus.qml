@@ -62,6 +62,9 @@ QtObject {
     readonly property int forceQuitId: 20
     readonly property int showInFinderId: 21
     readonly property int openAtLoginId: 22
+    readonly property int allDesktopsId: 23
+    readonly property int thisDesktopId: 24
+    readonly property int noDesktopId: 25
     readonly property int positionBaseId: 700
     // Ranges of ids, kept in ascending order: the dock tests them from the
     // highest down. A program's windows, a folder's orders and views, a
@@ -196,6 +199,17 @@ QtObject {
         return items
     }
 
+    // the desktop a program was given, another than the one shown has a row only then
+    function desktopsOf(desktop) {
+        const given = desktop.given
+        const items = [ticked(allDesktopsId, words.all_desktops ?? "All Desktops", given === "all"),
+                       ticked(thisDesktopId, words.this_desktop ?? "This Desktop", given === desktop.shown)]
+        if (typeof given === "number" && given !== desktop.shown) {
+            items.push(ticked(-1, (words.desktop_number ?? "Desktop %1").arg(given), true))
+        }
+        return items.concat([ticked(noDesktopId, words.no_desktop ?? "None", given === undefined)])
+    }
+
     function forProgram(place, tile, facts) {
         const items = windowsAndActions(tile)
         if ((facts.recents ?? []).length > 0) {
@@ -222,6 +236,9 @@ QtObject {
             }
             if ((facts.launcher ?? "") !== "") {
                 items.push(entry(showInFinderId, words.show_in_finder ?? "Show in Finder"))
+            }
+            if (facts.desktop !== undefined) {
+                items.push(entry(-1, words.assign_to ?? "Assign To", true, desktopsOf(facts.desktop)))
             }
             if (shortcutsOffered && tile.entry) {
                 items.push(entry(shortcutId, words.shortcut ?? "Create Desktop Shortcut"))

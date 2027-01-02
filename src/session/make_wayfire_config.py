@@ -24,6 +24,7 @@ import sys
 import tomllib
 from itertools import dropwhile, takewhile
 from pathlib import Path
+from urllib.parse import quote
 
 from extensions import found_extensions
 from paths import SESSION_DIR, SHELL_DIR
@@ -56,6 +57,7 @@ BASE_PLUGINS = [
     "shortcut-capture",
     "held-modifiers",
     "hidden-programs",
+    "program-desktops",
     "screen-edges",
     "screen-modes",
     "entry-cursor",
@@ -1362,6 +1364,19 @@ def desktop_count(config):
     return count
 
 
+def program_desktops_section(config):
+    """[desktops.assigned], the desktop each program opens its windows on, counted from 1, or "all"."""
+    assigned = config.get("desktops", {}).get("assigned", {})
+    if not isinstance(assigned, dict):
+        fail("desktops.assigned must be a table of app ids")
+    for app_id, desktop in assigned.items():
+        number = isinstance(desktop, int) and not isinstance(desktop, bool) and desktop > 0
+        if not app_id or not (number or desktop == "all"):
+            fail(f'desktops.assigned gives {app_id!r} the desktop {desktop!r}, known are numbers from 1 and "all"')
+    words = (f"{quote(app_id, safe='')}={desktop}" for app_id, desktop in sorted(assigned.items()))
+    return ["[program-desktops]", f"assigned = {' '.join(words)}".rstrip()]
+
+
 def desktop_sections(config, theme, key_lines):
     """Desktops as one row of Wayfire workspaces, switched by vswitch
     (keys) and vswipe (touchpad). Returns (lines for [core], sections, plugins).
@@ -1595,6 +1610,7 @@ def main():
     if uncovered:
         sections.append(["[desktop-aside]"] + uncovered)
     sections += desktop_parts
+    sections.append(program_desktops_section(config))
     plugins += desktop_plugins
     grid_section = next(section for section in sections if section[0] == "[grid]")
     sections += window_handling_sections(config, theme, grid_section, compositor_keys.pop("grid", []))

@@ -37,6 +37,7 @@
 #include "open-windows.hpp"
 #include "overview-gesture.hpp"
 #include "pointer-place.hpp"
+#include "program-desktops.hpp"
 #include "program-files.hpp"
 #include "recent-items.hpp"
 #include "running-apps.hpp"
@@ -96,6 +97,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<FolderWatch>(uri, major_version, minor_version, "FolderWatch");
     qmlRegisterType<HeldKeys>(uri, major_version, minor_version, "HeldKeys");
     qmlRegisterType<HiddenPrograms>(uri, major_version, minor_version, "HiddenPrograms");
+    qmlRegisterType<ProgramDesktops>(uri, major_version, minor_version, "ProgramDesktops");
     qmlRegisterType<LoginItems>(uri, major_version, minor_version, "LoginItems");
     qmlRegisterType<IconOrigins>(uri, major_version, minor_version, "IconOrigins");
     qmlRegisterType<IconFiles>(uri, major_version, minor_version, "IconFiles");

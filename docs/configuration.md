@@ -268,6 +268,8 @@ lock_position = false      # the dock stays on its side
 
 Keys held while you click change what a click does. Super shows the program's launcher in the file manager, Alt hides the program you leave, and both together hide every other program. Alt on the program in front hides it. A hidden program's windows are gone from the screen and have no tiles, and a click on its icon brings them all back. Super on a folder shows it in the file manager, and Super with Alt opens it there. While a program's menu is open, Alt turns Hide into Hide Others and Quit into Force Quit.
 
+With several desktops, a click on the program in front goes to the next desktop where it has a window, unless `click_minimizes` is on, which minimizes first. Assign To in a program's menu opens its windows on one desktop or on all. That's kept as `[desktops] assigned`, by app id: `{ firefox = 2, foot = "all" }`.
+
 Files dragged onto the dock open in the program you drop them on, if its launcher says it opens that kind of file. Holding Super makes any program take them that opens files at all. Dropped on a folder they move into it, or are copied if it's on another disk: Alt copies them, Super moves them, and both together make a link. `[dock] drop_into_command` does that. Between two icons the dock makes room and keeps them, up to ten at a time. A link from a browser is kept the same way, and a program's launcher becomes that program's icon.
 
 A folder opens when you hold files over it for a moment, so you can drop them inside. The space bar opens it at once. `[dock] space_springs = false` turns the space bar off.

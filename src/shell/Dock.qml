@@ -10,6 +10,7 @@ import Shell.Native
 import "DockAxis.js" as DockAxis
 import "DockClicks.js" as DockClicks
 import "DockCounts.js" as DockCounts
+import "DockDesktops.js" as DockDesktops
 import "DockDrop.js" as DockDrop
 import "DockLayout.js" as DockLayout
 import "DesktopShortcut.js" as DesktopShortcut
@@ -2332,6 +2333,24 @@ PanelWindow {
         hiding.hide([{ program: program, windows: ToplevelManager.toplevels.values.filter(window => programOfWindow(window) === program) }])
     }
 
+    readonly property var assignedDesktops: choices.value("desktops", "assigned") ?? ({})
+    readonly property bool severalDesktops: desktops.offered && (choices.value("desktops", "count") ?? 1) > 1
+    // the tile whose program is to come forward
+    property var coming: null
+    ProgramDesktops {
+        id: desktops
+        onNoneToBring: dock.coming?.comeForward()
+    }
+    // to a window of it here or on the next desktop, with next always to the latter
+    function comeForward(tile, next) {
+        if (severalDesktops) {
+            coming = tile
+            desktops.bring(DockDesktops.names(tile.entry, tile.windows), next)
+        } else {
+            tile.comeForward()
+        }
+    }
+
     readonly property bool dimsHidden: choices.value("dock", "dim_hidden") ?? false
     readonly property bool singleProgram: choices.value("dock", "single_program") ?? false
     function clickTile(place, tile) {
@@ -2358,6 +2377,7 @@ PanelWindow {
             running: tile.running, front: tile.frontWindow !== null && !hidden, single: singleProgram && hiding.offered
         }))
         const left = tile.windowInFront
+        const front = tile.frontWindow !== null && !tile.frontWindow.minimized
         if (click.act === "find") {
             showInFinder(place)
         } else if (click.act === "hide" && hiding.offered) {
@@ -2365,7 +2385,9 @@ PanelWindow {
         } else if (hidden) {
             hiding.show(program)
         } else if (click.act === "come" && click.hides !== "") {
-            tile.comeForward()
+            comeForward(tile, false)
+        } else if (click.act === "come" && !(front && (choices.value("dock", "click_minimizes") ?? false))) {
+            comeForward(tile, front)
         } else {
             tile.activate()
         }
@@ -2434,6 +2456,8 @@ PanelWindow {
             stops: tile.running,
             launcher: fileOfPlace(place),
             atLogin: entry === null ? undefined : loginItems.has(entry.id),
+            desktop: !severalDesktops ? undefined
+                : { shown: desktops.shownOn(screen?.name ?? ""), given: DockDesktops.given(assignedDesktops, DockDesktops.names(entry, tile.windows)) },
             recents: listedDocuments.map(document => ({ name: document.name, icon: themeIcons.path(document.icon, document.genericIcon) }))
         }
     }
@@ -2523,6 +2547,9 @@ PanelWindow {
             showInFinder(place)
         } else if (id === menus.openAtLoginId) {
             loginItems.set(tile.entry.id, !loginItems.has(tile.entry.id))
+        } else if (id >= menus.allDesktopsId && id <= menus.noDesktopId) {
+            const desktop = { [menus.allDesktopsId]: "all", [menus.thisDesktopId]: desktops.shownOn(screen?.name ?? "") }[id]
+            choices.set("desktops", "assigned", DockDesktops.assign(assignedDesktops, DockDesktops.names(tile.entry, tile.windows), desktop))
         } else if (id >= menus.displayBaseId) {
             const changed = Object.assign({}, place.custom, { display: folders.displays[id - menus.displayBaseId] })
             choices.set("dock", "groups", groupsReplacing(place.listedAs, changed))
@@ -2582,7 +2609,10 @@ PanelWindow {
         } else if (id >= menus.windowBaseId) {
             const window = tile.windows[id - menus.windowBaseId]
             if (window !== undefined) {
-                if (window.minimized) {
+                if (hiding.isHidden(programOfTile(tile))) {
+                    hiding.show(programOfTile(tile))
+                    window.activate()
+                } else if (window.minimized) {
                     dock.bringBack(window)
                 } else {
                     window.activate()
