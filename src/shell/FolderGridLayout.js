@@ -10,6 +10,22 @@
 
 .pragma library
 
+// the theme's looks for cells as wide as asked, 80 to 512, where only the icon grows
+function sized(looks, size) {
+    if (typeof size !== "number") {
+        return looks
+    }
+    const width = looks.cell_width ?? 112
+    const more = Math.max(80, Math.min(512, size)) - width
+    return Object.assign({}, looks, {
+        cell_width: width + more,
+        cell_height: (looks.cell_height ?? 112) + more,
+        icon_size: (looks.icon_size ?? 64) + more,
+        label_baseline: (looks.label_baseline ?? (looks.icon_size ?? 64) + 16) + more,
+        label_width: (looks.label_width ?? width - 8) + more
+    })
+}
+
 // Columns and rows for `count` cells: as many columns as its square root,
 // and one more when the last row would otherwise hold no more cells than one
 // fewer than there are rows (so 3 cells make 3 x 1, 7 make 4 x 2).

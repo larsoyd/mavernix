@@ -78,6 +78,24 @@ Ctrl+F3 puts the keyboard into the dock, and Ctrl+F3 or Escape takes it out agai
 
 A click on a window, or anything else that takes the keyboard, leaves the dock too.
 
+## Folders in the dock
+
+With a folder open from the dock, as a fan or a grid:
+
+| Key or click | What it does |
+|---|---|
+| arrows, Tab, letters | choose an item |
+| Space | shows the item large beside it, and puts that away again |
+| Enter | opens it |
+| Super+Enter, or Super and a click | shows it in the file manager |
+| Alt with Enter or a click | opens it and keeps the folder open |
+| Super with plus, minus or 0 | larger or smaller items in a grid, or as many as fit again |
+| Super+Up | leaves a folder opened inside the grid |
+| Home, End, Page Up, Page Down | scroll the grid |
+| Escape | closes it |
+
+Drag an item out to move, copy or open it somewhere else.
+
 ## Touchpad
 
 | Gesture | What it does |

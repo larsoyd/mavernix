@@ -15,6 +15,7 @@ import "DockDrop.js" as DockDrop
 import "DockKeys.js" as DockKeys
 import "DockLayout.js" as DockLayout
 import "DesktopShortcut.js" as DesktopShortcut
+import "FolderKeys.js" as FolderKeys
 import "DockScreen.js" as DockScreen
 import "DroppedFiles.js" as DroppedFiles
 import "ScreenPlace.js" as ScreenPlace
@@ -1205,6 +1206,10 @@ PanelWindow {
         anchors.fill: parent
         focus: true
         dock: dock
+    }
+    // or the compositor would take Return for a terminal and Q for the window in front
+    ShortcutPause {
+        paused: keyboard.taken || folderOverlay.hasKeys
     }
     WlrLayershell.keyboardFocus: keyboard.keyboardFocus
     readonly property alias keyboardOn: keyboard.on
@@ -2531,7 +2536,9 @@ PanelWindow {
     }
 
     function showInFinder(place) {
-        const path = fileOfPlace(place)
+        revealFile(fileOfPlace(place))
+    }
+    function revealFile(path) {
         if (path !== "") {
             Quickshell.execDetached((config.show_in_finder_command ?? ["mavernix-reveal", "show"]).concat([path]))
         }
@@ -3006,6 +3013,18 @@ PanelWindow {
         showMenu(index, list.items)
     }
 
+    // the open folder's grid a size up or down, or for 0 as large as fits again
+    function resizeOpenFolder(by) {
+        const place = places[folderIndex]
+        const now = place.custom
+        const size = StackSize.names.indexOf(StackSize.named(now.size))
+        const changed = Object.assign({}, now, folders.isClipboard(now)
+            ? { size: by === 0 ? "medium" : StackSize.names[Math.max(0, Math.min(StackSize.names.length - 1, size + by))] }
+            : { cell_size: by === 0 ? undefined : FolderKeys.resized(now.cell_size, by) })
+        choices.set("dock", "groups", groupsReplacing(place.listedAs, changed))
+        folders.listedFolder = changed
+    }
+
     function closeFolder() {
         folderIndex = -1
         springing = false
@@ -3078,6 +3097,15 @@ PanelWindow {
         dockThickness: dock.restingHeight
         wheelCloses: dock.scrollOpens
         slowly: dock.shell?.slowly ?? false
+        words: dock.words
+        heldKeys: heldOver.keys
+        marksPointed: dock.choices.value("dock", "mark_pointed") ?? false
+        cellSize: folders.listedFolder?.cell_size
+        order: folders.listedFolder?.order ?? "name"
+        fileOf: entry => clipboard ? "" : folders.isProgramFolder(folders.listedFolder)
+            ? heldOver.programs.fileOf(entry.path) : entry.path
+        onResizeWanted: by => dock.resizeOpenFolder(by)
+        onShortcutPassedOn: action => dock.shell?.run(action, dock.screen)
 
         // Once its window is let go, the folder's entries are too, so that a
         // folder that changes often (Downloads) is not read again and laid
@@ -3088,19 +3116,33 @@ PanelWindow {
             }
         }
 
-        onFileChosen: path => {
+        onFileRevealed: path => {
+            if (clipboard) {
+                return
+            }
             keyboard.leave()
             dock.closeFolder()
+            dock.revealFile(fileOf({ path: path }))
+        }
+        onFileChosen: (path, stays) => {
+            if (!stays || clipboard) {
+                keyboard.leave()
+                dock.closeFolder()
+            }
             if (clipboard) {
                 dock.shell.clipboardHistory.choose(path)
             } else {
                 folders.openEntry(folders.listedFolder, path)
             }
         }
-        onFolderChosen: {
+        onFolderChosen: path => {
             keyboard.leave()
             dock.closeFolder()
-            folders.openWhole(folders.listedFolder)
+            if (path !== "") {
+                folders.openFile(path)
+            } else {
+                folders.openWhole(folders.listedFolder)
+            }
         }
         onDismissed: dock.closeFolder()
     }

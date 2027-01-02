@@ -211,6 +211,7 @@ label_gap = 6             # between a name's bubble and its icon
 label_lift = 0            # optional: how far the bubble's middle stands above the icon's
 label_width = 220         # longer names get cut in the middle
 label = { background = "#202020f0", text_color = "#ffffff", height = 22, padding = 8 }   # optional: how the bubbles look, if different from [dock.label]
+selection_color = "#3e76d0"   # optional: behind the icon and the name that the keys chose
 open_image = "images/open-folder.png"   # optional, as in the grid below
 open_image_size = 56                   # optional, likewise
 

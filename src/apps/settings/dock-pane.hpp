@@ -30,6 +30,7 @@ class DockPane : public QWidget
     QList<QRadioButton*> buttons(const char* key, const QStringList& names, const QStringList& words);
     QWidget* dockTab();
     QWidget* iconsTab();
+    QWidget* stacksTab();
     QWidget* lookTab();
     QDialog* positionSheet();
     QDialog* hidingSheet();

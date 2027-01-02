@@ -271,6 +271,15 @@ tests = {
         'include': test_sources / 'shell/native',
         'dependencies': [qt_native, librsvg],
     },
+    'file-look': {
+        'sources': [
+            test_sources / 'shell/native/file-look.cpp',
+            test_sources / 'shell/native/thumbnails.cpp',
+            qt.compile_moc(headers: test_sources / 'shell/native/file-look.hpp', dependencies: qt_native),
+        ],
+        'include': test_sources / 'shell/native',
+        'dependencies': [qt_native],
+    },
     'thumbnails': {
         'sources': [
             test_sources / 'shell/native/thumbnails.cpp',
@@ -755,6 +764,14 @@ dock_menus_test = executable(
     cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
 )
 test('dock-menus', dock_menus_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
+folder_keys_test = executable(
+    'test-folder-keys',
+    ['test-folder-keys.cpp', qt.compile_moc(sources: 'test-folder-keys.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: ['-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"'],
+)
+test('folder-keys', folder_keys_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
 dock_keys_test = executable(
     'test-dock-keys',

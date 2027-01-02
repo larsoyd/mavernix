@@ -39,18 +39,19 @@ static QString cache_name(const QUrl& url)
     return QString::fromLatin1(QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Md5).toHex()) + ".png";
 }
 
-QString thumbnail_file(const QString& file)
+QString thumbnail_file(const QString& file, bool large)
 {
-    return cache_folder("large/") + cache_name(QUrl::fromLocalFile(QFileInfo(file).absoluteFilePath()));
+    return cache_folder(large ? "xx-large/" : "large/")
+        + cache_name(QUrl::fromLocalFile(QFileInfo(file).absoluteFilePath()));
 }
 
-QImage thumbnail_for(const QString& file, QString* error, int timeout_ms)
+QImage thumbnail_for(const QString& file, QString* error, int timeout_ms, bool large)
 {
     const QFileInfo info(file);
     const QUrl url = QUrl::fromLocalFile(info.absoluteFilePath());
     const qint64 mtime = info.lastModified().toSecsSinceEpoch();
-    const QString target = thumbnail_file(file);
-    const QString mark = cache_folder("fail/mavernix/") + cache_name(url);
+    const QString target = thumbnail_file(file, large);
+    const QString mark = cache_folder(large ? "fail/mavernix-large/" : "fail/mavernix/") + cache_name(url);
 
     if (QImage found = current(target, mtime); !found.isNull())
     {
@@ -61,12 +62,13 @@ QImage thumbnail_for(const QString& file, QString* error, int timeout_ms)
         *error = QStringLiteral("no preview before");
         return {};
     }
-    QDir().mkpath(cache_folder("large"));
+    QDir().mkpath(QFileInfo(target).path());
     QFile::setPermissions(cache_folder(""), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     QProcess helper;
     helper.setStandardInputFile(QProcess::nullDevice());
     helper.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    helper.start(QStringLiteral("mavernix-thumbnail"), {info.absoluteFilePath(), target});
+    const QStringList size = large ? QStringList{QStringLiteral("1024")} : QStringList();
+    helper.start(QStringLiteral("mavernix-thumbnail"), QStringList{info.absoluteFilePath(), target} + size);
     // a helper still running is killed with its QProcess
     if (!helper.waitForStarted(timeout_ms))
     {
@@ -94,14 +96,15 @@ namespace
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable
 {
   public:
-    ThumbnailResponse(const QString& file, const QSize& requested) : file(file), requested(requested)
+    ThumbnailResponse(const QString& file, const QSize& requested, bool large) :
+        file(file), requested(requested), large(large)
     {
         setAutoDelete(false);
     }
 
     void run() override
     {
-        picture = thumbnail_for(file, &failure);
+        picture = thumbnail_for(file, &failure, 12000, large);
         if (!picture.isNull() && requested.isValid())
         {
             picture = picture.scaled(requested, Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -119,6 +122,7 @@ class ThumbnailResponse : public QQuickImageResponse, public QRunnable
   private:
     QString file;
     QSize requested;
+    bool large;
     QImage picture;
     QString failure;
 };
@@ -126,7 +130,10 @@ class ThumbnailResponse : public QQuickImageResponse, public QRunnable
 
 QQuickImageResponse* ThumbnailProvider::requestImageResponse(const QString& id, const QSize& requested)
 {
-    auto* response = new ThumbnailResponse(QUrl::fromPercentEncoding(id.toUtf8()), requested);
+    static const QString mark = QStringLiteral("?large");
+    const bool large = id.endsWith(mark);
+    const QString path = QUrl::fromPercentEncoding(id.chopped(large ? mark.size() : 0).toUtf8());
+    auto* response = new ThumbnailResponse(path, requested, large);
     QThreadPool::globalInstance()->start(response);
     return response;
 }

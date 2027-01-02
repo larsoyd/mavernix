@@ -62,6 +62,7 @@ DockPane::DockPane(Choices& choices, QWidget* parent) : QWidget(parent), choices
     auto* tabs = new QTabWidget;
     tabs->addTab(dockTab(), word("dock_tab", "Dock"));
     tabs->addTab(iconsTab(), word("dock_tab_icons", "Icons"));
+    tabs->addTab(stacksTab(), word("dock_tab_stacks", "Stacks"));
     tabs->addTab(lookTab(), word("dock_tab_look", "Look"));
     auto* rows = new QVBoxLayout(this);
     rows->setContentsMargins(0, 0, 0, 0);
@@ -197,6 +198,16 @@ QWidget* DockPane::iconsTab()
     form->addDivider();
     form->addRow(word("dock_lock", "Lock:"),
         in_a_row({size_locked, box(word("dock_lock_contents", "Contents"), "lock_contents"), position_locked}));
+    form->setRowStretch(form->rowCount(), 1);
+    return tab;
+}
+
+QWidget* DockPane::stacksTab()
+{
+    auto* tab = new QWidget;
+    PaneForm* form = tab_form(tab);
+    form->addRow(word("dock_open_folders", "Open folders:"),
+        in_a_row({box(word("dock_mark_pointed", "Mark the item under the pointer"), "mark_pointed")}));
     form->setRowStretch(form->rowCount(), 1);
     return tab;
 }

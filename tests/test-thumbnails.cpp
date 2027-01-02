@@ -117,6 +117,21 @@ class TestThumbnails : public QObject
         QVERIFY(QFile::exists(cache() + QStringLiteral("/fail/mavernix/") + md5(file) + QStringLiteral(".png")));
     }
 
+    void aLargeOneIsMadeAndKeptApart()
+    {
+        const QString file = document();
+        const QString fresh = root.filePath(QStringLiteral("fresh.png"));
+        writeThumb(fresh, file, mtimeOf(file), Qt::green);
+        // the helper is told the size only for a large one
+        helper("[ \"$3\" = 1024 ] || exit 1; cp '" + fresh.toUtf8() + "' \"$2\"");
+        QString error;
+        QVERIFY(thumbnail_for(file, &error).isNull());
+        QCOMPARE(thumbnail_for(file, &error, 12000, true).pixelColor(1, 1), QColor(Qt::green));
+        QVERIFY(QFile::exists(cache() + QStringLiteral("/xx-large/") + md5(file) + QStringLiteral(".png")));
+        QVERIFY(!thumbnail_for(file, &error, 12000, true).isNull());
+        QCOMPARE(runs(), 2);
+    }
+
     void aChangedFileIsAskedAboutAgainAfterAFailure()
     {
         const QString file = document();

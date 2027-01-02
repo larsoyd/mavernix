@@ -257,6 +257,7 @@ class TestDockPane : public QObject
         row("Position", "lock_position", false);
         row("Reflect windows in the Dock's glass", "window_reflections", false);
         row("Hold Shift for slow motion", "slow_motion", false);
+        row("Mark the item under the pointer", "mark_pointed", false);
     }
 
     void aBoxStartsAsTheDockBehavesAndWritesItsKey()
@@ -380,14 +381,14 @@ class TestDockPane : public QObject
         QTRY_VERIFY_WITH_TIMEOUT(!strength->isEnabled(), 3000);
     }
 
-    void thePaneIsThreeTabsAndTwoSheets()
+    void thePaneIsFourTabsAndTwoSheets()
     {
         start();
         Choices choices;
         DockPane pane(choices);
         auto* tabs = pane.findChild<QTabWidget*>();
         QVERIFY(tabs != nullptr);
-        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->count(), 4);
         QCOMPARE(pane.findChildren<QDialog*>().size(), 2);
         pane.show();
         for (QDialog* sheet : pane.findChildren<QDialog*>())

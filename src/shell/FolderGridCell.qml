@@ -83,6 +83,7 @@ Item {
     }
 
     FolderEntryVisual {
+        id: visual
         visible: !page.visible && (cell.file?.picture ?? "") === ""
         anchors.horizontalCenter: parent.horizontalCenter
         y: (cell.folderGrid.shownIconSize - cell.pictureSize) / 2
@@ -158,7 +159,15 @@ Item {
         id: press
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: cell.folderGrid.open(cell.index)
+        onClicked: cell.folderGrid.open(cell.index, cell.folderGrid.held)
+        StackCarry {
+            press: press
+            onPulled: at => {
+                if (cell.file !== null) {
+                    cell.folderGrid.carried(cell.file, visual, press.mapToItem(visual, at.x, at.y))
+                }
+            }
+        }
         onContainsMouseChanged: {
             if (containsMouse) {
                 cell.folderGrid.pointedIndex = cell.index

@@ -1,10 +1,11 @@
-// A clear full-screen window above everything that shows an open folder's
-// grid or fan. A press outside it, or Escape, closes it; a grid takes the
-// other keys (FolderGrid.handleKey).
+// a clear window over the whole screen with an open folder's grid or fan
+// a press outside or Escape closes it, Space previews an entry, other keys go to the grid or fan
 
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "FolderKeys.js" as FolderKeys
+import "MediaKeys.js" as MediaKeys
 import "ThemeValues.js" as ThemeValues
 
 PanelWindow {
@@ -47,8 +48,25 @@ PanelWindow {
     // how far from its tile a drag may rest before the folder shuts again
     property real tileReach: 0
 
-    signal fileChosen(string path)
-    signal folderChosen()
+    // the keys held over the dock and its stacks, { super, alt }
+    property var heldKeys: ({})
+    readonly property var held: ({ command: heldKeys.super ?? false, option: heldKeys.alt ?? false })
+    // how wide a grid's cells were asked to be, undefined to fit the screen
+    property var cellSize: undefined
+    property string order: "name"
+    // the pointer chooses an entry by resting on it
+    property bool marksPointed: false
+    // an entry's file on the disk, "" for none to preview or drag
+    property var fileOf: entry => ""
+    property var words: ({})
+
+    // stays is that the folder is to stay open
+    signal fileChosen(string path, bool stays)
+    signal fileRevealed(string path)
+    // path is that of a folder opened inside it, "" for its own
+    signal folderChosen(string path)
+    signal resizeWanted(int by)
+    signal shortcutPassedOn(string action)
     signal dismissed()
     // the folder inside it was let go over, "" for the open one
     signal dropped(var drop, string folder)
@@ -76,8 +94,10 @@ PanelWindow {
     }
     property real shown: open ? 1 : 0
     onOpenChanged: {
+        looksAt = -1
         if (open) {
             grid.reset()
+            fan.reset()
         } else {
             warmUp()
         }
@@ -121,8 +141,9 @@ PanelWindow {
         interval: 60000
         onTriggered: overlay.keptMade = false
     }
+    // one that is shutting lets the next click through to the dock
     mask: Region {
-        item: overlay.showing ? pressesOutside : null
+        item: overlay.open ? pressesOutside : null
     }
 
     anchors {
@@ -159,20 +180,100 @@ PanelWindow {
         }
     }
 
+    readonly property var shownView: view === "fan" ? fan : grid
+    readonly property bool hasKeys: open && keys.activeFocus
+    readonly property var names: ({
+        [Qt.Key_Left]: "left", [Qt.Key_Right]: "right", [Qt.Key_Up]: "up", [Qt.Key_Down]: "down",
+        [Qt.Key_Tab]: "tab", [Qt.Key_Backtab]: "backtab", [Qt.Key_Home]: "home", [Qt.Key_End]: "end",
+        [Qt.Key_PageUp]: "pageup", [Qt.Key_PageDown]: "pagedown", [Qt.Key_Return]: "return", [Qt.Key_Enter]: "return",
+        [Qt.Key_Backspace]: "backspace"
+    })
     Item {
+        id: keys
         focus: overlay.open
+        property real spaceAt: 0
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape) {
-                overlay.dismissed()
-            } else if (overlay.view !== "grid" || !grid.handleKey(event)) {
+            if (MediaKeys.isModifier(event.key)) {
                 return
             }
             event.accepted = true
+            const held = modifier => (event.modifiers & modifier) !== 0
+            const passedOn = MediaKeys.actionOf(event.key)
+            if (passedOn !== "") {
+                overlay.shortcutPassedOn(passedOn)
+            } else if (event.key === Qt.Key_Escape || held(Qt.MetaModifier) && event.key === Qt.Key_Period) {
+                if (overlay.looksAt >= 0) {
+                    overlay.looksAt = -1
+                } else {
+                    overlay.dismissed()
+                }
+            } else if (event.key === Qt.Key_Space && !overlay.shownView.typing) {
+                if (!event.isAutoRepeat) {
+                    spaceAt = Date.now()
+                    overlay.look()
+                }
+            } else if (!overlay.shownView.handleKey({ name: overlay.names[event.key] ?? "", text: event.text.toLowerCase(),
+                                                      command: held(Qt.MetaModifier), option: held(Qt.AltModifier) })
+                       && held(Qt.MetaModifier)) {
+                // another shortcut works again at the next press
+                overlay.dismissed()
+            }
+        }
+        // held for longer, Space shows the preview only until it is let go
+        Keys.onReleased: event => {
+            if (event.key === Qt.Key_Space && !event.isAutoRepeat && Date.now() - spaceAt > 500) {
+                overlay.looksAt = -1
+            }
         }
     }
 
+    // --- The preview that Space shows -----------------------------------------------
+
+    // the entry it shows, -1 for none, and the one it goes on to after a moment
+    property int looksAt: -1
+    function look() {
+        const at = shownView.selectedIndex >= 0 ? shownView.selectedIndex : shownView.pointedIndex
+        looksAt = looksAt < 0 && shownView.fileAt(at) !== null && !previews ? at : -1
+    }
+    readonly property int selected: shownView.selectedIndex
+    onSelectedChanged: {
+        if (looksAt >= 0 && selected >= 0) {
+            moved.restart()
+        }
+    }
+    Timer {
+        id: moved
+        interval: 250
+        onTriggered: {
+            if (overlay.looksAt >= 0) {
+                overlay.looksAt = overlay.shownView.fileAt(overlay.selected) !== null ? overlay.selected : -1
+            }
+        }
+    }
+    StackPreview {
+        z: 1
+        settings: overlay.settings
+        boxLooks: overlay.settings.theme.menu
+        icons: themeIcons
+        words: overlay.words
+        entry: overlay.open && overlay.looksAt >= 0 && !moved.running ? overlay.shownView.fileAt(overlay.looksAt) : null
+        path: entry !== null ? overlay.fileOf(entry) : ""
+        aim: overlay.looksAt >= 0 ? overlay.shownView.boxOf(overlay.looksAt) : ({ x: 0, y: 0, width: 0, height: 0 })
+        readonly property real margin: Math.round(Math.min(44, overlay.width * 0.02))
+        readonly property real highest: (overlay.settings.theme.panel?.height ?? 0) + margin
+        free: ({ x: margin + (overlay.side === "left" ? overlay.dockThickness : 0), y: highest,
+                 width: overlay.width - 2 * margin - (overlay.sideways ? overlay.dockThickness : 0),
+                 height: overlay.height - highest - margin - (overlay.sideways ? 0 : overlay.dockThickness) })
+    }
+    IconSource {
+        id: themeIcons
+    }
+
     FolderFan {
+        id: fan
         visible: overlay.view === "fan"
+        held: overlay.held
+        marksPointed: overlay.marksPointed
         settings: overlay.settings
         entries: overlay.entries
         openLabel: overlay.openLabel
@@ -184,13 +285,20 @@ PanelWindow {
         y: overlay.anchorY
         shown: overlay.shown
 
-        onFileChosen: path => overlay.fileChosen(path)
-        onFolderChosen: overlay.folderChosen()
+        onFileChosen: (path, stays) => overlay.fileChosen(path, stays)
+        onFileRevealed: path => overlay.fileRevealed(path)
+        onFolderChosen: overlay.folderChosen("")
+        onCarried: (entry, icon, at) => handout.hand(overlay.fileOf(entry), icon, at)
     }
 
     FolderGrid {
         id: grid
         visible: overlay.view === "grid"
+        held: overlay.held
+        marksPointed: overlay.marksPointed
+        cellSize: overlay.cellSize
+        onCellSizeChanged: overlay.looksAt = -1
+        order: overlay.order
         settings: overlay.settings
         plainBoxLooks: overlay.plainBoxLooks
         title: overlay.title
@@ -242,8 +350,44 @@ PanelWindow {
             }
         ]
 
-        onFileChosen: path => overlay.fileChosen(path)
-        onFolderChosen: overlay.folderChosen()
+        onFileChosen: (path, stays) => overlay.fileChosen(path, stays)
+        onFileRevealed: path => overlay.fileRevealed(path)
+        onFolderChosen: path => overlay.folderChosen(path)
+        onResizeWanted: by => overlay.resizeWanted(by)
+        onCarried: (entry, icon, at) => handout.hand(overlay.fileOf(entry), icon, at)
+    }
+
+    // an entry dragged out with its real file, the folder shuts as that begins
+    Item {
+        id: handout
+        property string path: ""
+        property var picture: null
+        property point at: Qt.point(0, 0)
+        property real side: 64
+        function hand(file, icon, at) {
+            const size = Qt.size(icon.width * Screen.devicePixelRatio, icon.height * Screen.devicePixelRatio)
+            if (file === "" || !icon.grabToImage(result => {
+                handout.picture = result
+                handout.side = icon.width
+                handout.at = at
+                overlay.dismissed()
+                handout.path = file
+            }, size)) {
+                console.log("[dock] drag refused: " + (file === "" ? "no file" : "no picture"))
+            }
+        }
+        opacity: 0
+        Drag.active: path !== ""
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.MoveAction | Qt.CopyAction | Qt.LinkAction
+        Drag.mimeData: ({ "text/uri-list": FolderKeys.addressOf(path) + "\r\n" })
+        Drag.imageSource: picture?.url ?? ""
+        Drag.imageSourceSize: Qt.size(side * Screen.devicePixelRatio, side * Screen.devicePixelRatio)
+        Drag.hotSpot: at
+        Drag.onDragFinished: {
+            path = ""
+            picture = null
+        }
     }
 
     DropArea {

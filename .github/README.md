@@ -77,6 +77,8 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 - Holding Shift can slow the desktop's motions down: minimizing, folders, the app grid, the window overview and a program's windows. Settings, Dock turns it on.
 - Scrolling on a dock icon can show its windows or its folder. Settings, Dock turns it on.
 - Folders in the dock spring open when you hold files over them, or at once with the space bar. Over a program the space bar shows its windows, and resting on one brings it up to drop the files in. Settings, Dock can let every icon open by itself.
+- In a folder opened from the dock the space bar shows an item large beside it: a picture, the start of a text, the first page of a PDF or its icon with size and date. Items can be dragged out, Super and a click shows one in the file manager, and Alt opens one and keeps the folder open.
+- The fan takes the arrow keys and letters as the grid does, and Super with plus or minus sizes the items in a grid. A folder inside a grid opens in the same box, with a button to go back. Settings, Dock can let the pointer mark items too.
 - Links from a browser can be kept in the dock, and a program's launcher dropped there becomes its icon. Holding Super while dragging an icon out takes its file along instead of removing it.
 - Files dropped on the dock's trash play the trash sound once they are in the trash, as the Mac dock does.
 - The app grid sizes its icons and spacing to the screen, as Launchpad does.

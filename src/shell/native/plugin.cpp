@@ -22,6 +22,7 @@
 #include "emoji-set.hpp"
 #include "entry-cursor.hpp"
 #include "file-kind.hpp"
+#include "file-look.hpp"
 #include "folder-contents.hpp"
 #include "folder-watch.hpp"
 #include "held-keys.hpp"
@@ -95,6 +96,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<EmojiSet>(uri, major_version, minor_version, "EmojiSet");
     qmlRegisterType<EntryCursor>(uri, major_version, minor_version, "EntryCursor");
     qmlRegisterType<FileKind>(uri, major_version, minor_version, "FileKind");
+    qmlRegisterType<FileLook>(uri, major_version, minor_version, "FileLook");
     qmlRegisterType<FolderContents>(uri, major_version, minor_version, "FolderContents");
     qmlRegisterType<FolderWatch>(uri, major_version, minor_version, "FolderWatch");
     qmlRegisterType<HeldKeys>(uri, major_version, minor_version, "HeldKeys");

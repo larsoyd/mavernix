@@ -239,7 +239,7 @@ groups = [
 ```
 
 - `shell` runs one of the shell's actions (see [the desktop's menus](#the-desktops-menus)), `command` runs a command.
-- `folder` shows what's in a folder, as a `"fan"`, a `"grid"`, a `"list"` or `"automatic"` (a fan while the folder is small, else a grid), sorted by `"name"`, `"added"`, `"modified"`, `"created"` or `"kind"`.
+- `folder` shows what's in a folder, as a `"fan"`, a `"grid"`, a `"list"` or `"automatic"` (a fan while the folder is small, else a grid), sorted by `"name"`, `"added"`, `"modified"`, `"created"` or `"kind"`. `cell_size` is how wide an item's place in the grid is, from 80 to 512 pixels, which Super with plus and minus changes while the grid is open. Without it the grid shows as many as fit.
 - `programs = true` is a folder of every installed program, shown like any folder, as a `"fan"`, a `"grid"` or a `"list"`. Its `order` is the same as a folder's: by `"added"` the newest programs come first, and by `"kind"` they're grouped by their main category. Its `subfolders`, each `{ name, icon, categories }`, gather the programs of those categories into a folder inside it, such as Sea Lion's Utilities for the `System` category; in a grid it opens in place with a back button, in a list as a submenu. A grid with more programs than fit on the screen scrolls. Its last entry opens the app grid. Both desktops have one. If you removed it, drag a folder of launchers, such as `/usr/share/applications`, onto the dock to get it back.
 
 Once you've changed the dock by hand, your own groups in `NAME.json` replace the config's, so a new place in the config only shows up after you delete that file.
@@ -265,6 +265,7 @@ attention_bounce = true    # the icon of a program that wants attention bounces
 scroll_opens = false       # the wheel over an icon opens it
 spring_every_icon = false  # files resting on any icon open it, not only on folders
 slow_motion = false        # Shift held slows the desktop's motions down to five seconds
+mark_pointed = false       # in an open folder the pointer marks items as the arrow keys do
 lock_size = false          # the divider doesn't resize the dock
 lock_contents = false      # nothing is added, moved or taken out
 lock_position = false      # the dock stays on its side

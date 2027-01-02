@@ -1,18 +1,11 @@
-// A folder's contents as a grid of icons in a box pointing at its dock
-// tile, with a last entry that opens the folder. Looks: the theme's
-// [dock.folder.grid] (docs/themes/, "Folders in the dock"); without box
-// pictures the box is drawn like a menu's.
-//
-// How big it gets is FolderGridLayout.js's; one entry is a FolderGridCell.
-// A folder with more than fits scrolls, by wheel or drag, and comes to rest
-// on a whole row. The arrow keys choose an entry, Return opens it, and
-// typing jumps to a name (handleKey, called by FolderOverlay). An entry with
-// `entries` of its own is a folder inside: it opens in the same box, with a
-// back button.
+// a folder's contents as a grid of icons in a box pointing at its dock tile
+// it scrolls by whole rows, and a folder inside opens in the same box
 
 import QtQuick
 import QtQuick.Effects
+import Shell.Native
 import "FolderGridLayout.js" as FolderGridLayout
+import "FolderKeys.js" as FolderKeys
 import "ThemeValues.js" as ThemeValues
 
 Item {
@@ -38,10 +31,17 @@ Item {
     required property real freeWidth
     required property real freeHeight
 
-    signal fileChosen(string path)
-    signal folderChosen()
+    // stays is that the folder is to stay open
+    signal fileChosen(string path, bool stays)
+    signal fileRevealed(string path)
+    // path is that of a folder opened inside, "" for the grid's own
+    signal folderChosen(string path)
+    // a size larger or smaller, or 0 to fit the screen again
+    signal resizeWanted(int by)
 
-    readonly property var looks: settings.theme.dock.folder?.grid ?? ({})
+    // how wide a cell was asked to be, undefined to fit the screen
+    property var cellSize: undefined
+    readonly property var looks: FolderGridLayout.sized(settings.theme.dock.folder?.grid ?? ({}), cellSize)
     readonly property var font: settings.theme.fonts.dock_folder ?? settings.theme.fonts.interface
     readonly property var previewFrame: settings.theme.desktop?.icons?.preview_frame ?? null
     readonly property string themeDirectory: settings.theme_directory
@@ -59,7 +59,19 @@ Item {
     // where the view stood when it was opened, for going back:
     // [{ folder, contentY, selected }].
     property var trail: []
-    readonly property var shownEntries: trail.length > 0 ? trail[trail.length - 1].folder.entries : entries
+    // one on the disk is read once it opens, in the same order
+    property string order: "name"
+    readonly property string insidePath: {
+        const folder = trail.length > 0 ? trail[trail.length - 1].folder : null
+        return folder !== null && folder.entries === undefined ? folder.path : ""
+    }
+    FolderContents {
+        id: inside
+        path: grid.insidePath
+        order: grid.order
+    }
+    readonly property var shownEntries:
+        trail.length > 0 ? trail[trail.length - 1].folder.entries ?? inside.entries : entries
     readonly property string shownTitle: trail.length > 0 ? trail[trail.length - 1].folder.name : title
 
     // --- Preview ---------------------------------------------------------------------
@@ -104,7 +116,7 @@ Item {
         pointedIndex = -1
         previewedIndex = -1
         selectedIndex = -1
-        typed = ""
+        ahead.clear()
     }
 
     function openInside(folder) {
@@ -112,7 +124,7 @@ Item {
         snap.stop()
         cells.contentY = 0
         selectedIndex = -1
-        typed = ""
+        ahead.clear()
     }
 
     // Back to the folder before, where it stood.
@@ -127,14 +139,17 @@ Item {
         selectedIndex = left.selected
     }
 
-    function open(index) {
-        const file = index < shownEntries.length ? shownEntries[index] : null
+    // with Super it is shown in the file manager, with Alt the folder stays open
+    function open(index, held) {
+        const file = fileAt(index)
         if (file === null) {
-            folderChosen()
-        } else if (file.entries !== undefined) {
+            folderChosen(insidePath)
+        } else if (held.command && file.path !== "") {
+            fileRevealed(file.path)
+        } else if (file.entries !== undefined || (file.isFolder ?? false)) {
             openInside(file)
         } else {
-            fileChosen(file.path)
+            fileChosen(file.path, held.option)
         }
     }
 
@@ -162,15 +177,32 @@ Item {
 
     // -1 while there is none.
     property int selectedIndex: -1
-    // What was typed to find an entry by its name.
-    property string typed: ""
-    // Letters typed after this long a pause start a new name.
-    readonly property int typingPauseMs: 1000
+    readonly property bool typing: ahead.typed !== ""
+    TypeAhead {
+        id: ahead
+    }
+    // the pointer chooses too, as the keys do
+    property bool marksPointed: false
+    onPointedIndexChanged: {
+        if (marksPointed && pointedIndex >= 0 && !snap.running && !cells.moving) {
+            selectedIndex = pointedIndex
+        }
+    }
+    // the keys held, { command, option }
+    property var held: ({ command: false, option: false })
+    // entry is dragged out by its icon, taken at that point of it
+    signal carried(var entry, Item icon, point at)
 
-    Timer {
-        id: typingPause
-        interval: grid.typingPauseMs
-        onTriggered: grid.typed = ""
+    function fileAt(index) {
+        return index >= 0 && index < shownEntries.length ? shownEntries[index] : null
+    }
+    // the entry's box, as the grid stands open
+    function boxOf(index) {
+        return {
+            x: x + cells.x + sidePadding + index % columns * shownCellWidth,
+            y: y + cells.y + Math.floor(index / columns) * shownCellHeight - cells.contentY,
+            width: shownCellWidth, height: shownCellHeight
+        }
     }
 
     function select(index) {
@@ -178,40 +210,56 @@ Item {
         showRowOf(selectedIndex)
     }
 
-    // The first press chooses the first entry; later ones move from the chosen one.
-    function moveSelection(columnsBy, rowsBy) {
-        if (selectedIndex < 0) {
-            select(0)
-            return
+    // the first press chooses the first entry in view, or the last one going back
+    function moveSelection(key) {
+        const firstRow = Math.round(cells.contentY / shownCellHeight)
+        const to = FolderKeys.inGrid(key, selectedIndex, {
+            count: entryCount, columns: columns, first: firstRow * columns, last: (firstRow + shownRows) * columns - 1
+        })
+        if (to >= 0) {
+            select(to)
         }
-        select(selectedIndex + columnsBy + rowsBy * columns)
     }
 
     function typeToSelect(letter) {
-        typed += letter.toLowerCase()
-        typingPause.restart()
-        const found = shownEntries.findIndex(file => file.name.toLowerCase().startsWith(typed))
+        const found = ahead.add(letter, shownEntries.map(file => file.name))
         if (found >= 0) {
             select(found)
         }
     }
 
-    // Whether the key was one the grid uses.
-    function handleKey(event) {
-        if (event.key === Qt.Key_Left) {
-            moveSelection(-1, 0)
-        } else if (event.key === Qt.Key_Right) {
-            moveSelection(1, 0)
-        } else if (event.key === Qt.Key_Up) {
-            moveSelection(0, -1)
-        } else if (event.key === Qt.Key_Down) {
-            moveSelection(0, 1)
-        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selectedIndex >= 0) {
-            open(selectedIndex)
-        } else if (event.key === Qt.Key_Backspace && trail.length > 0) {
+    // whether the grid uses what was pressed, { name, text, command, option }
+    function handleKey(key) {
+        const opens = key.name === "return" || key.command && (key.name === "down" || key.text === "o")
+        if (opens) {
+            if (selectedIndex >= 0) {
+                open(selectedIndex, { command: key.command && key.name === "return", option: key.option })
+            }
+        } else if (key.command) {
+            if (key.name === "up" && trail.length > 0) {
+                do {
+                    goBack()
+                } while (key.option && trail.length > 0)
+            } else if (key.text === "+" || key.text === "=") {
+                resizeWanted(1)
+            } else if (key.text === "-") {
+                resizeWanted(-1)
+            } else if (key.text === "0") {
+                resizeWanted(0)
+            } else {
+                return false
+            }
+        } else if (["left", "right", "up", "down", "tab", "backtab"].includes(key.name)) {
+            moveSelection(key.name)
+        } else if (key.name === "home" || key.name === "end") {
+            scrollTo(key.name === "home" ? 0 : lowestY)
+        } else if (key.name === "pageup" || key.name === "pagedown") {
+            const page = shownRows * shownCellHeight * (key.name === "pageup" ? -1 : 1)
+            scrollTo(Math.max(0, Math.min(lowestY, (snap.running ? snap.to : cells.contentY) + page)))
+        } else if (key.name === "backspace" && trail.length > 0) {
             goBack()
-        } else if (event.text.length === 1 && event.text.trim() !== "") {
-            typeToSelect(event.text)
+        } else if (key.text.length === 1 && (key.text.trim() !== "" || typing)) {
+            typeToSelect(key.text)
         } else {
             return false
         }

@@ -3,8 +3,8 @@
 
 import QtQuick
 import Quickshell.Wayland
-import Shell.Native
 import "DockKeys.js" as DockKeys
+import "MediaKeys.js" as MediaKeys
 
 Item {
     id: keyboard
@@ -49,20 +49,6 @@ Item {
         typed = ""
     }
 
-    // or the compositor would take Return for a terminal and Q for the window in front
-    ShortcutPause {
-        paused: keyboard.taken
-    }
-    // what is held back with them and has nothing to do with the dock
-    readonly property var passedOn: ({
-        [Qt.Key_VolumeUp]: "volume_up", [Qt.Key_VolumeDown]: "volume_down", [Qt.Key_VolumeMute]: "volume_mute",
-        [Qt.Key_MonBrightnessUp]: "brightness_up", [Qt.Key_MonBrightnessDown]: "brightness_down",
-        [Qt.Key_MediaPlay]: "media_play_pause", [Qt.Key_MediaTogglePlayPause]: "media_play_pause",
-        [Qt.Key_MediaNext]: "media_next", [Qt.Key_MediaPrevious]: "media_previous"
-    })
-    readonly property var modifierKeys: [Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta,
-                                         Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_CapsLock]
-
     function tiles() {
         return dock.places.map((place, index) => ({
             key: place.key, divides: place.isSeparator, stops: !place.isSeparator && !(place.leaving ?? false),
@@ -100,12 +86,13 @@ Item {
         [Qt.Key_Q]: "q", [Qt.Key_H]: "h", [Qt.Key_Period]: "."
     })
     Keys.onPressed: event => {
-        if (!on || modifierKeys.includes(event.key)) {
+        if (!on || MediaKeys.isModifier(event.key)) {
             return
         }
         event.accepted = true
-        if (passedOn[event.key] !== undefined) {
-            dock.shell?.run(passedOn[event.key], dock.screen)
+        const passedOn = MediaKeys.actionOf(event.key)
+        if (passedOn !== "") {
+            dock.shell?.run(passedOn, dock.screen)
             return
         }
         const held = modifier => (event.modifiers & modifier) !== 0

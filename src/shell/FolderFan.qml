@@ -5,7 +5,9 @@
 // icon's bottom edge.
 
 import QtQuick
+import QtQuick.Effects
 import Quickshell
+import "FolderKeys.js" as FolderKeys
 import "ThemeValues.js" as ThemeValues
 
 Item {
@@ -27,11 +29,82 @@ Item {
     property real freeHeight: 800
     property real freeWidth: 1280
     property real anchorScreenX: 640
+    // the keys held, { command, option }
+    property var held: ({ command: false, option: false })
 
-    signal fileChosen(string path)
+    // stays is that the folder is to stay open
+    signal fileChosen(string path, bool stays)
+    signal fileRevealed(string path)
     signal folderChosen()
+    // entry is dragged out by its icon, taken at that point of it
+    signal carried(var entry, Item icon, point at)
+
+    // --- The entry the keys chose, 0 nearest to the dock ------------------------
+
+    property int selectedIndex: -1
+    property int pointedIndex: -1
+    property bool marksPointed: false
+    onPointedIndexChanged: {
+        if (marksPointed && pointedIndex >= 0) {
+            selectedIndex = pointedIndex
+        }
+    }
+    readonly property bool typing: ahead.typed !== ""
+    TypeAhead {
+        id: ahead
+    }
+    function reset() {
+        selectedIndex = -1
+        pointedIndex = -1
+        ahead.clear()
+    }
+    function fileAt(index) {
+        return index >= 0 && index < shownFiles ? entries[index] : null
+    }
+    // the icon's box, as the fan stands open
+    function boxOf(index) {
+        const middle = placeAt(index)
+        return { x: x + middle.x - iconSize / 2, y: y + middle.y - iconSize / 2, width: iconSize, height: iconSize }
+    }
+
+    // with Super it is shown in the file manager, with Alt the folder stays open
+    function open(index, held) {
+        const file = fileAt(index)
+        if (file === null) {
+            folderChosen()
+        } else if (held.command) {
+            fileRevealed(file.path)
+        } else if (file.entries !== undefined) {
+            // a fan cannot open a folder inside, the folder's own place can
+            folderChosen()
+        } else {
+            fileChosen(file.path, held.option)
+        }
+    }
+    // whether the fan uses what was pressed, { name, text, command, option }
+    function handleKey(key) {
+        const opens = key.name === "return" || key.command && (key.name === "down" || key.text === "o")
+        if (opens) {
+            if (selectedIndex >= 0) {
+                open(selectedIndex, { command: key.command && key.name === "return", option: key.option })
+            }
+        } else if (key.command) {
+            return false
+        } else if (["left", "right", "up", "down", "tab", "backtab"].includes(key.name)) {
+            selectedIndex = FolderKeys.inFan(key.name, selectedIndex, shownFiles + 1)
+        } else if (key.text.length === 1 && (key.text.trim() !== "" || typing)) {
+            const found = ahead.add(key.text, entries.slice(0, shownFiles).map(file => file.name))
+            if (found >= 0) {
+                selectedIndex = found
+            }
+        } else {
+            return false
+        }
+        return true
+    }
 
     readonly property var looks: settings.theme.dock.folder?.fan ?? ({})
+    readonly property color selectionColor: ThemeValues.color(looks.selection_color ?? "#3e76d0")
     readonly property var labelLooks: looks.label ?? settings.theme.dock.label
     readonly property var font: settings.theme.fonts.dock_folder ?? settings.theme.fonts.interface
     readonly property var previewFrame: settings.theme.desktop?.icons?.preview_frame ?? null
@@ -98,6 +171,7 @@ Item {
             required property int index
             readonly property var file: index < fan.shownFiles ? fan.entries[index] : null
             readonly property var place: fan.placeAt(index * fan.shown)
+            readonly property bool chosen: index === fan.selectedIndex
 
             // A point at the entry's middle; icon and name turn around it.
             x: place.x
@@ -112,7 +186,20 @@ Item {
             readonly property real pictureSize:
                 (hasOwnPicture ? (fan.looks.open_image_size ?? fan.baseIconSize) * fan.fanScale : fan.iconSize)
 
+            // soft at its edges, as its name's bubble takes the colour whole
+            RectangularShadow {
+                visible: entry.chosen
+                x: -fan.iconSize / 2
+                y: -fan.iconSize / 2
+                width: fan.iconSize
+                height: fan.iconSize
+                radius: 4
+                blur: 4
+                color: fan.selectionColor
+            }
+
             FolderEntryVisual {
+                id: visual
                 x: -width / 2
                 y: -height / 2
                 width: entry.pictureSize
@@ -131,7 +218,7 @@ Item {
                 width: name.width + 2 * (fan.labelLooks.padding ?? 8)
                 height: fan.labelLooks.height ?? 20
                 radius: height / 2
-                color: ThemeValues.color(fan.labelLooks.background)
+                color: entry.chosen ? fan.selectionColor : ThemeValues.color(fan.labelLooks.background)
                 x: fan.labelsOnRight
                     ? (fan.iconSize / 2 + fan.labelGap)
                     : (-fan.iconSize / 2 - fan.labelGap - width)
@@ -162,16 +249,21 @@ Item {
                 y: -fan.iconSize / 2
                 width: Math.max(fan.iconSize / 2, bubble.x + bubble.width) - x
                 height: fan.iconSize
-                onClicked: {
-                    if (entry.file !== null) {
-                        // A fan cannot open a folder inside; the folder's own place can.
-                        if (entry.file.entries !== undefined) {
-                            fan.folderChosen()
-                        } else {
-                            fan.fileChosen(entry.file.path)
+                hoverEnabled: true
+                onContainsMouseChanged: {
+                    if (containsMouse) {
+                        fan.pointedIndex = entry.index
+                    } else if (fan.pointedIndex === entry.index) {
+                        fan.pointedIndex = -1
+                    }
+                }
+                onClicked: fan.open(entry.index, fan.held)
+                StackCarry {
+                    press: press
+                    onPulled: at => {
+                        if (entry.file !== null) {
+                            fan.carried(entry.file, visual, press.mapToItem(visual, at.x, at.y))
                         }
-                    } else {
-                        fan.folderChosen()
                     }
                 }
             }
