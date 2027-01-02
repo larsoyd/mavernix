@@ -1,0 +1,184 @@
+-- What someone who holds files over the dock can count on
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, leb, length, ltb, refl, true,
+    ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.layout.specs.Drops use
+    Spot, across, action, after_all, aim, aimed, between, gap_at, goes, in_middle, into, left_of, over, spot, stays_left
+from Rattle.layout.types use Copies, Links, drops-Icon as Icon
+from native.List use get_elem?
+from std.Path use subst, sym
+
+-- Files always have a place to go, unless the row is to stay whole
+pub a_drop_has_a_place : (row : List Icon) (x last : ℕ) (gap : Option ℕ)
+    → (aim row x last gap false).gap ≡ None → (n : ℕ) × ((aim row x last gap false).icon ≡ Some n)
+a_drop_has_a_place row x last gap none = go (spot x row) gap none
+  where
+    go : (at : Spot) (gap : Option ℕ) → (goes x last gap false at).gap ≡ None
+        → (n : ℕ) × ((goes x last gap false at).icon ≡ Some n)
+    go (between n) gap none = absurd grind_qf
+    go (over n icon) (Some gap) none = absurd grind_qf
+    go (over n icon) None none = (n, grind_qf)
+
+pub a_whole_row_never_parts : (row : List Icon) (x last : ℕ) (gap : Option ℕ)
+    → (aim row x last gap true).gap ≡ None
+a_whole_row_never_parts row x last gap = go (spot x row)
+  where
+    go : (at : Spot) → (goes x last gap true at).gap ≡ None
+    go (between n) = refl
+    go (over n icon) = refl
+
+-- A closed row parts only where no icon takes the files
+pub a_row_parts_beside_what_takes_them : (row : List Icon) (x last n : ℕ)
+    → (aim row x last None false).icon ≡ Some n → (aim row x last None false).gap ≡ None
+a_row_parts_beside_what_takes_them row x last n is = go (spot x row) is
+  where
+    go : (at : Spot) → (goes x last None false at).icon ≡ Some n → (goes x last None false at).gap ≡ None
+    go (between m) is = absurd grind_qf
+    go (over m icon) is = grind_qf
+
+-- Where the pointer is said to be
+abbrev pub Under : (x n : ℕ) → List Icon → Icon → Type 0
+Under x n row icon = get_elem? row n ≡ Some icon × icon.left ≤ x × x ≤ icon.right
+
+after_the_first : (past before : Bool) (rest : Spot) (i icon : Icon) (n : ℕ)
+    → cond past (after_all 1 rest) (cond before (between 0) (over 0 i)) ≡ over (suc n) icon → rest ≡ over n icon
+after_the_first true before (between m) i icon n at = absurd grind_qf
+after_the_first true before (over m j) i icon n at = grind
+after_the_first false true rest i icon n at = absurd grind_qf
+after_the_first false false rest i icon n at = absurd grind
+
+pub what_is_over_is_under_the_pointer : (x n : ℕ) (row : List Icon) (icon : Icon)
+    → spot x row ≡ over n icon → Under x n row icon
+what_is_over_is_under_the_pointer x n [] icon at = absurd grind_qf
+what_is_over_is_under_the_pointer x zero (i ∷ rest) icon at = grind
+what_is_over_is_under_the_pointer x (suc n) (i ∷ rest) icon at =
+    what_is_over_is_under_the_pointer x n rest icon
+      (after_the_first (ltb i.right x) (ltb x i.left) (spot x rest) i icon n at)
+
+who_takes : (x last m n : ℕ) (icon : Icon) (gap : Option ℕ) (whole : Bool)
+    → (goes x last gap whole (over m icon)).icon ≡ Some n → (m ≡ n) × (icon.takes ≡ true)
+who_takes x last m n icon gap true is = (grind_qf, grind_qf)
+who_takes x last m n icon (Some gap) false is = (grind_qf, grind_qf)
+who_takes x last m n icon None false is = (grind_qf, grind_qf)
+
+no_icon_between : (x last m n : ℕ) (gap : Option ℕ) (whole : Bool)
+    → (goes x last gap whole (between m)).icon ≡ Some n → ⊥
+no_icon_between x last m n gap true is = grind_qf
+no_icon_between x last m n gap false is = grind_qf
+
+-- Only an icon under the pointer that takes the files gets them
+pub only_what_takes_them_gets_them : (row : List Icon) (x last n : ℕ) (gap : Option ℕ) (whole : Bool)
+    → (aim row x last gap whole).icon ≡ Some n
+    → (icon : Icon) × Under x n row icon × (icon.takes ≡ true)
+only_what_takes_them_gets_them row x last n gap whole is = go (spot x row) refl is
+  where
+    go : (at : Spot) → spot x row ≡ at → (goes x last gap whole at).icon ≡ Some n
+        → (icon : Icon) × Under x n row icon × (icon.takes ≡ true)
+    go (between m) here is = absurd (no_icon_between x last m n gap whole is)
+    go (over m icon) here is =
+        let who = who_takes x last m n icon gap whole is in
+        let same : spot x row ≡ over n icon = grind_qf only (here, who.0) in
+        let under = what_is_over_is_under_the_pointer x n row icon same in
+        (icon, under, who.1)
+
+-- One place of the pointer is as far along the row as another, or further
+abbrev pub Further : Spot → Spot → Type 0
+Further (between n) (between m) = n ≤ m
+Further (between n) (over m _) = n ≤ m
+Further (over n _) (between m) = n < m
+Further (over n i) (over m j) = (n < m) ⊎ (n ≡ m × i ≡ j)
+
+further_by_one : (a b : Spot) → Further a b → Further (after_all 1 a) (after_all 1 b)
+further_by_one (between n) (between m) on = omega
+further_by_one (between n) (over m j) on = omega
+further_by_one (over n i) (between m) on = omega
+further_by_one (over n i) (over m j) on = elim on [ inl less ↦ inl omega | inr same ↦ inr (omega, same.1) ]
+
+zero_first : (at : Spot) (icon : Icon) → Further (between 0) (after_all 1 at) × Further (over 0 icon) (after_all 1 at)
+zero_first (between m) icon = (omega, omega)
+zero_first (over m j) icon = (omega, inl omega)
+
+-- Past the icon, or else before its left side, for the two places of the pointer
+one_icon : (past_x past_y before_x before_y : Bool) (a b : Spot) (icon : Icon)
+    → (past_x ≡ true → past_y ≡ true) → (before_y ≡ true → before_x ≡ true) → Further a b
+    → Further (cond past_x (after_all 1 a) (cond before_x (between 0) (over 0 icon)))
+        (cond past_y (after_all 1 b) (cond before_y (between 0) (over 0 icon)))
+one_icon true true before_x before_y a b icon past before on = further_by_one a b on
+one_icon true false before_x before_y a b icon past before on = absurd (grind_qf (past refl))
+one_icon false true true before_y a b icon past before on = (zero_first b icon).0
+one_icon false true false before_y a b icon past before on = (zero_first b icon).1
+one_icon false false true true a b icon past before on = omega
+one_icon false false true false a b icon past before on = omega
+one_icon false false false true a b icon past before on = absurd (grind_qf (before refl))
+one_icon false false false false a b icon past before on = inr (refl, refl)
+
+further_along : (x y : ℕ) (row : List Icon) → x ≤ y → Further (spot x row) (spot y row)
+further_along x y [] on = omega
+further_along x y (icon ∷ rest) on =
+    one_icon (ltb icon.right x) (ltb icon.right y) (ltb x icon.left) (ltb y icon.left) (spot x rest) (spot y rest) icon
+      (λ past. grind) (λ before. grind) (further_along x y rest on)
+
+abbrev pub gap_from : (x last : ℕ) → Option ℕ → Spot → ℕ
+gap_from x last gap (between n) = n
+gap_from x last gap (over n icon) = gap_at x last n gap icon
+
+gap_is : (x last n : ℕ) (gap : Option ℕ) (at : Spot)
+    → (goes x last gap false at).gap ≡ Some n → n ≡ gap_from x last gap at
+gap_is x last n gap (between m) is = grind_qf
+gap_is x last n (Some gap) (over m icon) is = grind_qf
+gap_is x last n None (over m icon) is = grind_qf
+
+either_side : (left : Bool) (n : ℕ) → (cond left (n + 1) n ≡ n) ⊎ (cond left (n + 1) n ≡ n + 1)
+either_side true n = inr refl
+either_side false n = inl refl
+
+-- A pointer that moves on over one icon leaves the gap where it is or takes it along
+over_one_on : (x y n r : ℕ) (icon : Icon) → x < y → (r ≡ n) ⊎ (r ≡ n + 1) → r ≤ gap_at y x n (Some r) icon
+over_one_on x y n r icon less at = grind
+
+over_one_back : (x y n r : ℕ) (icon : Icon) → y < x → (r ≡ n) ⊎ (r ≡ n + 1) → gap_at y x n (Some r) icon ≤ r
+over_one_back x y n r icon less at = grind
+
+-- From one place to one further on, and back
+on_and_back : (x last y : ℕ) (gap : Option ℕ) (a b : Spot) → x < y → Further a b
+    → gap_from x last gap a ≤ gap_from y x (Some (gap_from x last gap a)) b
+on_and_back x last y gap (between n) (between m) less on = on
+on_and_back x last y gap (between n) (over m icon) less on = grind
+on_and_back x last y gap (over n icon) (between m) less on = grind
+on_and_back x last y gap (over n icon) (over m other) less on = elim on [
+    | inl before ↦ grind
+    | inr same ↦
+        subst (λ k. gap_at x last n gap icon ≤ gap_at y x k (Some (gap_at x last n gap icon)) other) same.0
+          (over_one_on x y n (gap_at x last n gap icon) other less (either_side (stays_left x last n gap icon) n))
+  ]
+
+back : (x last y : ℕ) (gap : Option ℕ) (a b : Spot) → y < x → Further b a
+    → gap_from y x (Some (gap_from x last gap a)) b ≤ gap_from x last gap a
+back x last y gap (between n) (between m) less on = on
+back x last y gap (between n) (over m icon) less on = grind
+back x last y gap (over n icon) (between m) less on = grind
+back x last y gap (over n icon) (over m other) less on = elim on [
+    | inl before ↦ grind
+    | inr same ↦
+        subst (λ k. gap_at y x k (Some (gap_at x last n gap icon)) other ≤ gap_at x last n gap icon) (sym same.0)
+          (over_one_back x y n (gap_at x last n gap icon) other less (either_side (stays_left x last n gap icon) n))
+  ]
+
+-- The gap never moves against the hand, so it does not flicker where the hand shakes
+pub the_gap_goes_with_the_hand : (row : List Icon) (x last y n m : ℕ) (gap : Option ℕ)
+    → (aim row x last gap false).gap ≡ Some n → (aim row y x (Some n) false).gap ≡ Some m
+    → (x < y → n ≤ m) × (y < x → m ≤ n)
+the_gap_goes_with_the_hand row x last y n m gap first then =
+    let was = gap_is x last n gap (spot x row) first in
+    let now = gap_is y x m (Some n) (spot y row) then in
+    ( (λ less. grind_qf only (was, now, on_and_back x last y gap (spot x row) (spot y row) less (further_along x y row omega)))
+    , λ less. grind_qf only (was, now, back x last y gap (spot x row) (spot y row) less (further_along y x row omega))
+    )
+
+-- Files the source may not lose are copied or linked, whatever keys are held
+pub files_stay_unless_allowed : (super alt : Bool) → (action super alt false ≡ Copies) ⊎ (action super alt false ≡ Links)
+files_stay_unless_allowed false false = inl refl
+files_stay_unless_allowed true false = inl refl
+files_stay_unless_allowed false true = inl refl
+files_stay_unless_allowed true true = inr refl

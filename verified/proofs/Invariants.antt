@@ -4,9 +4,17 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from RattleGenerated.Prelude use
     None, Some, cond, false, leb, length, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
 from Rattle.layout.crate.given use
-    fits-fit_end-given, fits-fit_start-given, seams-grow-given, seams-joined-given, seams-limit-given, seams-touches-given
-from Rattle.layout.specs use AllJoined, all_fit, first_start, last_end, left, on_seam, overlap
+    drops-aim-given, fits-fit_end-given, fits-fit_start-given, seams-grow-given, seams-joined-given, seams-limit-given,
+    seams-touches-given
+from Rattle.layout.specs use AllJoined, after_all, all_fit, first_start, last_end, left, on_seam, overlap, spot
 from native.List use get_elem?, replicate
+
+abbrev pub drops-aim {𝓁} : drops-aim-given {𝓁, _}
+drops-aim = record {
+  loop-icon = λ now.
+    (after_all now.at (spot now.x now.icon-iterator) ≡ spot now.x now.row.now)
+    × (now.at + length now.icon-iterator ≡ length now.row.now);
+}
 
 abbrev pub seams-touches {𝓁} : seams-touches-given {𝓁, _}
 seams-touches = record {

@@ -248,6 +248,12 @@ Right-clicking a program in the dock also lists the program's own entries from i
 
 A click on a program's icon brings it to the front, as on OS X. With `[dock] click_minimizes = true` (Settings, Dock & Menu Bar), a click on the icon of the program already in front minimizes its front window instead.
 
+Files dragged onto the dock open in the program you drop them on, if its launcher says it opens that kind of file. Holding Super makes any program take them that opens files at all. Dropped on a folder they move into it, or are copied if it's on another disk: Alt copies them, Super moves them, and both together make a link. `[dock] drop_into_command` does that. Between two icons the dock makes room and keeps them, up to ten at a time. A link from a browser is kept the same way, and a program's launcher becomes that program's icon.
+
+A folder opens when you hold files over it for a moment, so you can drop them inside. The space bar opens it at once. `[dock] space_springs = false` turns the space bar off.
+
+Holding Super while you drag an icon out of the dock takes its file along and leaves the icon where it is. On the desktop you get a shortcut to it.
+
 ## Applications' icons and names
 
 Settings, App Icons & Names, gives an application another icon or another name, for example Bandstand the name "iTunes". The desktop then shows them instead of the application's own: in the dock, the menu bar, the app grid, the program switcher, the window overview and the search. The search still finds it by its own name too. What the application shows itself, like its window title or its About box, stays its own.

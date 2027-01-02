@@ -3,9 +3,12 @@ pub mod Gaps
 pub mod Snaps
 pub mod Seams
 pub mod Fits
+pub mod Drops
 pub from Gaps use *
 pub from Snaps use *
 pub from Seams use *
 pub from Fits use *
+pub from Drops use *
 pub mod Promises
 pub mod FitPromises
+pub mod DropPromises

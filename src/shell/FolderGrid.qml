@@ -86,6 +86,16 @@ Item {
     readonly property real previewedTop: previewedIndex >= 0
         ? cells.y + Math.floor(previewedIndex / columns) * shownCellHeight - cells.contentY : 0
 
+    // the folder inside that would take what is held over it, -1 for none
+    property int litIndex: -1
+    function folderAt(x, y) {
+        const place = mapToItem(cells.contentItem, x, y)
+        const column = Math.floor((place.x - sidePadding) / shownCellWidth)
+        const index = Math.floor(place.y / shownCellHeight) * columns + column
+        const inside = column >= 0 && column < columns && y >= cells.y && y <= cells.y + cells.height
+        return inside && (shownEntries[index]?.isFolder ?? false) ? index : -1
+    }
+
     // Back to the start, as when the folder opens.
     function reset() {
         trail = []

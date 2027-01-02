@@ -555,6 +555,17 @@ dock_counts_test = executable(
 )
 test('dock-counts', dock_counts_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 
+dock_drop_test = executable(
+    'test-dock-drop',
+    ['test-dock-drop.cpp', qt.compile_moc(sources: 'test-dock-drop.cpp', dependencies: qt_test)],
+    dependencies: [qt_test, dependency('qt6', modules: ['Core', 'Qml'])],
+    cpp_args: [
+        '-DSHELL_DIR="' + (meson.project_source_root() / 'src' / 'shell') + '"',
+        '-DLAYOUT_CASES="' + (meson.current_source_dir() / 'fixtures' / 'layout-cases.txt') + '"',
+    ],
+)
+test('dock-drop', dock_drop_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
+
 pip_dock_test = executable(
     'test-pip-dock',
     [
@@ -953,6 +964,19 @@ foreach arch : [['x86_64-w64-mingw32-gcc', '64'], ['i686-w64-mingw32-gcc', '32']
         command: [find_program(arch[0]), '-O2', '-Wall', '-Wextra', '-Werror', '-o', '@OUTPUT@', '@INPUT@'])
 endforeach
 private_bus = '--config-file=' + (meson.current_source_dir() / 'private-bus.conf')
+program_files_test = executable(
+    'test-program-files',
+    [
+        'test-program-files.cpp',
+        test_sources / 'shell/native/program-files.cpp',
+        test_sources / 'shell/native/game-facts.cpp',
+        qt.compile_moc(sources: 'test-program-files.cpp', dependencies: qt_test),
+        qt.compile_moc(headers: test_sources / 'shell/native/program-files.hpp', dependencies: qt_native),
+    ],
+    include_directories: include_directories(test_sources / 'shell/native'),
+    dependencies: [qt_test, qt_native],
+)
+test('program-files', program_files_test, env: {'QT_QPA_PLATFORM': 'offscreen'})
 launcher_counts_test = executable(
     'test-launcher-counts',
     [

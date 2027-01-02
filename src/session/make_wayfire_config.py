@@ -63,6 +63,7 @@ BASE_PLUGINS = [
     "desktop-aside",
     "window-attention",
     "dock-dig",
+    "drag-watch",
     "game-keys",
     "x11-settings",
     "x11-windows",

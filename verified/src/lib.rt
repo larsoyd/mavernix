@@ -1,8 +1,9 @@
-//! The rules for placing tiled windows, each proved to do what its spec says
+//! The rules for placing tiled windows and for files held over the dock, each proved to do what its spec says
 
 #![targets("x86_64-linux")]
 #![total]
 
+mod drops;
 mod fits;
 mod gaps;
 mod seams;
@@ -11,6 +12,7 @@ mod snaps;
 /// A move of the seam is counted from here, a smaller number moves it back
 pub const STILL: u32 = 1073741824;
 
+pub use crate::drops::{Action, Aim, Icon, action, aim};
 pub use crate::fits::{Other, fit_end, fit_start};
 pub use crate::gaps::{end_with_gap, end_without_gap, start_with_gap, start_without_gap};
 pub use crate::seams::{Held, Tile, joined, limit, moved, near};

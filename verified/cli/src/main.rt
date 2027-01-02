@@ -5,8 +5,8 @@
 #![targets("x86_64-linux")]
 
 use layout::{
-    Edges, Held, Key, Other, STILL, Step, Tile, end_with_gap, end_without_gap, fit_end, fit_start, joined, limit,
-    moved, near, press, start_with_gap, start_without_gap,
+    Action, Edges, Held, Icon, Key, Other, STILL, Step, Tile, action, aim, end_with_gap, end_without_gap, fit_end,
+    fit_start, joined, limit, moved, near, press, start_with_gap, start_without_gap,
 };
 use std::io::{Read, Write};
 
@@ -122,6 +122,41 @@ fn fit(case: &[u32], out: &mut Vec<u32>) {
     }
 }
 
+/// A place in the row counted from 1, or 0 for none
+fn counted(place: Option<usize>) -> u32 {
+    match place {
+        None => 0,
+        Some(n) => {
+            assert!(n < 268435456);
+            n as u32 + 1
+        }
+    }
+}
+
+fn hold(case: &[u32], out: &mut Vec<u32>) {
+    let (x, last) = (small(case[0]), small(case[1]));
+    let mut row = Vec::new();
+    for i in case[4..].chunks_exact(3) {
+        let (left, right) = (small(i[0]), small(i[1]));
+        assert!(left < right);
+        row.push(Icon { left: left, right: right, takes: i[2] != 0 });
+    }
+    assert!(row.len() < 4294967296);
+    let gap = if case[2] == 0 { None } else { Some(case[2] as usize - 1) };
+    let found = aim(&row, x, last, gap, case[3] != 0);
+    out.push(counted(found.icon));
+    out.push(counted(found.gap));
+}
+
+fn drop_on_folder(case: &[u32], out: &mut Vec<u32>) {
+    out.push(match action(case[0] != 0, case[1] != 0, case[2] != 0) {
+        Action::Either => 0,
+        Action::Moves => 1,
+        Action::Copies => 2,
+        Action::Links => 3,
+    });
+}
+
 fn answer(words: &[u32]) -> Vec<u32> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -135,6 +170,8 @@ fn answer(words: &[u32]) -> Vec<u32> {
             3 => seam(case, &mut out),
             4 => drag(case, &mut out),
             5 => fit(case, &mut out),
+            6 => hold(case, &mut out),
+            7 => drop_on_folder(case, &mut out),
             kind => panic!("[layout] refused: reason=unknown_kind kind={} at={}", kind, at),
         }
         out[head] = (out.len() - head - 1) as u32;

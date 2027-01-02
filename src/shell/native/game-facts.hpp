@@ -32,6 +32,8 @@ struct Shortcut
     QStringList categories;
 };
 
+QStringList execWords(const QString& line);
+
 QString launchedShortcut(const QByteArray& environment, qint64 pid, const QStringList& installedFolders);
 Shortcut shortcutOf(const QString& path, const QString& contents);
 QList<Shortcut> shortcutsFor(const QString& appId, const QList<Shortcut>& shortcuts);

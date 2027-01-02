@@ -61,6 +61,9 @@ To build by hand or run the tests, follow [docs/building.md](../docs/building.md
 - Steam games, Lutris games and Minecraft show their own names and icons.
 - A program started from a desktop shortcut, such as a Windows program under Wine, shows the shortcut's name and icon in the dock, the app switcher and the menu bar, even when no installed app matches it.
 - A Windows program opened straight from its .exe under Wine shows that file's own icon in the dock, the same one the Finder shows for it.
+- Files dropped on a program in the dock open in it, and files dropped on a folder there move into it. Alt copies them, Super moves them from another disk too, and both keys together make a link, as Option and Command do on the Mac. Icons darken when they'd take what you hold.
+- Folders in the dock spring open when you hold files over them, or at once with the space bar.
+- Links from a browser can be kept in the dock, and a program's launcher dropped there becomes its icon. Holding Super while dragging an icon out takes its file along instead of removing it.
 - Files dropped on the dock's trash play the trash sound once they are in the trash, as the Mac dock does.
 - The app grid sizes its icons and spacing to the screen, as Launchpad does.
 - The app grid opens on the screen you ask for it on: the dock's when you click its tile, the pointer's when you use its key or a pinch. A program can be dragged from it to a dock on another screen.

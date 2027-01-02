@@ -1,0 +1,84 @@
+//! Where files held over the dock go, seen along the dock, and what a folder there does with them
+
+/// An icon of the dock as it is shown now, and whether it takes what is held
+#[derive(Copy, Clone)]
+pub struct Icon {
+    pub left: u32,
+    pub right: u32,
+    pub takes: bool,
+    ghost small: { left < 2 ^ 28 × right < 2 ^ 28 },
+}
+
+/// The icon that takes the files, and how many icons are left of the gap they would be kept in
+#[derive(Copy, Clone)]
+pub struct Aim {
+    pub icon: Option<usize>,
+    pub gap: Option<usize>,
+}
+
+/// Either moves files within a disk and copies them from another
+#[derive(Copy, Clone)]
+pub enum Action {
+    Either,
+    Moves,
+    Copies,
+    Links,
+}
+
+fn over(at: usize, icon: Icon, x: u32, last: u32, gap: Option<usize>, whole: bool) -> Aim
+    requires { icon.left ≤ x × x ≤ icon.right × at < 2 ^ 32 }
+    ensures { result ≡ specs.goes x last gap whole (specs.over at icon) }
+{
+    let (width, along) = (icon.right - icon.left, (x - icon.left) * 4);
+    if whole {
+        return Aim { icon: if icon.takes { Some(at) } else { None }, gap: None };
+    }
+    let (parted, was_left) = match gap {
+        None => (false, false),
+        Some(gap) => (true, at < gap),
+    };
+    if icon.takes & !parted & (width <= along) & (along <= width * 3) {
+        return Aim { icon: Some(at), gap: None };
+    }
+    let is_left = if x < last {
+        was_left & (width <= along)
+    } else {
+        was_left | (width * (if last < x { 3 } else { 2 }) <= along)
+    };
+    Aim {
+        icon: if icon.takes & parted { Some(at) } else { None },
+        gap: Some(if is_left { at + 1 } else { at }),
+    }
+}
+
+/// Takes the gap that is open now, if any. Whole keeps the row from parting
+pub fn aim(row: &[Icon], x: u32, last: u32, gap: Option<usize>, whole: bool) -> Aim
+    requires { length row.now < 2 ^ 32 }
+    ensures { result ≡ specs.aim row.now x last gap whole }
+{
+    let mut at = 0;
+    for &icon in row {
+        if x <= icon.right {
+            if x < icon.left {
+                break;
+            }
+            return over(at, icon, x, last, gap, whole);
+        }
+        at += 1;
+    }
+    Aim { icon: None, gap: if whole { None } else { Some(at) } }
+}
+
+pub fn action(super_held: bool, alt_held: bool, leave: bool) -> Action
+    ensures { result ≡ specs.action super_held alt_held leave }
+{
+    if super_held & alt_held {
+        Action::Links
+    } else if alt_held | !leave {
+        Action::Copies
+    } else if super_held {
+        Action::Moves
+    } else {
+        Action::Either
+    }
+}

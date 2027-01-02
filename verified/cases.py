@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 STILL = 1 << 30
-KINDS = {"gap": 1, "key": 2, "seam": 3, "drag": 4, "fit": 5}
+KINDS = {"gap": 1, "key": 2, "seam": 3, "drag": 4, "fit": 5, "hold": 6, "drop": 7}
 
 
 def gap(rng):
@@ -120,6 +120,28 @@ def fit(rng):
     return words
 
 
+def hold(rng):
+    # a dock of a few icons, some with a space between them, and the pointer on or beside a quarter of one
+    at, row = 400, []
+    for _ in range(rng.randrange(1, 7)):
+        width = rng.choice((16, 64, 64, 66, 79))
+        row.append((at, at + width, int(rng.random() < 0.6)))
+        at += width + rng.choice((0, 0, 0, 1, 66))
+    under = rng.randrange(len(row))
+    left, right = row[under][:2]
+    line = left + (right - left) * rng.randrange(5) // 4
+    x = rng.choice((line, line, line - 1, line + 1, rng.randrange(390, at + 10)))
+    last = x + rng.choice((0, -1, 1, -30, 30))
+    # the gap that is open now counted from 1, mostly on one side of that icon, or 0 for none
+    gap = rng.choice((0, 0, 0, under + 1, under + 1, under + 2, under + 2, 1, len(row) + 1))
+    return [x, last, gap, int(rng.random() < 0.2), *(n for icon in row for n in icon)]
+
+
+def every_drop():
+    for held in range(8):
+        yield [held & 1, held >> 1 & 1, held >> 2 & 1]
+
+
 def every_key():
     for key in range(4):
         for edges in range(16):
@@ -151,9 +173,10 @@ def main():
     cases = [("key", case) for case in every_key()]
     cases += [
         (make.__name__, make(rng))
-        for make in (gap, seam, drag, fit)
+        for make in (gap, seam, drag, fit, hold)
         for _ in range(count)
     ]
+    cases += [("drop", case) for case in every_drop()]
     with open(file, "w") as out:
         for (kind, case), answer in zip(cases, answers(program, cases), strict=True):
             print(kind, *case, "=", *answer, file=out)

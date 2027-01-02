@@ -527,6 +527,11 @@ trash_label = "Wastebasket"
 trash_command = ["gio", "open", "trash:///"]
 # Run with the paths of files dropped onto the trash.
 trash_drop_command = ["gio", "trash"]
+# Run for files dropped onto a folder in the dock, with the folder, what to do
+# ("auto", "move", "copy" or "link") and the paths.
+drop_into_command = ["mavernix-file-action", "drop-into"]
+# The space bar opens a folder at once while something is held over it.
+space_springs = true
 
 # Initial view of a folder dropped onto the dock: "fan", "grid" or "list".
 new_folder_view = "list"

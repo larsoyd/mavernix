@@ -9,6 +9,7 @@ import Quickshell.Io
 import Shell.Native
 import "DockAxis.js" as DockAxis
 import "DockCounts.js" as DockCounts
+import "DockDrop.js" as DockDrop
 import "DockLayout.js" as DockLayout
 import "DesktopShortcut.js" as DesktopShortcut
 import "DockScreen.js" as DockScreen
@@ -469,13 +470,12 @@ PanelWindow {
         }
         // A file goes among the files and folders, as on the original: into
         // the last group, which a dock of one group gets as a new one.
-        if (dragged.dropped ?? false) {
+        if (parted) {
             if (groups.length < 2) {
                 groups.push([])
             }
-            const before = groups.slice(0, -1).reduce((count, group) => count + group.length, 0)
             const last = groups[groups.length - 1]
-            last.splice(Math.max(0, Math.min(dragLanding - before, last.length)), 0, dragged.listedAs)
+            last.splice(Math.min(dragLanding, last.length), 0, dragged.listedAs)
             return groups
         }
         // At the seam between two groups the tile joins the earlier one.
@@ -492,6 +492,12 @@ PanelWindow {
     }
 
     function dragTo(index, windowX, windowY) {
+        if (dragged === null && (heldOver.keys.super ?? false)) {
+            carrier.take(places[index], tiles.itemAt(index))
+        }
+        if (carrier.path !== "") {
+            return
+        }
         if (dragged === null) {
             dragged = { listedAs: places[index].listedAs, iconSource: tiles.itemAt(index).iconSource,
                         program: places[index].entry?.id, fromOutside: false }
@@ -613,9 +619,127 @@ PanelWindow {
         draggedOut = false
     }
 
+    // what a tile stands for on the disk, "" for nothing
+    function fileOfPlace(place) {
+        if (place.custom?.folder !== undefined) {
+            return folderPath(place.custom)
+        }
+        const last = (place.custom?.command ?? []).slice(-1)[0] ?? ""
+        return last.startsWith("/") ? last
+            : place.entry && place.window === null ? heldOver.programs.fileOf(place.entry.id) : ""
+    }
+
+    // dragged with super held a tile stays and its real file goes along instead
+    Item {
+        id: carrier
+        property string path: ""
+        property string picture: ""
+        function take(place, tile) {
+            picture = tile.iconSource
+            path = dock.fileOfPlace(place)
+        }
+        Drag.active: path !== ""
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.CopyAction | Qt.LinkAction
+        Drag.mimeData: ({
+            "text/uri-list": "file://" + path.split("/").map(encodeURIComponent).join("/") + "\r\n",
+            [DroppedFiles.dockTile]: path
+        })
+        Drag.imageSource: picture
+        readonly property real side: dock.tileSize - 2 * dock.tileMargin
+        Drag.imageSourceSize: Qt.size(side * Screen.devicePixelRatio, side * Screen.devicePixelRatio)
+        Drag.hotSpot: Qt.point(side / 2, side / 2)
+        Drag.onDragFinished: path = ""
+    }
+
+    // --- Files held over the dock (DockHeld) -----------------------------------------
+
+    // the empty tile that holds the gap open where files would be kept
+    readonly property var parting: ({ parting: true })
+    readonly property bool parted: dragged?.listedAs === parting
+
+    // the kept entries files go among, those with no tile too
+    function fileSide() {
+        return keptGroups.length > 1 ? keptGroups[keptGroups.length - 1] : []
+    }
+
+    // opens the gap after this many of the file side's tiles
+    function part(tilesBefore) {
+        const shown = new Set(places.filter(place => place.kept).map(place => entryText(place.listedAs)))
+        const side = fileSide()
+        let landing = 0
+        let seen = 0
+        while (seen < tilesBefore && landing < side.length) {
+            seen += shown.has(entryText(side[landing])) ? 1 : 0
+            landing += 1
+        }
+        dragLanding = landing
+        if (!parted) {
+            dragged = { listedAs: parting, iconSource: "", fromOutside: true, held: true }
+        }
+    }
+
+    function closeGap() {
+        if (dragged?.held ?? false) {
+            giveUpDrag()
+        }
+    }
+
+    // a launcher held over the dock is its program, and the row parts where that goes
+    function holdProgram(id, windowX, windowY) {
+        if (dragged?.program !== id) {
+            dragged = { listedAs: asShellTile(id), iconSource: "", program: id, fromOutside: true, held: true }
+        }
+        followDrag(windowX, windowY)
+    }
+
+    // keeps files and addresses where the gap is, false when all of them are kept already
+    function keepHeld(items) {
+        const fresh = items.files.map(path => droppedEntry(path)).concat(items.links.map(link => linkEntry(link)))
+            .filter(entry => !keeps(entry))
+        const gap = entryText(parting)
+        const groups = shownGroups.map(
+            group => [].concat(...group.map(entry => entryText(entry) === gap ? fresh : [entry])))
+        giveUpDrag()
+        if (fresh.length > 0) {
+            choices.set("dock", "groups", groups)
+        }
+        return fresh.length > 0
+    }
+
+    function folderPath(folder) {
+        return folders.expandedPath(folder.folder)
+    }
+
+    // moves, copies or links files into a folder by the keys held, and says which for the source
+    function dropInto(folder, files, drop, held) {
+        const action = DroppedFiles.isDockTile(drop) ? "link"
+            : DockDrop.allowedAction(DockDrop.folderAction(held), (drop.supportedActions & Qt.MoveAction) !== 0)
+        Quickshell.execDetached((config.drop_into_command ?? ["mavernix-file-action", "drop-into"])
+            .concat([folder, action], files))
+        return action === "link" ? Qt.LinkAction : action === "copy" ? Qt.CopyAction : Qt.MoveAction
+    }
+
+    function openWith(entry, commands) {
+        StartProgram.run(Quickshell, entry, commands)
+    }
+
+    function openTrash() {
+        Quickshell.execDetached(config.trash_command ?? ["gio", "open", "trash:///"])
+    }
+
+    // a folder opened by what is held over it, as a grid so that it can be let go inside
+    property bool springing: false
+    function springOpen(key) {
+        const index = places.findIndex(place => place.key === key)
+        if (index >= 0) {
+            springing = true
+            showFolder(index)
+        }
+    }
+
     function endDrag() {
-        if (dragged === null || dragged.listedAs === null || dragged.listedAs === undefined
-                || dragged.listedAs === "__pending_drop__") {
+        if (dragged === null || dragged.listedAs === null || dragged.listedAs === undefined || parted) {
             giveUpDrag()
             return
         }
@@ -1012,6 +1136,11 @@ PanelWindow {
                  command: (config.open_command ?? ["gio", "open"]).concat([trimmed]) }
     }
 
+    function linkEntry(link) {
+        return { name: link.title, icon: "text-html",
+                 command: (config.open_command ?? ["gio", "open"]).concat([link.url]) }
+    }
+
     // Empties the trash with [dock] trash_empty, asking first unless the user
     // turned that off (dock.confirm_empty_trash).
     function emptyTrash() {
@@ -1026,96 +1155,11 @@ PanelWindow {
         }
     }
 
-    // Keeps files and folders in the last group, skipping those already there.
-    // Other programs ask for this through shell.qml ("dock").
-    function keepPaths(paths) {
-        const groups = keptGroups.map(group => group.slice())
-        if (groups.length < 2) {
-            groups.push([])
-        }
-        const lastGroup = groups[groups.length - 1]
-
-        let added = false
-        for (const path of paths) {
-            const entry = droppedEntry(path)
-            if (!lastGroup.some(kept => entryText(kept) === entryText(entry))) {
-                lastGroup.push(entry)
-                added = true
-            }
-        }
-        if (added) {
-            choices.set("dock", "groups", groups)
-        }
-    }
-
-    // Files held over the trash: its name shows, as under the pointer.
-    property bool dropOverTrash: false
-
-    DropArea {
+    DockHeld {
+        id: heldOver
         anchors.fill: parent
-        // No `keys`: with them a drag from another program is never let in.
-
-        // While files are held over the dock, part the tiles if dropped onto the
-        // dock body (outside the trash). Never call DroppedFiles.paths() here:
-        // reading drag data on every move over Wayland can freeze the source app.
-        function follow(drag, onEnter) {
-            if (!DroppedFiles.canDrop(drag)) {
-                if (onEnter) {
-                    drag.accepted = false
-                }
-                return
-            }
-            dock.dropOverTrash = dock.overTrash(drag.x, drag.y)
-            if (dock.dropOverTrash) {
-                if (dock.dragged?.dropped ?? false) {
-                    dock.giveUpDrag()
-                }
-                return
-            }
-            if (dock.dragged === null) {
-                dock.dragged = { listedAs: "__pending_drop__", iconSource: "", fromOutside: true,
-                                 dropped: true }
-            }
-            if (dock.dragged.dropped ?? false) {
-                dock.followDrag(drag.x, drag.y)
-            }
-        }
-
-        onEntered: drag => follow(drag, true)
-        onPositionChanged: drag => follow(drag, false)
-        onExited: {
-            dock.dropOverTrash = false
-            if (dock.dragged?.dropped ?? false) {
-                dock.giveUpDrag()
-            }
-        }
-        onDropped: drop => {
-            dock.dropOverTrash = false
-            const paths = DroppedFiles.paths(drop)
-            if (paths.length === 0) {
-                if (dock.dragged?.dropped ?? false) {
-                    dock.giveUpDrag()
-                }
-                drop.accepted = false
-                return
-            }
-            // Onto the trash, files go there; anywhere else they are kept.
-            if (dock.overTrash(drop.x, drop.y)) {
-                dock.trashDropped(paths)
-                drop.accept(Qt.MoveAction)
-            } else if ((dock.dragged?.dropped ?? false) && !dock.draggedOut && paths.length === 1) {
-                dock.dragged.listedAs = dock.droppedEntry(paths[0])
-                dock.endDrag()
-                drop.accept(Qt.LinkAction)
-            } else {
-                // Let go above the gap: kept at the end, as before.
-                if (dock.dragged?.dropped ?? false) {
-                    dock.giveUpDrag()
-                }
-                dock.keepPaths(paths)
-                drop.accept(Qt.LinkAction)
-            }
-        }
+        dock: dock
+        strip: strip
     }
 
     function overTrash(windowX, windowY) {
@@ -2093,7 +2137,8 @@ PanelWindow {
                 smallestAppearScale: dock.looks.tile_appear_scale ?? 1
 
                 // Not while a menu is open: its place needs no label.
-                pointerOver: (dock.dropOverTrash && place.isTrash)
+                takesHeld: heldOver.lit && (heldOver.overTrash ? place.isTrash : modelData === heldOver.onto)
+                pointerOver: (heldOver.overTrash && place.isTrash) || modelData === heldOver.onto
                              || (dock.menuIndex < 0 && dock.folderIndex < 0 && dock.dragged === null
                                  && dock.pointerInside
                                  && dock.pointerX >= x && dock.pointerX < x + width)
@@ -2475,6 +2520,9 @@ PanelWindow {
 
     // a fan rises from a bottom dock only, beside one it opens as a grid
     function folderView(folder) {
+        if (springing) {
+            return "grid"
+        }
         const view = folders.viewOf(folder)
         return sideways && view === "fan" ? "grid" : view
     }
@@ -2517,6 +2565,7 @@ PanelWindow {
 
     function closeFolder() {
         folderIndex = -1
+        springing = false
     }
 
     // the clipboard's stack for its shortcut, false when the dock has no clipboard
@@ -2549,6 +2598,18 @@ PanelWindow {
         openLabel: clipboard ? "" : folders.openWholeLabel(folders.listedFolder)
         emptyLabel: dock.words.clipboard_empty ?? "No Copied Items"
         bound: clipboard ? StackSize.bounds(folders.listedFolder.size) : null
+        takesDrops: dock.springing
+        tileReach: dock.tileSize
+        onDropped: (drop, folder) => {
+            const files = DroppedFiles.contents(drop).files
+            const into = folder !== "" ? folder : dock.folderPath(folders.listedFolder)
+            if (files.length > 0) {
+                drop.accept(dock.dropInto(into, files, drop, heldOver.keys))
+            } else {
+                drop.accepted = false
+            }
+            dock.closeFolder()
+        }
         previews: clipboard
         previewWords: dock.clipboardWords
         moreLabel: dock.words.more_in_file_manager ?? "%1 more"

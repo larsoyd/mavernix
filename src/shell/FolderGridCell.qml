@@ -94,7 +94,7 @@ Item {
         previewFrame: cell.folderGrid.previewFrame
         showPhotoPreview: true
         drawnSize: cell.pictureSize
-        opacity: press.pressed ? 0.6 : 1
+        opacity: press.pressed || cell.folderGrid.litIndex === cell.index ? 0.6 : 1
     }
 
     Image {

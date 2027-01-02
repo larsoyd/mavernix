@@ -78,6 +78,9 @@ Item {
     required property var bounce
     // A pressed icon's colours are multiplied by this.
     required property real pressedDarken
+    // dark as if pressed while it would take what is held over it
+    property bool takesHeld: false
+    readonly property bool dark: press.pressed || takesHeld
     property real smallestAppearScale: 0.1
     // In milliseconds; 0 to appear at once.
     property int appearDuration: 0
@@ -289,7 +292,7 @@ Item {
         }
 
         // Mixing with black by (1 - pressedDarken) multiplies by pressedDarken.
-        layer.enabled: press.pressed
+        layer.enabled: tile.dark
         layer.effect: MultiEffect {
             colorization: 1 - tile.pressedDarken
             colorizationColor: "black"
@@ -322,7 +325,7 @@ Item {
         drawnWidth: fullSize.drawnSide
         scale: tile.smallestAppearScale + (1 - tile.smallestAppearScale) * tile.appeared
         opacity: tile.shownShare
-        pressed: press.pressed
+        pressed: tile.dark
         pressedDarken: tile.pressedDarken
     }
 

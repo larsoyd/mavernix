@@ -38,9 +38,16 @@ PanelWindow {
     // How much of the screen's height the dock takes while resting.
     property real dockThickness: 0
 
+    // sprung open by a drag, which can be let go in it
+    property bool takesDrops: false
+    // how far from its tile a drag may rest before the folder shuts again
+    property real tileReach: 0
+
     signal fileChosen(string path)
     signal folderChosen()
     signal dismissed()
+    // the folder inside it was let go over, "" for the open one
+    signal dropped(var drop, string folder)
 
     // how a grid and a fan come and go, the theme's dock_folder motions
     readonly property var motions: settings.theme.animation ?? ({})
@@ -125,7 +132,7 @@ PanelWindow {
     // frame.
     WlrLayershell.layer: showing ? WlrLayer.Overlay : WlrLayer.Top
     // The keys, while open, as a menu takes them.
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: open && !takesDrops ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     color: "transparent"
 
     MouseArea {
@@ -220,6 +227,49 @@ PanelWindow {
 
         onFileChosen: path => overlay.fileChosen(path)
         onFolderChosen: overlay.folderChosen()
+    }
+
+    DropArea {
+        anchors.fill: parent
+        enabled: overlay.open && overlay.takesDrops
+
+        function follow(x, y) {
+            const inside = mapToItem(grid, x, y)
+            const inBox = inside.x >= 0 && inside.x <= grid.width && inside.y >= 0 && inside.y <= grid.height
+            grid.litIndex = inBox ? grid.folderAt(inside.x, inside.y) : -1
+            const byTile = Math.hypot(x - overlay.tileMiddleX, y - overlay.tileMiddleY) <= overlay.tileReach
+            if (inBox || byTile) {
+                leftAlone.stop()
+            } else if (!leftAlone.running) {
+                leftAlone.start()
+            }
+            return inBox || byTile
+        }
+        onEntered: drag => follow(drag.x, drag.y)
+        onPositionChanged: drag => follow(drag.x, drag.y)
+        onExited: leftAlone.restart()
+        onDropped: drop => {
+            leftAlone.stop()
+            const taken = follow(drop.x, drop.y)
+            const folder = grid.litIndex >= 0 ? grid.shownEntries[grid.litIndex].path : ""
+            grid.litIndex = -1
+            if (taken) {
+                overlay.dropped(drop, folder)
+            } else {
+                drop.accepted = false
+                overlay.dismissed()
+            }
+        }
+    }
+    Timer {
+        id: leftAlone
+        interval: 500
+        onTriggered: {
+            grid.litIndex = -1
+            if (overlay.takesDrops) {
+                overlay.dismissed()
+            }
+        }
     }
 
     // beside the box on the side with room, or over it when neither side has any

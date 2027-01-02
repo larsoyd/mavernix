@@ -18,6 +18,7 @@
 #include "desktops.hpp"
 #include "dock-badge.hpp"
 #include "dock-dig.hpp"
+#include "drag-watch.hpp"
 #include "emoji-set.hpp"
 #include "entry-cursor.hpp"
 #include "file-kind.hpp"
@@ -34,6 +35,7 @@
 #include "open-windows.hpp"
 #include "overview-gesture.hpp"
 #include "pointer-place.hpp"
+#include "program-files.hpp"
 #include "recent-items.hpp"
 #include "running-apps.hpp"
 #include "session-watch.hpp"
@@ -84,6 +86,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<DesktopAside>(uri, major_version, minor_version, "DesktopAside");
     qmlRegisterType<Desktops>(uri, major_version, minor_version, "Desktops");
     qmlRegisterType<DockDig>(uri, major_version, minor_version, "DockDig");
+    qmlRegisterType<DragWatch>(uri, major_version, minor_version, "DragWatch");
     qmlRegisterType<EmojiSet>(uri, major_version, minor_version, "EmojiSet");
     qmlRegisterType<EntryCursor>(uri, major_version, minor_version, "EntryCursor");
     qmlRegisterType<FileKind>(uri, major_version, minor_version, "FileKind");
@@ -100,6 +103,7 @@ void ShellNativePlugin::registerTypes(const char* uri)
     qmlRegisterType<OpenWindows>(uri, major_version, minor_version, "OpenWindows");
     qmlRegisterType<OverviewGesture>(uri, major_version, minor_version, "OverviewGesture");
     qmlRegisterType<PointerPlace>(uri, major_version, minor_version, "PointerPlace");
+    qmlRegisterType<ProgramFiles>(uri, major_version, minor_version, "ProgramFiles");
     qmlRegisterType<RecentItems>(uri, major_version, minor_version, "RecentItems");
     qmlRegisterType<RunningApps>(uri, major_version, minor_version, "RunningApps");
     qmlRegisterType<SessionWatch>(uri, major_version, minor_version, "SessionWatch");

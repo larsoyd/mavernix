@@ -634,6 +634,12 @@ Item {
                 drop.accepted = false
                 return
             }
+            // what stands in the dock gets a shortcut, its file stays where it is
+            if (DroppedFiles.isDockTile(drop)) {
+                icons.run(["mavernix-file-action", "send-to-desktop"], paths)
+                drop.accept(Qt.LinkAction)
+                return
+            }
             // the desktop's own icon dropped here is placed, or slides back to its sorted slot
             if (icons.carriedPath !== "" && paths.includes(icons.carriedPath) && icons.keepArranged) {
                 drop.accepted = false
@@ -1068,6 +1074,9 @@ Item {
                         icons.launch(fileItem.modelData.path, paths)
                         icons.afterOpening()
                         drop.accept(Qt.CopyAction)
+                    } else if (DroppedFiles.isDockTile(drop)) {
+                        icons.run(["mavernix-file-action", "drop-into"], [fileItem.modelData.path, "link"].concat(paths))
+                        drop.accept(Qt.LinkAction)
                     } else {
                         icons.run(icons.wishes.move_in_command, [fileItem.modelData.path].concat(paths))
                         drop.accept(Qt.MoveAction)

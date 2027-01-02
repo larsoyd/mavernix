@@ -26,8 +26,13 @@ function start(quickshell, entry, action) {
     if (!entry) {
         return
     }
-    const command = (action ?? entry).command ?? []
-    if (command.length === 0) {
+    run(quickshell, entry, [(action ?? entry).command ?? []])
+}
+
+// the program started once for each command, as for files it takes one at a time
+function run(quickshell, entry, commands) {
+    const wanted = commands.filter(command => command.length > 0)
+    if (wanted.length === 0) {
         return
     }
     for (const listener of _listeners.slice()) {
@@ -36,6 +41,8 @@ function start(quickshell, entry, action) {
     // execDetached takes no object from a library, so the entry's folder
     // (its Path key) goes along as --in.
     const folder = entry.workingDirectory ?? ""
-    quickshell.execDetached(["mavernix-start-program"]
-        .concat(folder !== "" ? ["--in", folder] : [], [entry.id], command))
+    for (const command of wanted) {
+        quickshell.execDetached(["mavernix-start-program"]
+            .concat(folder !== "" ? ["--in", folder] : [], [entry.id], command))
+    }
 }

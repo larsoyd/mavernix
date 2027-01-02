@@ -124,8 +124,6 @@ QStringList entryIdsOfCgroup(const QByteArray& cgroup)
 
 namespace game_facts
 {
-namespace
-{
 // words of an exec line, a quoted one kept whole
 QStringList execWords(const QString& line)
 {
@@ -167,6 +165,8 @@ QStringList execWords(const QString& line)
     return words;
 }
 
+namespace
+{
 QString fileName(const QString& word)
 {
     return word.mid(qMax(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1);

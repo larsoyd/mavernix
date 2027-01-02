@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="drag-watch">
+		<_short>Drag Watch</_short>
+		<_long>Tells the shell which files a drag carries while it is still held, and when Space is pressed during it, so the dock can light the icon that would take them.</_long>
+		<category>Desktop</category>
+	</plugin>
+</wayfire>

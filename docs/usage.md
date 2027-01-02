@@ -82,7 +82,8 @@ To remove a desktop, click its round button. Its windows move to the desktop bef
 ## The desktop and the dock
 
 - Whatever's in your Desktop folder shows up on the desktop. Put the icons wherever you like. "Clean Up" in the right-click menu lines them up on the grid again.
-- Drag a tile along the dock to move it, or pull it up and out to remove it. To keep a file or folder in the dock, drag it there from the file manager.
+- Drag a tile along the dock to move it, or pull it up and out to remove it. To keep a file or folder in the dock, drag it between two icons from the file manager. A link from your browser works too.
+- Drop files on a program in the dock to open them in it, or on a folder to move them there. Hold them over a folder for a moment and it opens, so you can drop them inside.
 - Drag files onto the Trash in the dock to throw them away. Right-click the Trash to empty it.
 - The dock can hide until you move the pointer to the bottom edge of the screen. Turn that on in Settings, Dock.
 - A minimised window waits at the end of the dock as a small picture of itself. Click it to bring the window back.

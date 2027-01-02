@@ -12,6 +12,12 @@
 
 const formats = ["text/uri-list", "application/x-kde4-urilist", "text/plain"]
 
+// marks the file of one of the dock's own tiles, which is linked to and never moved or copied
+const dockTile = "application/x-mavernix-dock-tile"
+function isDockTile(drop) {
+    return (drop.formats ?? []).includes(dockTile)
+}
+
 // Fast, non-blocking check whether a drag advertises any file-carrying format.
 // Never call getDataAsString() from onEntered/onPositionChanged on Wayland,
 // because it triggers synchronous wl_data_offer_receive() pipe reads while the
@@ -28,21 +34,42 @@ function canDrop(drag) {
     return false
 }
 
-// The dropped files as paths, from the first format that names any; [] when
-// none does.
-function paths(drop) {
-    for (const format of formats) {
-        const found = []
-        for (const line of drop.getDataAsString(format).split(/\r?\n/)) {
-            if (line.startsWith("file://")) {
-                found.push(decodeURIComponent(line.substring("file://".length)))
-            } else if (line.startsWith("/")) {
-                found.push(line)
-            }
+// the files and web addresses in one format's text, { files, links }, each link { url, title }
+function read(format, text) {
+    const files = []
+    const links = []
+    const lines = text.split(/\r?\n/).filter(line => line !== "" && !line.startsWith("#"))
+    for (const line of lines) {
+        if (line.startsWith("file://")) {
+            files.push(decodeURIComponent(line.substring("file://".length)))
+        } else if (line.startsWith("/")) {
+            files.push(line)
+        } else if (/^https?:\/\/[^\s/]+\S*$/.test(line)) {
+            links.push({ url: line, title: line.replace(/^https?:\/\/(www\.)?/, "").split(/[/?#]/)[0] })
         }
-        if (found.length > 0) {
+    }
+    // words that only mention an address are no link
+    const whole = format !== "text/plain" || files.length + links.length === lines.length
+    return whole ? { files: files, links: links } : { files: [], links: [] }
+}
+
+// what was dropped, from the first format that names any
+function contents(drop) {
+    for (const format of formats) {
+        const found = read(format, drop.getDataAsString(format))
+        if (found.links.length === 1) {
+            // browsers give the page's title beside its address
+            const title = drop.getDataAsString("text/x-moz-url").replace(/\0/g, "").split("\n")[1] ?? ""
+            found.links[0].title = title.trim() !== "" ? title.trim() : found.links[0].title
+        }
+        if (found.files.length + found.links.length > 0) {
             return found
         }
     }
-    return []
+    return { files: [], links: [] }
+}
+
+// only the files, as paths
+function paths(drop) {
+    return contents(drop).files
 }

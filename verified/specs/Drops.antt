@@ -1,0 +1,69 @@
+-- What takes the files held over the dock: the icon under them, or a gap between two
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, false, leb, ltb, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌∷◌
+from Rattle.layout.types use
+    Copies, Either, Links, Moves, drops-Action as Action, drops-Aim as Aim, drops-Icon as Icon
+
+-- The pointer is over an icon, or in the space after as many icons as are counted
+pub data Spot : Type 0 where
+  between : ℕ → Spot
+  over : ℕ → Icon → Spot
+
+abbrev pub after_all : ℕ → Spot → Spot
+after_all n (between m) = between (n + m)
+after_all n (over m icon) = over (n + m) icon
+
+abbrev pub spot : ℕ → List Icon → Spot
+spot x [] = between 0
+spot x (icon ∷ rest) =
+    cond (ltb icon.right x) (after_all 1 (spot x rest)) (cond (ltb x icon.left) (between 0) (over 0 icon))
+
+-- Whether the pointer has come at least so many quarters of the way across the icon
+abbrev pub across : (quarters x : ℕ) → Icon → Bool
+across quarters x icon = leb (quarters * (icon.right - icon.left)) (4 * (x - icon.left))
+
+abbrev pub in_middle : ℕ → Icon → Bool
+in_middle x icon = cond (across 1 x icon) (leb (4 * (x - icon.left)) (3 * (icon.right - icon.left))) false
+
+abbrev pub left_of : ℕ → Option ℕ → Bool
+left_of n None = false
+left_of n (Some gap) = ltb n gap
+
+-- An icon changes sides late, when the pointer has nearly left it on the far side. One left of the gap goes
+-- to its right in its first quarter and only for a pointer on its way back, one right of it goes to its left
+-- in its last quarter, or past its middle under a pointer at rest
+abbrev pub stays_left : (x last n : ℕ) (gap : Option ℕ) → Icon → Bool
+stays_left x last n gap icon =
+    cond (ltb x last) (cond (left_of n gap) (across 1 x icon) false)
+      (cond (left_of n gap) true (across (cond (ltb last x) 3 2) x icon))
+
+abbrev pub gap_at : (x last n : ℕ) (gap : Option ℕ) → Icon → ℕ
+gap_at x last n gap icon = cond (stays_left x last n gap icon) (n + 1) n
+
+abbrev pub into : ℕ → Icon → Option ℕ
+into n icon = cond icon.takes (Some n) None
+
+abbrev pub aimed : Option ℕ → Option ℕ → Aim
+aimed icon gap = record { icon = icon; gap = gap }
+
+-- In a row that stays whole only icons take files. One that has parted keeps its gap while an icon takes them,
+-- and one that has not parts beside an icon that takes none, or beside the outer quarters of one that does
+abbrev pub goes : (x last : ℕ) (gap : Option ℕ) (whole : Bool) → Spot → Aim
+goes x last gap true (between n) = aimed None None
+goes x last gap true (over n icon) = aimed (into n icon) None
+goes x last gap false (between n) = aimed None (Some n)
+goes x last (Some gap) false (over n icon) = aimed (into n icon) (Some (gap_at x last n (Some gap) icon))
+goes x last None false (over n icon) =
+    cond (cond icon.takes (in_middle x icon) false) (aimed (Some n) None) (aimed None (Some (gap_at x last n None icon)))
+
+abbrev pub aim : List Icon → (x last : ℕ) (gap : Option ℕ) (whole : Bool) → Aim
+aim row x last gap whole = goes x last gap whole (spot x row)
+
+-- Super moves, Alt copies, both link. Files that may not be taken away are copied
+abbrev pub action : (super alt leave : Bool) → Action
+action false false true = Either
+action true false true = Moves
+action false false false = Copies
+action true false false = Copies
+action false true leave = Copies
+action true true leave = Links
